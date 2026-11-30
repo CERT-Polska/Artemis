@@ -1,5 +1,5 @@
-import re
 import os
+import re
 import tempfile
 import urllib.parse
 from typing import Any, Dict, List
@@ -93,10 +93,7 @@ class VCSReporter(Reporter):
         logger.info("Successfully obtained remote url: %s", remote_url)
 
         try:
-            url_re = re.compile(
-                r"https?://"
-                r"(?:%[0-9A-Fa-f]{2}"
-                r"|[-A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=])+")
+            url_re = re.compile(r"https?://" r"(?:%[0-9A-Fa-f]{2}" r"|[-A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=])+")
             if url_re.fullmatch(remote_url) is not None:
                 # remote_url is attacker-controlled - pass it by env, don't interpolate into the shell script.
                 run_sandboxed(

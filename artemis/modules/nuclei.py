@@ -190,7 +190,7 @@ def _is_dast_finding(finding: Dict[str, Any]) -> bool:
     return template.startswith("dast/") or template_path.startswith(dast_directory)
 
 
-def _reproduces_with_nuclei(url: str, template_path: str) -> bool:
+def _reproduce_with_nuclei(url: str, template_path: str) -> Optional[dict[str, Any]]:
     """Check whether Nuclei in multiple fuzzing mode still reports the finding
     of ``template_path`` on ``url``.
     """
@@ -221,11 +221,10 @@ def _reproduces_with_nuclei(url: str, template_path: str) -> bool:
 
     for line in result.strip().splitlines():
         try:
-            json.loads(line)
+            return json.loads(line)
         except json.JSONDecodeError:
             continue
-        return True
-    return False
+    return None
 
 
 UPDATE_INTERVAL = 60 * 60 * 24 * 7  # 7 days
@@ -779,8 +778,11 @@ class Nuclei(ArtemisBase):
             else:
                 templates.extend(self._template_lists[template_list])
 
+        
+
         # Remove duplicates
         templates = list(set(templates))
+
 
         self.log.info(f"running {len(templates)} templates on {len(tasks)} hosts.")
 
@@ -934,10 +936,14 @@ class Nuclei(ArtemisBase):
                     )
                     finding["matched-at"] = minimize_nuclei_matched_at_url(
                         finding["matched-at"],
-                        reproduces_fn=functools.partial(_reproduces_with_nuclei, template_path=template_path),
+                        reproduces_fn=lambda url: bool(_reproduce_with_nuclei(url, template_path=template_path)),
                         template_id=finding["template-id"],
                         max_refuzz_calls=Config.Modules.Nuclei.NUCLEI_REFUZZ_MAX_CALLS_PER_FINDING,
                     )
+                    # Make the results consistent as request is used downstream
+                    if reproduce_result := _reproduce_with_nuclei(finding['matched-at'], template_path=template_path):
+                        finding['curl-command'] = reproduce_result['curl-command']
+                        finding['request'] = reproduce_result['request']
                 result.append(finding)
                 messages.append(
                     f"[{finding['info']['severity']}] {finding.get('matched-at', None) or finding.get('url')}: {finding['info'].get('name')} {finding['info'].get('description', '')}"

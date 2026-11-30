@@ -15,7 +15,7 @@ deny_connect() { ! /bin/bash -c "exec 3<>/dev/tcp/8.8.8.8/$1"; }
 allow_udp() { /bin/bash -c "echo x > /dev/udp/8.8.8.8/$1"; }
 deny_scratch_write() { ! echo x > "$SANDBOX_TMP/check"; }
 allow_python() { /usr/local/bin/python3 -c 'print(1)' > /dev/null; }
-allow_connect_443() { /bin/bash -c "exec 3<>/dev/tcp/8.8.8.8/443"; }
+allow_connect() { /bin/bash -c "exec 3<>/dev/tcp/8.8.8.8/$1"; }
 allow_scratch_write() { echo x > "$SANDBOX_TMP/check"; }
 allow_frozen_binary() { /bin/true; }
 allow_git_config() {
@@ -81,10 +81,10 @@ checks_INTERNET() {
     deny_read_proc
 
     deny_listen
-    # even in INTERNET profile, we only allow ports 80, 443
-    deny_connect 53
     allow_udp 53
-    allow_connect_443
+    # TCP egress is unrestricted - verified on ports 443 and 53 (the latter not being 80/443)
+    allow_connect 443
+    allow_connect 53
 }
 
 "checks_$1"

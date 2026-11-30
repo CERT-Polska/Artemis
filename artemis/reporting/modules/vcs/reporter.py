@@ -55,6 +55,7 @@ class VCSReporter(Reporter):
 
                 f.write(data)
                 f.flush()
+                os.fsync(f.fileno())
 
                 # wc.db is attacker-controlled - parse it in the sandboxed worker, not here.
                 remote_url: str = (
@@ -124,6 +125,7 @@ class VCSReporter(Reporter):
                 data = cached_get(config_url).content_bytes
                 f.write(data)
                 f.flush()
+                os.fsync(f.fileno())
             except Exception:
                 return []
 

@@ -104,6 +104,8 @@ class VCSReporter(Reporter):
                 )
                 logger.info("Successfully cloned %s, that means it's a public repo - not reporting", remote_url)
                 return []
+            else:
+                logger.error("Invalid repo path: %s", remote_url)
         except Exception as e:
             logger.info("Failed to clone, that means it may be a private repo - reporting (error=%s)", repr(e))
             return [

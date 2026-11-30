@@ -12,6 +12,7 @@ import idna
 import yaml
 from karton.core import Consumer, Task
 from karton.core.config import Config as KartonConfig
+from karton.core.task import TaskPriority
 from publicsuffixlist import PublicSuffixList
 
 from artemis import load_risk_class, scanned_assets_api
@@ -211,8 +212,8 @@ class SubdomainEnumeration(ArtemisBase):
         # Merge both results
         return (all_result or set()).union(recursive_result or set())
 
-    def get_subdomains_from_additional_assets_api(self, domain: str) -> Set[str]:
-        return set(scanned_assets_api.get_assets("get_subdomains", domain))
+    def get_subdomains_from_additional_assets_api(self, priority: TaskPriority, domain: str) -> Set[str]:
+        return set(scanned_assets_api.get_assets(priority, "get_subdomains", domain))
 
     def get_subdomains_from_gau(self, domain: str) -> Optional[Set[str]]:
         return self.get_subdomains_from_tool(
@@ -287,10 +288,12 @@ class SubdomainEnumeration(ArtemisBase):
             len(subdomains),
             len(wildcard_ips),
         )
-        if "www" in (
-            subdomains - kept
-        ):  # even if we have wildcard, let's keep at least one domain with the 'wildcard' config
-            kept.add("www")
+        # Even if we have a wildcard DNS configuration, let's keep at least one domain with
+        # the wildcard config - preferably www.<parent_domain>, as it's the most likely to host
+        # actual content.
+        www_subdomain = f"www.{parent_domain}"
+        if www_subdomain in subdomains - kept:
+            kept.add(www_subdomain)
         elif subdomains - kept:
             kept.add(sorted(list(subdomains - kept))[0])
         return kept
@@ -371,7 +374,7 @@ class SubdomainEnumeration(ArtemisBase):
         subdomain_tools = [
             self.get_subdomains_from_subfinder,
             self.get_subdomains_from_gau,
-            self.get_subdomains_from_additional_assets_api,
+            lambda domain: self.get_subdomains_from_additional_assets_api(current_task.priority, domain),
             lambda domain: self.get_subdomains_by_dns_brute_force(wildcard_ips, domain),
         ]
 

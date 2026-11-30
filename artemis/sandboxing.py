@@ -63,7 +63,7 @@ class SandboxProfile(Enum):
                 "--rw",
                 "/dev/null,{scratch_dir}",
                 "--connect-tcp",
-                "80,443",
+                "1-65535",
                 "--env",
                 "SANDBOX_TMP={scratch_dir}",
             ]

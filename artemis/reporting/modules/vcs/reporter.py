@@ -1,6 +1,5 @@
 import os
-import sqlite3
-import subprocess
+import re
 import tempfile
 import urllib.parse
 from typing import Any, Dict, List
@@ -12,8 +11,10 @@ from artemis.reporting.base.report_type import ReportType
 from artemis.reporting.base.reporter import Reporter
 from artemis.reporting.base.templating import ReportEmailTemplateFragment
 from artemis.reporting.utils import cached_get, get_target_url, get_top_level_target
+from artemis.sandboxing import SandboxProfile, run_sandboxed
 
 logger = utils.build_logger(__name__)
+URL_RE = re.compile(r"(?:%[0-9A-Fa-f]{2}" r"|[-A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=])+")
 
 
 class VCSReporter(Reporter):
@@ -58,12 +59,21 @@ class VCSReporter(Reporter):
                 f.flush()
                 os.fsync(f.fileno())
 
-                con = sqlite3.connect(f.name)
-                cur = con.cursor()
-                cur.execute("select root from REPOSITORY")
-                (remote_url,) = cur.fetchone()
+                # wc.db is attacker-controlled - parse it in the sandboxed worker, not here.
+                remote_url: str = (
+                    run_sandboxed(
+                        ["python3", "-m", "artemis.sandboxing_payloads.read_remote_url_from_repository_sqlite", f.name],
+                        profile=SandboxProfile.NOTCP_PYTHON,
+                        additional_readonly_paths=[f.name],
+                    )
+                    .decode(errors="replace")
+                    .strip()
+                )
         except Exception:
             logger.exception("Unable to obtain repository remote url for %s", repo_url)
+            return []
+
+        if not remote_url:
             return []
 
         if remote_url.startswith("http://") or remote_url.startswith("https://"):
@@ -85,16 +95,18 @@ class VCSReporter(Reporter):
         logger.info("Successfully obtained remote url: %s", remote_url)
 
         try:
-            with tempfile.TemporaryDirectory() as output_dir_name:
-                subprocess.check_call(
-                    ["svn", "co", remote_url, "--depth", "empty", output_dir_name],
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+            if URL_RE.fullmatch(remote_url) is not None:
+                # remote_url is attacker-controlled - pass it by env, don't interpolate into the shell script.
+                run_sandboxed(
+                    ["sh", "-c", 'svn co --depth empty -- "$REMOTE_URL" "$SANDBOX_TMP"'],
+                    profile=SandboxProfile.INTERNET,
                     timeout=30,
+                    env={"REMOTE_URL": remote_url},
                 )
-            logger.info("Successfully cloned %s, that means it's a public repo - not reporting", remote_url)
-            return []
+                logger.info("Successfully cloned %s, that means it's a public repo - not reporting", remote_url)
+                return []
+            else:
+                logger.error("Invalid repo path: %s", remote_url)
         except Exception as e:
             logger.info("Failed to clone, that means it may be a private repo - reporting (error=%s)", repr(e))
             return [
@@ -127,15 +139,10 @@ class VCSReporter(Reporter):
 
             try:
                 remote_url = (
-                    subprocess.check_output(
-                        [
-                            "git",
-                            "config",
-                            "-f",
-                            f.name,
-                            "--get",
-                            "remote.origin.url",
-                        ]
+                    run_sandboxed(
+                        ["git", "config", "-f", f.name, "--get", "remote.origin.url"],
+                        profile=SandboxProfile.NOTCP_VCS,
+                        additional_readonly_paths=[f.name],
                     )
                     .decode("ascii")
                     .strip()
@@ -173,29 +180,27 @@ class VCSReporter(Reporter):
         logger.info("Successfully obtained remote url: %s", remote_url)
 
         try:
-            with tempfile.TemporaryDirectory() as output_dir_name:
-                subprocess.check_call(
+            # TODO: sandbox needed for that? it's the internet profile anyway
+            # remote_url is attacker-controlled - pass it by env, don't interpolate into the shell script.
+            if URL_RE.fullmatch(remote_url) is not None:
+                run_sandboxed(
                     [
-                        "git",
-                        "clone",
-                        "--depth",
-                        "1",
-                        remote_url,
-                        "--filter=blob:none",
-                        "--no-checkout",
-                        output_dir_name,
+                        "sh",
+                        "-c",
+                        'git clone --depth 1 --filter=blob:none --no-checkout -- "$REMOTE_URL" "$SANDBOX_TMP"',
                     ],
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    profile=SandboxProfile.INTERNET,
+                    timeout=30,
                     env={
+                        "REMOTE_URL": remote_url,
                         "GIT_SSH_COMMAND": "ssh -o PasswordAuthentication=no -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no",
                         "GIT_TERMINAL_PROMPT": "0",
                     },
-                    timeout=30,
                 )
-            logger.info("Successfully cloned %s, that means it's a public repo - not reporting", remote_url)
-            return []
+                logger.info("Successfully cloned %s, that means it's a public repo - not reporting", remote_url)
+                return []
+            else:
+                logger.error("Invalid repo path: %s", remote_url)
         except Exception as e:
             logger.info("Failed to clone, that means it may be a private repo - reporting (error=%s)", repr(e))
             return [report]

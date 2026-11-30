@@ -6,7 +6,7 @@ from artemis.config import Config
 from artemis.modules.nuclei import (
     NUCLEI_TEMPLATES_LOCATION,
     _is_dast_finding,
-    _reproduces_with_nuclei,
+    _reproduce_with_nuclei,
     build_common_nuclei_command,
 )
 from artemis.reporting.modules.nuclei.poc_url_utils import RefuzzError
@@ -19,7 +19,7 @@ class TestReproducesWithNuclei(unittest.TestCase):
 
     @patch("artemis.modules.nuclei.subprocess.check_output", return_value=HIT)
     def test_command_and_timeout(self, check_output: MagicMock) -> None:
-        self.assertTrue(_reproduces_with_nuclei(self.URL, "template.yaml"))
+        self.assertTrue(bool(_reproduce_with_nuclei(self.URL, "template.yaml")))
         (call,) = check_output.call_args_list
         command = list(call.args[0])
         common = build_common_nuclei_command()
@@ -32,7 +32,7 @@ class TestReproducesWithNuclei(unittest.TestCase):
 
     @patch("artemis.modules.nuclei.subprocess.check_output", return_value=b"")
     def test_no_hit(self, _check_output: MagicMock) -> None:
-        self.assertFalse(_reproduces_with_nuclei(self.URL, "template.yaml"))
+        self.assertFalse(bool(_reproduce_with_nuclei(self.URL, "template.yaml")))
 
     @patch(
         "artemis.modules.nuclei.subprocess.check_output",
@@ -40,7 +40,7 @@ class TestReproducesWithNuclei(unittest.TestCase):
     )
     def test_timeout_is_an_error_not_a_miss(self, _check_output: MagicMock) -> None:
         with self.assertRaisesRegex(RefuzzError, "timeout"):
-            _reproduces_with_nuclei(self.URL, "template.yaml")
+            _reproduce_with_nuclei(self.URL, "template.yaml")
 
     @patch(
         "artemis.modules.nuclei.subprocess.check_output",
@@ -48,12 +48,12 @@ class TestReproducesWithNuclei(unittest.TestCase):
     )
     def test_nuclei_failure_is_an_error_not_a_miss(self, _check_output: MagicMock) -> None:
         with self.assertRaisesRegex(RefuzzError, "exit_code_2"):
-            _reproduces_with_nuclei(self.URL, "template.yaml")
+            _reproduce_with_nuclei(self.URL, "template.yaml")
 
     @patch("artemis.modules.nuclei.subprocess.check_output", side_effect=FileNotFoundError())
     def test_missing_binary_is_an_error_not_a_miss(self, _check_output: MagicMock) -> None:
         with self.assertRaisesRegex(RefuzzError, "nuclei_missing"):
-            _reproduces_with_nuclei(self.URL, "template.yaml")
+            _reproduce_with_nuclei(self.URL, "template.yaml")
 
 
 class TestIsDastFinding(unittest.TestCase):

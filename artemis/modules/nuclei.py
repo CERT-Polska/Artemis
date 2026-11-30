@@ -11,7 +11,7 @@ import subprocess
 import time
 import urllib
 from statistics import StatisticsError, quantiles
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import more_itertools
 from karton.core import Task
@@ -778,11 +778,8 @@ class Nuclei(ArtemisBase):
             else:
                 templates.extend(self._template_lists[template_list])
 
-        
-
         # Remove duplicates
         templates = list(set(templates))
-
 
         self.log.info(f"running {len(templates)} templates on {len(tasks)} hosts.")
 
@@ -941,9 +938,9 @@ class Nuclei(ArtemisBase):
                         max_refuzz_calls=Config.Modules.Nuclei.NUCLEI_REFUZZ_MAX_CALLS_PER_FINDING,
                     )
                     # Make the results consistent as request is used downstream
-                    if reproduce_result := _reproduce_with_nuclei(finding['matched-at'], template_path=template_path):
-                        finding['curl-command'] = reproduce_result['curl-command']
-                        finding['request'] = reproduce_result['request']
+                    if reproduce_result := _reproduce_with_nuclei(finding["matched-at"], template_path=template_path):
+                        finding["curl-command"] = reproduce_result["curl-command"]
+                        finding["request"] = reproduce_result["request"]
                 result.append(finding)
                 messages.append(
                     f"[{finding['info']['severity']}] {finding.get('matched-at', None) or finding.get('url')}: {finding['info'].get('name')} {finding['info'].get('description', '')}"

@@ -41,7 +41,7 @@ def get_assets(priority: TaskPriority, endpoint: str, target: str, max_count: in
     try:
         response = requests.get(
             f"{base_url.rstrip('/')}/{endpoint}",
-            params={parameter: target, "priority": str(priority)},
+            params={parameter: target, "priority": priority.value},
             timeout=300,  # Make the timeout large, it might need heavy queries
         )
         response.raise_for_status()

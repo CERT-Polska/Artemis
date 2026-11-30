@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import collections
-import functools
 import itertools
 import json
 import logging
@@ -221,7 +220,7 @@ def _reproduce_with_nuclei(url: str, template_path: str) -> Optional[dict[str, A
 
     for line in result.strip().splitlines():
         try:
-            return json.loads(line)
+            return json.loads(line)  # type: ignore
         except json.JSONDecodeError:
             continue
     return None

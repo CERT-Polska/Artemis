@@ -125,3 +125,17 @@ class NucleiAutoreporterIntegrationTest(BaseReportingTest):
             # The parameter name depends on which XSS template matched first (some names contain hyphens).
             r"http://redirect-reflect-app\.test:5000 under /\?[^=&\s]+=%27%3E%22%3Csvg",
         )
+
+    def test_ollama_without_auth_reported_on_its_port(self) -> None:
+        data = self.obtain_http_task_result(
+            "nuclei-module", "ollama-without-auth.test", filter={"type": TaskType.NUCLEI_TARGET}
+        )
+        reports = reports_from_task_result(data, Language.pl_PL)  # type: ignore
+        (report,) = [r for r in reports if r.additional_data["template_name"] == "group:ollama-without-authentication"]
+        self.assertEqual(report.target, "http://ollama-without-auth.test:11434/")
+        self.assertEqual(report.additional_data["severity"], "high")
+        self.assertTrue(
+            report.additional_data["description_translated"].startswith(
+                "Wykryto serwer Ollama dostępny bez uwierzytelniania."
+            )
+        )

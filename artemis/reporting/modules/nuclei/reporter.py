@@ -40,6 +40,10 @@ TECHNOLOGY_NAME_MAPPINGS = {
 SEVERITY_OVERRIDES = {
     "http/exposures/logs/": "medium",
     "http/misconfiguration/server-status.yaml": "medium",
+    # Unauthenticated Ollama allows anyone not only to use the models, but also to pull and delete them.
+    "http/misconfiguration/ollama-improper-authorization.yaml": "high",
+    # An unauthenticated MCP server allows anyone to call the tools it exposes.
+    "http/exposures/apis/mcp-streamable-http-exposure.yaml": "high",
 }
 
 ADDITIONAL_REFERENCES: dict[tuple[Language, str], list[str]] = {

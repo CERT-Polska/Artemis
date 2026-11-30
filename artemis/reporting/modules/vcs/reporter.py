@@ -14,7 +14,7 @@ from artemis.reporting.utils import cached_get, get_target_url, get_top_level_ta
 from artemis.sandboxing import SandboxProfile, run_sandboxed
 
 logger = utils.build_logger(__name__)
-URL_RE = re.compile(r"https?://" r"(?:%[0-9A-Fa-f]{2}" r"|[-A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=])+")
+URL_RE = re.compile(r"(?:%[0-9A-Fa-f]{2}" r"|[-A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=])+")
 
 
 class VCSReporter(Reporter):

@@ -1,4 +1,5 @@
 import os
+import re
 import tempfile
 import urllib.parse
 from typing import Any, Dict, List
@@ -93,15 +94,17 @@ class VCSReporter(Reporter):
         logger.info("Successfully obtained remote url: %s", remote_url)
 
         try:
-            # remote_url is attacker-controlled - pass it by env, don't interpolate into the shell script.
-            run_sandboxed(
-                ["sh", "-c", 'svn co --depth empty -- "$REMOTE_URL" "$SANDBOX_TMP"'],
-                profile=SandboxProfile.INTERNET,
-                timeout=30,
-                env={"REMOTE_URL": remote_url},
-            )
-            logger.info("Successfully cloned %s, that means it's a public repo - not reporting", remote_url)
-            return []
+            url_re = re.compile(r"https?://" r"(?:%[0-9A-Fa-f]{2}" r"|[-A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=])+")
+            if url_re.fullmatch(remote_url) is not None:
+                # remote_url is attacker-controlled - pass it by env, don't interpolate into the shell script.
+                run_sandboxed(
+                    ["sh", "-c", 'svn co --depth empty -- "$REMOTE_URL" "$SANDBOX_TMP"'],
+                    profile=SandboxProfile.INTERNET,
+                    timeout=30,
+                    env={"REMOTE_URL": remote_url},
+                )
+                logger.info("Successfully cloned %s, that means it's a public repo - not reporting", remote_url)
+                return []
         except Exception as e:
             logger.info("Failed to clone, that means it may be a private repo - reporting (error=%s)", repr(e))
             return [

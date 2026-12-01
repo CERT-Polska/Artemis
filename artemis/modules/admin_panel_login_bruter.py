@@ -306,7 +306,7 @@ class AdminPanelLoginBruter(ArtemisBase):
                 # attempt JSON login before giving up.
                 return self._try_json_login(session, login_url, username, password)
 
-            original_cookies = session.cookies.get_dict()  # type: ignore
+            original_cookies = session.cookies.get_dict()
             soup = BeautifulSoup(response.text, "html.parser")
             forms = soup.find_all("form")
 
@@ -382,7 +382,7 @@ class AdminPanelLoginBruter(ArtemisBase):
                 if redirect_detected:
                     indicators.append("redirect")
 
-                new_cookies = session.cookies.get_dict()  # type: ignore
+                new_cookies = session.cookies.get_dict()
                 if len(new_cookies) > len(original_cookies):
                     indicators.append("session_cookie")
 

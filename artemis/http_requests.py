@@ -39,7 +39,7 @@ _SSL_CONTEXT.options |= SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION
 class SSLContextAdapter(requests.adapters.HTTPAdapter):
     def init_poolmanager(self, *args, **kwargs):  # type: ignore
         kwargs["ssl_context"] = _SSL_CONTEXT
-        return super().init_poolmanager(*args, **kwargs)  # type: ignore
+        return super().init_poolmanager(*args, **kwargs)
 
 
 requests.packages.urllib3.disable_warnings(requests.packages.urllib3.exceptions.InsecureRequestWarning)  # type: ignore

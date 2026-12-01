@@ -27,7 +27,7 @@ repos:
     - alembic==1.20.1
     - django-stubs==5.2.0
     - dnspython==2.7.0
-    - fastapi==0.116.1
+    - fastapi==0.162.6
     - flask==3.1.3
     - freezegun==1.5.5
     - jinja2==3.1.6
@@ -41,6 +41,7 @@ repos:
     - requests-cache==1.3.1
     - requests-mock==1.12.1
     - sqlalchemy-stubs==0.4
+    - starlette==1.10.0
     - typer==0.29.1
     - types-beautifulsoup4==4.12.0.20250516
     - types-Markdown==3.4.2.10

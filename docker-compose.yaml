@@ -10,6 +10,13 @@ x-artemis-build-or-image:
   # appended; Docker's embedded DNS (127.0.0.11) still resolves service names.
   dns_opt:
     - ndots:0
+  # The proxy is the only egress path of the services that opt into it (network `proxy`).
+  # Lowercase only: libcurl-based clients (curl, git) ignore uppercase HTTP_PROXY for http://
+  # URLs, while lowercase is honored by every client stack used here (requests, Go, libcurl).
+  environment:
+    http_proxy: "http://proxy:3128"
+    https_proxy: "http://proxy:3128"
+    no_proxy: "redis,s3mock,postgres,web,autoreporter,metrics,karton-dashboard,proxy,localhost,127.0.0.1"
 
 x-logging:
   &logging
@@ -17,6 +24,21 @@ x-logging:
       options:
         max-size: "20m"
         max-file: "1"
+
+networks:
+  # The internet itself - attached only by the proxy for now. karton-vcs (fetching
+  # attacker-controlled URLs from exposed .git/.svn) reaches the internet exclusively through
+  # the proxy, so an SSRF from those URLs can't reach the Artemis infrastructure. All other
+  # services are unchanged and stay on the default network.
+  egress:
+  # Internal networks - no route to the internet in either direction.
+  karton:
+    internal: true
+  database:
+    internal: true
+  # The proxy is the only egress path of karton-vcs.
+  proxy:
+    internal: true
 
 services:
   redis:
@@ -48,6 +70,17 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+
+  proxy:
+    <<: [*logging, *artemis-build-or-image]
+    # The egress chokepoint - artemis/proxy.py checks every connection against ssrf.py.
+    # It must not route its own traffic through itself, hence the empty proxy envs.
+    command: "python3 -m artemis.proxy"
+    environment:
+      http_proxy: ""
+      https_proxy: ""
+    networks: [egress, proxy]
+    restart: always
 
   postgres:
     <<: *logging
@@ -418,6 +451,9 @@ services:
 
   karton-vcs:
     <<: [*logging, *artemis-build-or-image]
+    # The VCS module fetches attacker-controlled URLs (exposed .git/.svn) - the only service
+    # for which the egress proxy is enabled so far, see the networks section.
+    networks: [proxy, karton, database]
     command: "python3 -m artemis.modules.vcs"
     env_file: .env
     restart: always

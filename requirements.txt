@@ -132,7 +132,7 @@ typing-extensions==4.16.0
 typing-inspection==0.4.5
 unittest-parallel==1.8.6
 url-normalize==4.0.0
-urllib3==2.6.3
+urllib3==2.8.0
 uro==1.0.2
 uvicorn==0.54.0
 validators==0.36.0

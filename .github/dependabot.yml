@@ -80,6 +80,12 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 3
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "patch"
+          - "minor"
 
   # Pre-commit hook revisions
   - package-ecosystem: "pre-commit"
@@ -88,6 +94,12 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 3
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "patch"
+          - "minor"
 
   # GitHub Actions
   - package-ecosystem: "github-actions"

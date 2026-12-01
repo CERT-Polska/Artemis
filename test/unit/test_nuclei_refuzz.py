@@ -1,3 +1,4 @@
+import json
 import subprocess
 import unittest
 from unittest.mock import MagicMock, patch
@@ -6,6 +7,7 @@ from artemis.config import Config
 from artemis.modules.nuclei import (
     NUCLEI_TEMPLATES_LOCATION,
     _is_dast_finding,
+    _refresh_request,
     _reproduce_with_nuclei,
     build_common_nuclei_command,
 )
@@ -54,6 +56,56 @@ class TestReproducesWithNuclei(unittest.TestCase):
     def test_missing_binary_is_an_error_not_a_miss(self, _check_output: MagicMock) -> None:
         with self.assertRaisesRegex(RefuzzError, "nuclei_missing"):
             _reproduce_with_nuclei(self.URL, "template.yaml")
+
+
+class TestRefreshRequest(unittest.TestCase):
+
+    def _finding(self) -> dict[str, str]:
+        return {
+            "url": "http://example.com/a?x=testing&sortby=testing&z=testing",
+            "matched-at": "http://example.com/a?sortby=testing%27",
+            "request": "the scan's request",
+            "curl-command": "the scan's curl command",
+        }
+
+    def test_taken_from_a_re_fuzz_of_the_kept_parameters(self) -> None:
+        reproduced = {
+            "matched-at": "http://example.com/a?sortby=testing%22",
+            "request": "GET /a?sortby=testing%22 HTTP/1.1",
+            "curl-command": "curl 'http://example.com/a?sortby=testing%22'",
+        }
+        finding = self._finding()
+        with patch(
+            "artemis.modules.nuclei.subprocess.check_output", return_value=json.dumps(reproduced).encode() + b"\n"
+        ) as check_output:
+            _refresh_request(finding, "template.yaml")
+        command = check_output.call_args.args[0]
+        # The original value: a postfix rule would add the payload a second time to matched-at.
+        self.assertEqual(command[command.index("-u") + 1], "http://example.com/a?sortby=testing")
+        self.assertEqual(finding, dict(reproduced, url=self._finding()["url"]))
+
+    def test_a_failed_re_fuzz_keeps_the_scan_request(self) -> None:
+        for error in (
+            subprocess.TimeoutExpired(cmd="nuclei", timeout=1),
+            subprocess.CalledProcessError(returncode=1, cmd="nuclei"),
+        ):
+            finding = self._finding()
+            with patch("artemis.modules.nuclei.subprocess.check_output", side_effect=error):
+                _refresh_request(finding, "template.yaml")
+            self.assertEqual(finding, self._finding())
+
+    def test_nothing_reproduced_keeps_the_scan_request(self) -> None:
+        finding = self._finding()
+        with patch("artemis.modules.nuclei.subprocess.check_output", return_value=b""):
+            _refresh_request(finding, "template.yaml")
+        self.assertEqual(finding, self._finding())
+
+    def test_without_the_fuzzed_url_nothing_is_re_fuzzed(self) -> None:
+        finding = self._finding()
+        del finding["url"]
+        with patch("artemis.modules.nuclei.subprocess.check_output") as check_output:
+            _refresh_request(finding, "template.yaml")
+        check_output.assert_not_called()
 
 
 class TestIsDastFinding(unittest.TestCase):

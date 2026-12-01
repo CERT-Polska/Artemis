@@ -34,9 +34,9 @@ defusedxml==0.7.1
 dkimpy==1.1.8
 dnspython==2.9.2
 expiringdict==1.2.2
-fastapi==0.162.6
+fastapi==0.165.0
 fastapi-csrf-protect==1.0.7
-filelock==4.3.1
+filelock==4.3.2
 flask==3.1.3
 freezegun==1.5.5
 frozenlist==1.8.0
@@ -79,7 +79,7 @@ packaging==26.4
 paramiko==5.1.0
 pathable==0.6.0
 pem==23.1.0
-platformdirs==4.14.8
+platformdirs==4.14.9
 prometheus-client==0.26.0
 propcache==0.5.4
 psutil==7.2.2
@@ -120,7 +120,7 @@ shodan==1.31.0
 six==1.17.0
 soupsieve==4.1.3
 sqlalchemy==2.1.9
-starlette==0.52.1
+starlette==1.10.0
 termcolor==3.3.0
 timeout-decorator==0.5.0
 tldextract==5.4.0
@@ -134,7 +134,7 @@ unittest-parallel==1.8.6
 url-normalize==4.0.0
 urllib3==2.8.0
 uro==1.0.2
-uvicorn==0.54.0
+uvicorn==0.55.0
 validators==0.36.0
 werkzeug==3.1.9
 whoisdomain==1.20260326.1

@@ -79,14 +79,14 @@ class SandboxProfile(Enum):
         subprocess.check_output(["sh", SANDBOX_CHECKS_SH, self.name], stderr=subprocess.DEVNULL)
 
 
-# Network confinement needs Landlock ABI 4 (kernel >=6.7) - checked to fail fast instead of
-# silently not enforcing the port allowlist. syscall 444 is LANDLOCK_CREATE_RULESET_VERSION.
-def _assert_landlock_abi() -> None:
+# Deliberately == 4: landrun's behavior differs across ABIs (UDP egress gets restricted on ABI
+# v10, breaking DNS inside the sandbox). syscall 444 is LANDLOCK_CREATE_RULESET_VERSION.
+def assert_landlock_abi() -> None:
     libc = ctypes.CDLL(None)
     libc.syscall.restype = ctypes.c_long
     abi = libc.syscall(444, None, 0, 1)
-    if abi < 4:
-        raise RuntimeError(f"Landlock ABI {abi} is too old, network confinement needs kernel >=6.7")
+    if abi != 4:
+        raise RuntimeError(f"unsupported Landlock version: ABI {abi}, supported is exactly ABI 4")
 
 
 def run_sandboxed(
@@ -98,7 +98,7 @@ def run_sandboxed(
 ) -> bytes:
     """The sandboxed command reaches the writable scratch dir through the SANDBOX_TMP env set by the profile."""
     # TODO: ensure that calling .decode() is safe in Python.
-    _assert_landlock_abi()
+    assert_landlock_abi()
     with tempfile.TemporaryDirectory() as scratch_dir:
         command = profile.landrun_args(sandbox_rw_folder=Path(scratch_dir))
         for key, value in (env or {}).items():

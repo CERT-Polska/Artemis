@@ -17,6 +17,7 @@ from artemis.config import Config
 from artemis.db import DB, ReportGenerationTask, ReportGenerationTaskStatus
 from artemis.reporting.base.language import Language
 from artemis.reporting.export.main import export
+from artemis.sandboxing import assert_landlock_abi
 
 from . import api
 
@@ -123,6 +124,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # Not inside main() - there the exception would be caught and retried forever.
+    assert_landlock_abi()
     api_thread = threading.Thread(target=api.run)
     api_thread.start()
 

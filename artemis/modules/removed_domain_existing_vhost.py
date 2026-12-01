@@ -65,7 +65,7 @@ class RemovedDomainExistingVhost(ArtemisBase):
             host, port = address
             if host == patch_domain:
                 host = patch_ip_to
-            return _orig_create_connection((host, port), *args, **kwargs)  # type: ignore
+            return _orig_create_connection((host, port), *args, **kwargs)
 
         connection.create_connection = patched_create_connection
 

@@ -6,7 +6,7 @@ BACKUP_EXTENSIONS = frozenset({"7z", "bak", "sql", "sql.gz", "tar", "tar.bz2", "
 
 
 def get_backup_file_candidates(host: str) -> list[str]:
-    """Return five years of backup filenames, newest first, followed by undated filenames."""
+    """Return two years of backup filenames, newest first, followed by undated filenames."""
     domain = host.removesuffix(".")
     if domain.lower().startswith("www."):
         domain = domain[4:]

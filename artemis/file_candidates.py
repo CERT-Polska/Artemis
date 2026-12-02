@@ -2,7 +2,6 @@ from datetime import date
 
 from artemis.password_utils import get_website_name
 
-
 BACKUP_EXTENSIONS = frozenset({"7z", "bak", "sql", "sql.gz", "tar", "tar.bz2", "tar.gz", "tar.xz", "tgz", "zip"})
 
 
@@ -14,7 +13,7 @@ def get_backup_filenames(host: str) -> list[str]:
     site_name = get_website_name(domain)
 
     current_year = date.today().year
-    site_names = dict.fromkeys((site_name, domain, domain, domain.split('.')[0]))
+    site_names = dict.fromkeys((site_name, domain, domain, domain.split(".")[0]))
     filenames = []
     for extension in BACKUP_EXTENSIONS:
         for year in range(current_year, current_year - 5, -1):

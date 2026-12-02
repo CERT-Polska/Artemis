@@ -12,8 +12,8 @@ from requests import Session
 from artemis import load_risk_class, scanned_assets_api
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
-from artemis.models import FoundURL
 from artemis.file_candidates import get_file_candidates
+from artemis.models import FoundURL
 from artemis.module_base import ArtemisBase
 from artemis.task_utils import get_target_url
 from artemis.utils import is_directory_index
@@ -78,12 +78,12 @@ class Bruter(ArtemisBase):
             path.lstrip("/") for path in scanned_assets_api.get_assets(task.priority, "get_files", base_url)
         }
 
-        if original_domain := current_task.payload_persistent.get("original_domain"):
-            additional_filenames = set(get_file_canidates(original_domain))
+        if original_domain := task.payload_persistent.get("original_domain"):
+            additional_filenames = set(get_file_candidates(original_domain))
             self.log.info(f"Additional filenames based by domain: {additional_filenames}")
             filenames_to_scan |= additional_filenames
-        if domain := current_task.payload.get("last_domain"):
-            additional_filenames = set(get_file_canidates(domain))
+        if domain := task.payload.get("last_domain"):
+            additional_filenames = set(get_file_candidates(domain))
             self.log.info(f"Additional filenames based by domain: {additional_filenames}")
             filenames_to_scan |= additional_filenames
 

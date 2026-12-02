@@ -37,8 +37,8 @@ def get_passwords(current_task: Task) -> List[str]:
     passwords = list(PASSWORDS)
     host = utils.get_host_from_url(task_utils.get_target_url(current_task))
     site_name = get_website_name(host)
-
     if site_name is not None:
+        passwords.append(site_name)
         passwords.append(site_name + "123")
         passwords.append(site_name + "1")
         for year_relative in [0, -1, -2, -3]:

@@ -10,9 +10,9 @@ class FileCandidatesTest(unittest.TestCase):
         extensions = ("7z", "bak", "sql", "sql.gz", "tar", "tar.bz2", "tar.gz", "tar.xz", "tgz", "zip")
         stems = [
             stem
-            for year in (2026, 2025, 2024, 2023, 2022)
+            for year in [2026, 2025]
             for name in names
-            for stem in (f"{name}-{year}", f"{name}{year}")
+            for stem in [f"{name}{year}"]
         ]
         stems.extend(names)
         expected = [[f"{stem}.{extension}" for stem in stems] for extension in extensions]

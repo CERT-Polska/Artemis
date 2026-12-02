@@ -63,7 +63,7 @@ def csrf_form_template_response(template_name: str, context: Dict[str, Any], csr
         (tag for tag in db.get_tags() if tag.tag_name is not None), key=lambda tag: tag.tag_name
     )
 
-    response = templates.TemplateResponse(template_name, context)
+    response = templates.TemplateResponse(context["request"], template_name, context)
     csrf_protect.set_csrf_cookie(signed_token, response)
     return response
 

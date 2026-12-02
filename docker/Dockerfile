@@ -1,5 +1,5 @@
 # The landrun sandbox (https://github.com/zouuup/landrun), used by artemis/sandboxing.py.
-FROM golang:1.26-alpine AS landrun-build
+FROM golang:1.27-alpine AS landrun-build
 RUN go install github.com/zouuup/landrun/cmd/landrun@v0.2.0
 
 # Keep it consistent with Python and Linux version in .github/workflows/fix_dependabot_pull_requests.yml

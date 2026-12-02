@@ -1,5 +1,5 @@
 import datetime
-from typing import List
+from typing import List, Optional
 
 from karton.core import Task
 
@@ -22,20 +22,25 @@ PASSWORDS = {
 } | set(Config.Miscellaneous.PASSWORD_BRUTER_ADDITIONAL_PASSWORDS)
 
 
+def get_website_name(host: str) -> Optional[str]:
+    if ip_utils.is_ip_address(host):
+        return None
+
+    domain_items = host.split(".")
+    while domain_items and domain_items[0] in Config.Miscellaneous.STRIPPED_PREFIXES:
+        domain_items = domain_items[1:]
+
+    return domain_items[0] if domain_items else None
+
+
 def get_passwords(current_task: Task) -> List[str]:
     passwords = list(PASSWORDS)
     host = utils.get_host_from_url(task_utils.get_target_url(current_task))
-
-    if not ip_utils.is_ip_address(host):
-        domain_items = host.split(".")
-        while domain_items and domain_items[0] in Config.Miscellaneous.STRIPPED_PREFIXES:
-            domain_items = domain_items[1:]
-
-        if domain_items:
-            site_name = domain_items[0]
-
-            passwords.append(site_name + "123")
-            passwords.append(site_name + "1")
-            for year_relative in [0, -1, -2, -3]:
-                passwords.append(site_name + str(datetime.datetime.now().year + year_relative))
+    site_name = get_website_name(host)
+    if site_name is not None:
+        passwords.append(site_name)
+        passwords.append(site_name + "123")
+        passwords.append(site_name + "1")
+        for year_relative in [0, -1, -2, -3]:
+            passwords.append(site_name + str(datetime.datetime.now().year + year_relative))
     return passwords

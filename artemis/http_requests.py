@@ -39,7 +39,7 @@ _SSL_CONTEXT.options |= SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION
 class SSLContextAdapter(requests.adapters.HTTPAdapter):
     def init_poolmanager(self, *args, **kwargs):  # type: ignore
         kwargs["ssl_context"] = _SSL_CONTEXT
-        return super().init_poolmanager(*args, **kwargs)  # type: ignore
+        return super().init_poolmanager(*args, **kwargs)
 
 
 requests.packages.urllib3.disable_warnings(requests.packages.urllib3.exceptions.InsecureRequestWarning)  # type: ignore
@@ -124,7 +124,12 @@ def request(
             LOGGER.debug("%s %s", method_name, url)
 
         with ssrf_fence():
-            if url_parsed.hostname and is_ip_address(url_parsed.hostname) and ip_bad(url_parsed.hostname):
+            if (
+                Config.SSRF.SSRF_PROTECTION_ENABLED
+                and url_parsed.hostname
+                and is_ip_address(url_parsed.hostname)
+                and ip_bad(url_parsed.hostname)
+            ):
                 raise SSRFDetected()
 
             response = getattr(session, method_name)(

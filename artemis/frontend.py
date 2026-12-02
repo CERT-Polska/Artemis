@@ -85,7 +85,7 @@ def error_content_not_found(request: Request, exc: HTTPException) -> Response:
     if request.url.path.startswith("/api"):
         return JSONResponse({"error": 404}, status_code=404)
     else:
-        return templates.TemplateResponse("not_found.jinja2", {"request": request}, status_code=404)
+        return templates.TemplateResponse(request, "not_found.jinja2", {"request": request}, status_code=404)
 
 
 if not Config.Miscellaneous.API_TOKEN:
@@ -93,6 +93,7 @@ if not Config.Miscellaneous.API_TOKEN:
     @router.get("/docs", include_in_schema=False)
     def api_docs_information(request: Request) -> Response:
         return templates.TemplateResponse(
+            request,
             "no_api_token.jinja2",
             {
                 "request": request,
@@ -106,6 +107,7 @@ def get_login(request: Request) -> Response:
         return RedirectResponse(request.app.url_path_for("get_root"), status_code=303)
 
     return templates.TemplateResponse(
+        request,
         "login.jinja2",
         {
             "request": request,
@@ -124,6 +126,7 @@ async def post_login(
 ) -> Response:
     if not auth.check_credentials(username, password):
         return templates.TemplateResponse(
+            request,
             "login.jinja2",
             {
                 "request": request,
@@ -322,6 +325,7 @@ def view_export(request: Request, id: int) -> Response:
         domain_messages = {}
 
     return templates.TemplateResponse(
+        request,
         "view_export.jinja2",
         {
             "domain_messages": domain_messages,
@@ -433,6 +437,7 @@ def get_pending_tasks(request: Request, analysis_id: str) -> Response:
                 tasks.append((task, get_task_target(task)))
 
     return templates.TemplateResponse(
+        request,
         "pending_tasks.jinja2",
         {
             "title": analysis["target"],
@@ -464,6 +469,7 @@ async def post_restart_crashed_tasks(request: Request, csrf_protect: CsrfProtect
 @router.get("/queue", include_in_schema=False)
 def get_queue(request: Request) -> Response:
     return templates.TemplateResponse(
+        request,
         "queue.jinja2",
         {
             "request": request,
@@ -515,6 +521,7 @@ def get_analysis(request: Request, root_id: str, task_filter: Optional[TaskFilte
         api_url_parameters["task_filter"] = task_filter.value
 
     return templates.TemplateResponse(
+        request,
         "task_list.jinja2",
         {
             "request": request,
@@ -534,6 +541,7 @@ def get_results(request: Request, task_filter: Optional[TaskFilter] = None) -> R
     else:
         api_url_parameters = {}
     return templates.TemplateResponse(
+        request,
         "task_list.jinja2",
         {
             "request": request,
@@ -553,6 +561,7 @@ def get_task(task_id: str, request: Request, referer: str = Header(default="/"))
         raise HTTPException(status_code=404, detail="Task not found")
 
     return templates.TemplateResponse(
+        request,
         "task.jinja2",
         {
             "request": request,

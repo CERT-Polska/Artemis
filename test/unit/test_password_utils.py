@@ -23,6 +23,7 @@ class PasswordUtilsTest(unittest.TestCase):
                 | {
                     "projectname123",
                     "projectname1",
+                    "projectname",
                     "projectname2023",
                     "projectname2022",
                     "projectname2021",

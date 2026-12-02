@@ -3,7 +3,10 @@ import unittest
 from artemis.reporting.base.asset import Asset
 from artemis.reporting.base.asset_type import AssetType
 from artemis.reporting.base.language import Language
-from artemis.reporting.base.reporters import assets_from_task_result, reports_from_task_result
+from artemis.reporting.base.reporters import (
+    assets_from_task_result,
+    reports_from_task_result,
+)
 from artemis.reporting.base.templating import build_message_template
 
 

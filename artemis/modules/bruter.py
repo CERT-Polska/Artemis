@@ -80,11 +80,11 @@ class Bruter(ArtemisBase):
 
         if original_domain := task.payload_persistent.get("original_domain"):
             additional_filenames = set(get_backup_file_candidates(original_domain))
-            self.log.info(f"Additional filenames based by domain: {additional_filenames}")
+            self.log.info(f"Additional {len(additional_filenames)} filenames based by domain: {additional_filenames}")
             filenames_to_scan |= additional_filenames
         if domain := task.payload.get("last_domain"):
             additional_filenames = set(get_backup_file_candidates(domain))
-            self.log.info(f"Additional filenames based by domain: {additional_filenames}")
+            self.log.info(f"Additional {len(additional_filenames)} filenames based by domain: {additional_filenames}")
             filenames_to_scan |= additional_filenames
 
         # random endpoint to filter out custom 404 pages

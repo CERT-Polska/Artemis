@@ -124,7 +124,12 @@ def request(
             LOGGER.debug("%s %s", method_name, url)
 
         with ssrf_fence():
-            if url_parsed.hostname and is_ip_address(url_parsed.hostname) and ip_bad(url_parsed.hostname):
+            if (
+                Config.SSRF.SSRF_PROTECTION_ENABLED
+                and url_parsed.hostname
+                and is_ip_address(url_parsed.hostname)
+                and ip_bad(url_parsed.hostname)
+            ):
                 raise SSRFDetected()
 
             response = getattr(session, method_name)(

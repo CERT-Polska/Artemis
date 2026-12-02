@@ -164,7 +164,7 @@ def build_common_nuclei_command() -> List[str]:
         "1048576",
     ]
 
-    if "RUNNING_TESTS" not in os.environ:
+    if "RUNNING_TESTS" not in os.environ and Config.SSRF.SSRF_PROTECTION_ENABLED:
         command.append("-restrict-local-network-access")
 
     if Config.Miscellaneous.CUSTOM_USER_AGENT:

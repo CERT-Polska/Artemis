@@ -2,7 +2,7 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
-from artemis.file_candidates import get_backup_filenames
+from artemis.file_candidates import get_backup_file_candidates
 
 
 class FileCandidatesTest(unittest.TestCase):
@@ -19,7 +19,7 @@ class FileCandidatesTest(unittest.TestCase):
 
         with patch("artemis.file_candidates.date") as backup_date:
             backup_date.today.return_value = date(2026, 1, 1)
-            candidates = get_backup_filenames(host)
+            candidates = get_backup_file_candidates(host)
 
         # Extension order varies because the extensions are stored in a frozenset.
         group_size = len(stems)
@@ -36,4 +36,4 @@ class FileCandidatesTest(unittest.TestCase):
 
     def test_rejects_an_ip_address(self) -> None:
         with self.assertRaisesRegex(ValueError, "valid website name"):
-            get_backup_filenames("127.0.0.1")
+            get_backup_file_candidates("127.0.0.1")

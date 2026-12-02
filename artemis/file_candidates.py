@@ -23,5 +23,3 @@ def get_backup_file_candidates(host: str) -> list[str]:
         for name in site_names:
             filenames.append(f"{name}.{extension}")
     return filenames
-
-

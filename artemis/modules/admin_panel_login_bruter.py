@@ -285,7 +285,12 @@ class AdminPanelLoginBruter(ArtemisBase):
         return False
 
     def brute_force_login_path(
-        self, base_url: str, login_path: str, username: str, password: str
+        self,
+        base_url: str,
+        login_path: str,
+        username: str,
+        password: str,
+        detected_logins: Optional[set[tuple[str, str]]] = None,
     ) -> Tuple[bool, Optional[AdminPanelLoginBruterResult]]:
         """
         Attempts to brute-force a single login path.
@@ -300,6 +305,8 @@ class AdminPanelLoginBruter(ArtemisBase):
             response = self.throttle_request(lambda: http_requests.request("get", login_url, session=session))
             _abort_if_rate_limited(response)
             if self._is_basic_auth_challenge(response):
+                if detected_logins is not None:
+                    detected_logins.add((login_url, "http_basic_auth"))
                 return self._try_basic_auth(session, login_url, username, password)
             if not response or response.status_code != 200:
                 # GET failed — the path may still be a JSON-only API endpoint;
@@ -355,6 +362,8 @@ class AdminPanelLoginBruter(ArtemisBase):
                 else:
                     self.log.debug("Found username/pwd in form on %s, proceeding", login_url)
                     login_mechanism_found = True
+                    if detected_logins is not None:
+                        detected_logins.add((login_url, "html_login_form"))
 
                 try:
                     self.log.debug("Post data: %s", form_data)
@@ -428,7 +437,13 @@ class AdminPanelLoginBruter(ArtemisBase):
 
         return (login_mechanism_found, None)
 
-    def scan(self, task: Task, base_url: str, login_paths: List[str]) -> Tuple[List[AdminPanelLoginBruterResult], bool]:
+    def scan(
+        self,
+        task: Task,
+        base_url: str,
+        login_paths: List[str],
+        detected_logins: Optional[set[tuple[str, str]]] = None,
+    ) -> Tuple[List[AdminPanelLoginBruterResult], bool]:
         """
         Scans the target URL for vulnerable login paths using common credentials.
         Returns (results, rate_limited); rate_limited is True if the target responded
@@ -445,7 +460,9 @@ class AdminPanelLoginBruter(ArtemisBase):
                 credentials += COMMON_CREDENTIAL_PAIRS
                 random.shuffle(credentials)
                 for username, password in credentials:
-                    login_mechanism_found, result = self.brute_force_login_path(base_url, path, username, password)
+                    login_mechanism_found, result = self.brute_force_login_path(
+                        base_url, path, username, password, detected_logins
+                    )
                     if result:
                         self.log.info("Checking whether %s:%s indeed works", username, password)
                         rechecked = True
@@ -500,6 +517,7 @@ class AdminPanelLoginBruter(ArtemisBase):
     def run(self, current_task: Task) -> None:
         url = get_target_url(current_task)
         results: List[AdminPanelLoginBruterResult] = []
+        detected_logins: set[tuple[str, str]] = set()
         rate_limited = False
         try:
             login_paths = self.discover_login_paths(current_task.priority, url)
@@ -511,7 +529,7 @@ class AdminPanelLoginBruter(ArtemisBase):
 
             random.shuffle(login_paths)
 
-            results, rate_limited = self.scan(current_task, url, login_paths)
+            results, rate_limited = self.scan(current_task, url, login_paths, detected_logins)
         except RateLimitedError:
             # 429 during discovery (before scan() runs). scan() catches 429 raised
             # during brute forcing itself, so this only fires in the discovery phase.
@@ -536,7 +554,10 @@ class AdminPanelLoginBruter(ArtemisBase):
             task=current_task,
             status=status,
             status_reason=status_reason,
-            data={"results": [result.model_dump() for result in results]},
+            data={
+                "results": [result.model_dump() for result in results],
+                "detected_logins": [{"url": url, "method": method} for url, method in sorted(detected_logins)],
+            },
         )
 
 

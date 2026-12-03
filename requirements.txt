@@ -27,7 +27,7 @@ checkdmarc==6.0.4
 click==8.5.1
 click-plugins==1.1.1.2
 colorama==0.4.6
-coverage==7.17.5
+coverage==7.18.0
 cryptography==50.0.2
 decorator==5.3.2
 defusedxml==0.7.1
@@ -139,7 +139,7 @@ validators==0.36.0
 werkzeug==3.1.9
 whoisdomain==1.20260326.1
 wrapt==1.17.3
-xlsxwriter==3.3.4
+xlsxwriter==3.3.5
 xmltodict==1.0.4
 yarl==1.25.1
 

@@ -79,14 +79,15 @@ class SandboxProfile(Enum):
         subprocess.check_output(["sh", SANDBOX_CHECKS_SH, self.name], stderr=subprocess.DEVNULL)
 
 
-# Deliberately == 4: landrun's behavior differs across ABIs (UDP egress gets restricted on ABI
-# v10, breaking DNS inside the sandbox). syscall 444 is LANDLOCK_CREATE_RULESET_VERSION.
+# Deliberately 4-9: on ABI < 4 network confinement is unavailable, and on ABI >= 10 landrun
+# also handles UDP egress, breaking DNS inside the sandbox. syscall 444 is
+# LANDLOCK_CREATE_RULESET_VERSION.
 def assert_landlock_abi() -> None:
     libc = ctypes.CDLL(None)
     libc.syscall.restype = ctypes.c_long
     abi = libc.syscall(444, None, 0, 1)
-    if abi != 4:
-        raise RuntimeError(f"unsupported Landlock version: ABI {abi}, supported is exactly ABI 4")
+    if abi < 4 or abi >= 10:
+        raise RuntimeError(f"unsupported Landlock ABI {abi}, supported is 4-9")
 
 
 def run_sandboxed(

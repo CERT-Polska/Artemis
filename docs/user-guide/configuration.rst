@@ -179,4 +179,4 @@ Sandboxing
 
 We sandbox on a per-process basis, using the ``artemis.sandboxing.run_sandboxed``
 function that internally calls `landrun <https://github.com/zouuup/landrun>`_, a
-Landlock helper (which requires Landlock ABI 4 on hosts).
+Landlock helper (which requires Landlock ABI 4-9 on hosts).

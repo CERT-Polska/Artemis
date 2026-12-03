@@ -49,7 +49,7 @@ repos:
     - types-psutil==6.1.0.20241221
     - types-psycopg2==2.9.21.20261122
     - types-PyMySQL==1.2.4.20261122
-    - types-pytz==2023.3.0.1
+    - types-pytz==2026.6.0.20261122
     - types-PyYAML==6.0.12.11
     - types-redis==4.6.0.20241004
     - types-requests==2.33.0.20261030

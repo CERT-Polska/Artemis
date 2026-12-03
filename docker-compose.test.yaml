@@ -227,6 +227,26 @@ services:
         aliases:
           - test-php-403-bypass.local
 
+  test-ollama-without-auth:
+    image: python:3.12-slim
+    command: python /app/app.py
+    volumes:
+      - ./test/data/ollama_without_auth/:/app/
+    networks:
+      default:
+        aliases:
+          - test-ollama-without-auth.local
+
+  test-mcp-server-without-auth:
+    image: python:3.12-slim
+    command: python /app/app.py
+    volumes:
+      - ./test/data/mcp_server_without_auth/:/app/
+    networks:
+      default:
+        aliases:
+          - test-mcp-server-without-auth.local
+
   test-php-xss-but-not-on-homepage:
     image: php:8.0-apache
     volumes:

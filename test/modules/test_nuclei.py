@@ -285,3 +285,53 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
             "Open Redirect - Simplified Detection",
             call.kwargs["status_reason"],
         )
+
+    def test_ollama_without_auth_on_different_port(self) -> None:
+        # Port 80 serves an unrelated website, Ollama listens on its default port 11434
+        task = Task(
+            {"type": TaskType.NUCLEI_TARGET},
+            payload={
+                "host": "test-ollama-without-auth.local",
+                "port": 80,
+            },
+        )
+        self.run_task(task)
+        (call,) = self.mock_db.save_task_result.call_args_list
+        self.assertEqual(call.kwargs["status"], TaskStatus.INTERESTING)
+        self.assertIn(
+            "[high] http://test-ollama-without-auth.local:11434/: Ollama - Unauthenticated Access",
+            call.kwargs["status_reason"],
+        )
+
+    def test_ollama_without_auth(self) -> None:
+        task = Task(
+            {"type": TaskType.NUCLEI_TARGET},
+            payload={
+                "host": "test-ollama-without-auth.local",
+                "port": 11434,
+            },
+        )
+        self.run_task(task)
+        (call,) = self.mock_db.save_task_result.call_args_list
+        self.assertEqual(call.kwargs["status"], TaskStatus.INTERESTING)
+        self.assertIn(
+            "[medium] http://test-ollama-without-auth.local:11434/api/tags: Ollama - Improper Authorization",
+            call.kwargs["status_reason"],
+        )
+
+    def test_mcp_server_without_auth(self) -> None:
+        task = Task(
+            {"type": TaskType.NUCLEI_TARGET},
+            payload={
+                "host": "test-mcp-server-without-auth.local",
+                "port": 80,
+            },
+        )
+        self.run_task(task)
+        (call,) = self.mock_db.save_task_result.call_args_list
+        self.assertEqual(call.kwargs["status"], TaskStatus.INTERESTING)
+        self.assertIn(
+            "[unknown] http://test-mcp-server-without-auth.local:80/mcp: "
+            "MCP Streamable HTTP Server - Unauthenticated Initialize",
+            call.kwargs["status_reason"],
+        )

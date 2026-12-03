@@ -1,0 +1,41 @@
+id: unauth-ollama-different-port
+
+info:
+  name: Ollama - Unauthenticated Access
+  author: frostyhand
+  severity: high
+  description: |
+    An Ollama server is available on port 11434 without authentication. Anyone can use its models at the owner's expense, as well as pull and delete models.
+  remediation: |
+    Don't expose Ollama publicly. If remote access is needed, put it behind a reverse proxy that requires authentication.
+  reference:
+    - https://github.com/ollama/ollama/blob/main/docs/faq.md#how-do-i-configure-ollama-server
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 2
+    shodan-query: product:"Ollama"
+  tags: ollama,llm,ai,unauth,misconfig
+
+# The Ollama API is checked on its default port, so that it's found even if the port isn't scanned. Only read-only
+# endpoints are requested. Contrary to http/misconfiguration/ollama-improper-authorization.yaml, this also detects
+# servers without any models (/api/tags returns {"models":[]}), as anyone can pull a model there.
+#
+# The root URL is requested last so that the finding is reported on http://host:11434/, not on the scanned port.
+http:
+  - method: GET
+    path:
+      - "http://{{Host}}:11434/api/tags"
+      - "http://{{Host}}:11434/"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200'
+          - 'contains(content_type_1, "application/json")'
+          - 'regex("^\\s*\\{\\s*\"models\"\\s*:\\s*\\[", body_1)'
+          - 'status_code_2 == 200'
+          - 'contains(body_2, "Ollama is running")'
+        condition: and

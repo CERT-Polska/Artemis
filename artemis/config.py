@@ -909,6 +909,8 @@ class Config:
                 "NUCLEI_ADDITIONAL_TEMPLATES",
                 default=",".join(
                     [
+                        "http/exposures/apis/mcp-streamable-http-exposure.yaml",
+                        "http/exposures/apis/vllm-openai-api-exposed.yaml",
                         "http/exposures/configs/phpinfo-files.yaml",
                         "http/exposures/configs/dompdf-config.yaml",
                         "http/exposures/configs/ftp-credentials-exposure.yaml",
@@ -923,6 +925,8 @@ class Config:
                         "http/misconfiguration/mixed-active-content.yaml",
                         "http/misconfiguration/mysql-history.yaml",
                         "http/misconfiguration/elasticsearch.yaml",
+                        "http/misconfiguration/litellm-unauth-model-exposure.yaml",
+                        "http/misconfiguration/ollama-improper-authorization.yaml",
                         "http/misconfiguration/proxy/open-proxy-external.yaml",
                         "http/misconfiguration/server-status-localhost.yaml",
                         "http/misconfiguration/server-status.yaml",

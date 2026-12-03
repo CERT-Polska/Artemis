@@ -4,7 +4,9 @@
 # into account on restarts.
 
 # Refuse to start at all if Landlock ABI is too old.
-python3 -c 'from artemis.sandboxing import assert_supported_landlock_abi; assert_supported_landlock_abi()'
+if ! python3 -c 'from artemis.sandboxing import assert_supported_landlock_abi; assert_supported_landlock_abi()'; then
+    exit 1
+fi
 
 /wait-for-it.sh --quiet --timeout=30 -h s3mock -p 9090
 /wait-for-it.sh --quiet --timeout=30 -h redis -p 6379

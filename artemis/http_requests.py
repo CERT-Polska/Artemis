@@ -80,6 +80,17 @@ class HTTPResponse:
             return self.content_bytes.decode(encoding, errors="ignore")
 
 
+def _skip_redirect_body(response: requests.Response, *args: Any, **kwargs: Any) -> requests.Response:
+    # When following redirects, requests reads the whole decoded body of every intermediate 3xx
+    # response into memory (Session.resolve_redirects() accesses response.content), ignoring max_size.
+    # A scanned server could therefore send a small compressed redirect body that expands to gigabytes.
+    # We never use these bodies, so mark them as already read - response hooks run for every hop,
+    # before resolve_redirects() touches the body.
+    if response.is_redirect:
+        response._content = b""
+    return response
+
+
 def request(
     method_name: str,
     url: str,
@@ -141,6 +152,8 @@ def request(
                 stream=True,
                 timeout=timeout if timeout is not None else Config.Limits.REQUEST_TIMEOUT_SECONDS,
                 headers=headers,
+                # With allow_redirects=False the 3xx response is the result, so its body must stay readable.
+                hooks={"response": _skip_redirect_body} if allow_redirects else None,
             )
 
         try:

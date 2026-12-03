@@ -4,7 +4,7 @@ updates:
   - package-ecosystem: "docker"
     directory: "/docker/"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     ignore:
       - dependency-name: "python"
         versions: ["4.x"]  # Stick to Python 3.x
@@ -25,7 +25,7 @@ updates:
   - package-ecosystem: "gomod"
     directory: "/docker/"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     cooldown:
       default-days: 3
 
@@ -34,7 +34,7 @@ updates:
   - package-ecosystem: "gomod"
     directory: "/artemis/modules/utils/wappalyzer/"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     cooldown:
       default-days: 3
 
@@ -42,23 +42,36 @@ updates:
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     open-pull-requests-limit: 10
     allow:
       - dependency-name: "*"  # Allow all packages from requirements.txt
     cooldown:
       default-days: 3
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "patch"
+          - "minor"
 
   # Python packages in /docs/
   - package-ecosystem: "pip"
     directory: "/docs/"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     open-pull-requests-limit: 10
     allow:
       - dependency-name: "*"  # Allow all packages from requirements.txt
     cooldown:
       default-days: 3
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "patch"
+          - "minor"
+
 
   # Python packages in the slow pusher utility
   - package-ecosystem: "pip"
@@ -67,6 +80,12 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 3
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "patch"
+          - "minor"
 
   # Pre-commit hook revisions
   - package-ecosystem: "pre-commit"
@@ -75,11 +94,17 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 3
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "patch"
+          - "minor"
 
   # GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     cooldown:
       default-days: 3

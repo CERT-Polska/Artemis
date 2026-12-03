@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import collections
-import functools
 import itertools
 import json
 import logging
@@ -11,7 +10,7 @@ import subprocess
 import time
 import urllib
 from statistics import StatisticsError, quantiles
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import more_itertools
 from karton.core import Task
@@ -165,7 +164,7 @@ def build_common_nuclei_command() -> List[str]:
         "1048576",
     ]
 
-    if "RUNNING_TESTS" not in os.environ:
+    if "RUNNING_TESTS" not in os.environ and Config.SSRF.SSRF_PROTECTION_ENABLED:
         command.append("-restrict-local-network-access")
 
     if Config.Miscellaneous.CUSTOM_USER_AGENT:
@@ -190,7 +189,7 @@ def _is_dast_finding(finding: Dict[str, Any]) -> bool:
     return template.startswith("dast/") or template_path.startswith(dast_directory)
 
 
-def _reproduces_with_nuclei(url: str, template_path: str) -> bool:
+def _reproduce_with_nuclei(url: str, template_path: str) -> Optional[dict[str, Any]]:
     """Check whether Nuclei in multiple fuzzing mode still reports the finding
     of ``template_path`` on ``url``.
     """
@@ -221,11 +220,36 @@ def _reproduces_with_nuclei(url: str, template_path: str) -> bool:
 
     for line in result.strip().splitlines():
         try:
-            json.loads(line)
+            return json.loads(line)  # type: ignore
         except json.JSONDecodeError:
             continue
-        return True
-    return False
+    return None
+
+
+def _refresh_request(finding: Dict[str, Any], template_path: str) -> None:
+
+    base_url = finding.get("url")
+    if not base_url:
+        return
+
+    def name(parameter: str) -> str:
+        return urllib.parse.unquote_plus(parameter.split("=", 1)[0])
+
+    kept = {name(parameter) for parameter in finding["matched-at"].partition("?")[2].split("&") if "=" in parameter}
+    before, _, query = base_url.partition("?")
+    parameters = [parameter for parameter in query.split("&") if parameter and name(parameter) in kept]
+    if not parameters:
+        return
+
+    try:
+        reproduced = _reproduce_with_nuclei(before + "?" + "&".join(parameters), template_path=template_path)
+    except RefuzzError:
+        return
+    if not isinstance(reproduced, dict):
+        return
+    for key in ("matched-at", "request", "curl-command"):
+        if key in reproduced:
+            finding[key] = reproduced[key]
 
 
 UPDATE_INTERVAL = 60 * 60 * 24 * 7  # 7 days
@@ -932,12 +956,16 @@ class Nuclei(ArtemisBase):
                     template_path = finding.get("template-path") or os.path.join(
                         NUCLEI_TEMPLATES_LOCATION, finding.get("template") or finding["template-id"]
                     )
+                    original_matched_at = finding["matched-at"]
                     finding["matched-at"] = minimize_nuclei_matched_at_url(
                         finding["matched-at"],
-                        reproduces_fn=functools.partial(_reproduces_with_nuclei, template_path=template_path),
+                        reproduces_fn=lambda url: bool(_reproduce_with_nuclei(url, template_path=template_path)),
                         template_id=finding["template-id"],
                         max_refuzz_calls=Config.Modules.Nuclei.NUCLEI_REFUZZ_MAX_CALLS_PER_FINDING,
                     )
+                    if finding["matched-at"] != original_matched_at:
+                        # Make the results consistent as request is used downstream
+                        _refresh_request(finding, template_path)
                 result.append(finding)
                 messages.append(
                     f"[{finding['info']['severity']}] {finding.get('matched-at', None) or finding.get('url')}: {finding['info'].get('name')} {finding['info'].get('description', '')}"

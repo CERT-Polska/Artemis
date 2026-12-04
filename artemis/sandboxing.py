@@ -115,6 +115,7 @@ def run_sandboxed(
             command += ["--env", f"{key}={value}"]
         for path in additional_readonly_paths or []:
             command += ["--ro", path]
+        # TODO: the discarded stderr makes every sandbox failure opaque - perhaps we want to pass stderr to caller
         return subprocess.check_output(
             command + ["--"] + args,
             # Not sure where we want to pass env by --env, and where by actual env;

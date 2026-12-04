@@ -218,15 +218,6 @@ services:
     volumes:
       - ./test/data/php_rate_limited_discovery/:/var/www/html/
 
-  test-php-403-bypass:
-    image: php:8.2.35-apache
-    volumes:
-      - ./test/data/php_403_bypass/:/var/www/html/
-    networks:
-      default:
-        aliases:
-          - test-php-403-bypass.local
-
   test-php-xss-but-not-on-homepage:
     image: php:8.0-apache
     volumes:

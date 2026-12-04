@@ -23,6 +23,7 @@ for attempt in 1 2 3; do
                       test-smtp-server:25 test-service-with-exposed-git:80 \
                       test-service-with-exposed-vcs:80 \
                       test-old-wordpress:80 test-wordpress-with-plugins:80 \
+                      test-joomla-with-extensions:80 \
                       test-service-with-directory-index:80 \
                       test-static-redirect-to-example-com:80 \
                       test-static-redirect-to-example-com:8080 \

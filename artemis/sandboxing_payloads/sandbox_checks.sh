@@ -11,8 +11,13 @@ deny_python() { ! /usr/local/bin/python3 -c pass; }
 deny_listen() { ! /bin/nc -l -p 13337; }
 deny_payload_exec() { /bin/cp /bin/echo "$SANDBOX_TMP/payload"; /bin/chmod +x "$SANDBOX_TMP/payload"; ! "$SANDBOX_TMP/payload"; }
 deny_connect() { ! /bin/bash -c "exec 3<>/dev/tcp/8.8.8.8/$1"; }
-# Landlock here can't restrict UDP
 allow_udp() { /bin/bash -c "echo x > /dev/udp/8.8.8.8/$1"; }
+
+# Assert that this particular cloned has precisely 3 commits on main (it should).
+allow_clone_public_repo() {
+    /usr/bin/git clone -q -b main https://github.com/github-samples/.github "$SANDBOX_TMP/sample-repo" &&
+    [ 3 = "$(/usr/bin/git -C "$SANDBOX_TMP/sample-repo" rev-list --count HEAD)" ]
+}
 deny_scratch_write() { ! echo x > "$SANDBOX_TMP/check"; }
 allow_python() { /usr/local/bin/python3 -c 'print(1)' > /dev/null; }
 allow_connect() { /bin/bash -c "exec 3<>/dev/tcp/8.8.8.8/$1"; }
@@ -81,7 +86,12 @@ checks_INTERNET() {
     deny_read_proc
 
     deny_listen
+    # Note that despite port 53 being used for DNS, UDP being allowed on that port
+    # does not mean that DNS will work. Sometimes, /etc/resolv.conf is a symlink to /run/
+    # which we don't allow by default in our sandbox.
     allow_udp 53
+    # As a more reliable test of internet working, actually clone a sample git repo.
+    allow_clone_public_repo
     # TCP egress is unrestricted - verified on ports 443 and 53 (the latter not being 80/443)
     allow_connect 443
     allow_connect 53

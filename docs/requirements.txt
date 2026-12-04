@@ -28,7 +28,7 @@ checkdmarc==6.0.4
 click==8.5.1
 click-plugins==1.1.1.2
 colorama==0.4.6
-coverage==7.17.5
+coverage==7.18.0
 cryptography==50.0.2
 decorator==5.3.2
 defusedxml==0.7.1
@@ -47,9 +47,9 @@ h11==0.16.0
 h2==4.4.1
 hpack==4.2.0
 httpcore==1.0.9
-httpcore2==2.16.2
+httpcore2==2.17.0
 httpx==0.29.0
-httpx2==2.16.2
+httpx2==2.17.0
 hyperframe==6.1.0
 idna==3.20
 imagesize==2.0.1
@@ -76,7 +76,7 @@ multidict==7.2.1
 multiprocessing-logging==0.4.1
 openapi-schema-validator==0.9.0
 openapi-spec-validator==0.9.0
-opentelemetry-api==1.45.2
+opentelemetry-api==1.45.3
 orjson==3.13.0
 packaging==26.4
 paramiko==5.1.0
@@ -153,7 +153,7 @@ validators==0.36.0
 werkzeug==3.1.9
 whoisdomain==1.20260326.1
 wrapt==1.17.3
-xlsxwriter==3.3.4
+xlsxwriter==3.3.5
 xmltodict==1.0.4
 yarl==1.25.1
 

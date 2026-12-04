@@ -31,7 +31,8 @@ class Config:
         SSRF_PROTECTION_ENABLED: Annotated[
             bool,
             "Whether to block HTTP requests and Nuclei scans targeting local or private networks (SSRF protection). "
-            "Set to False only when scanning local networks intentionally.",
+            "Set to False only when scanning local networks intentionally. URLs read from scanned content "
+            "(such as remote URLs of exposed VCS folders) are always checked.",
         ] = get_config("SSRF_PROTECTION_ENABLED", default=True, cast=bool)
         SSRF_ADDITIONAL_BLOCKED_NETWORKS: Annotated[
             List[str],

@@ -14,8 +14,8 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
         reports = reports_from_task_result(data, Language.en_US)  # type: ignore
 
         # The remote URLs in the served .git/config and .svn/wc.db point at this very service
-        # (a static nginx, which is not a git/svn server), so the clone attempts fail and both
-        # folders get reported as non-public repositories.
+        # (a static nginx, which is not a git/svn server), so the probes find no public repository
+        # and both folders get reported.
         self.assertEqual(
             sorted(report.target for report in reports),
             [
@@ -28,8 +28,3 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
         message = self.task_result_to_message(data)
         self.assertIn("http://test-service-with-exposed-vcs:80/.git/config", message)
         self.assertIn("http://test-service-with-exposed-vcs:80/.svn/wc.db", message)
-
-        # TODO: add a positive-path test - a real, publicly fetchable repo (e.g. served by a git
-        # daemon on port 9418) whose clone succeeds, asserting no report is generated. The test
-        # above only exercises the clone-failure path, which sandbox egress blocking would also
-        # satisfy, so the sandbox's network rules are currently unvalidated end-to-end.

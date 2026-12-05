@@ -2,7 +2,8 @@
 Landlock-based sandbox (landrun, https://github.com/zouuup/landrun)
 
 TODO: restrict TCP egress on per-domain basis
-TODO: Landlock can't restrict UDP egress on kernel <7.2, block it at iptables level
+TODO: block UDP egress at iptables level, as landlock abi <10 doesn't support UDP filtering
+TODO: also block all traffic like ICMP etc., as it's not supported by any landlock version
 TODO: check if io_uring is a problem for this sandboxing.
 """
 
@@ -24,8 +25,12 @@ class SandboxProfile(Enum):
     NOTCP_PYTHON = auto()
     INTERNET = auto()
 
-    def landrun_args(self, sandbox_rw_folder: Path) -> List[str]:
+    def landrun_args(self, sandbox_rw_folder: Path, abi: int) -> List[str]:
         command = ["landrun", "--ro", os.path.dirname(SANDBOX_CHECKS_SH), "--env", f"PATH={SANDBOX_PATH}"]
+        if abi >= 10:
+            # Landlock on ABI >=10 will block UDP by default, without the below it will
+            # block DNS resolution.
+            command += ["--connect-udp", "1-65535", "--bind-udp", "1-65535"]
         if self is SandboxProfile.NOTCP_STRICT:
             args = command + ["--rox", "/bin/,/usr/bin/,/usr/lib,/lib"]
         elif self is SandboxProfile.NOTCP_VCS:
@@ -79,14 +84,18 @@ class SandboxProfile(Enum):
         subprocess.check_output(["sh", SANDBOX_CHECKS_SH, self.name], stderr=subprocess.DEVNULL)
 
 
-# Network confinement needs Landlock ABI 4 (kernel >=6.7) - checked to fail fast instead of
-# silently not enforcing the port allowlist. syscall 444 is LANDLOCK_CREATE_RULESET_VERSION.
-def _assert_landlock_abi() -> None:
+def get_landlock_abi() -> int:
     libc = ctypes.CDLL(None)
     libc.syscall.restype = ctypes.c_long
-    abi = libc.syscall(444, None, 0, 1)
+    # For documentation of syscall 444: man landlock_create_ruleset
+    # Specifically, check the section on LANDLOCK_CREATE_RULESET_VERSION.
+    return int(libc.syscall(444, None, 0, 1))
+
+
+def assert_supported_landlock_abi() -> None:
+    abi = get_landlock_abi()
     if abi < 4:
-        raise RuntimeError(f"Landlock ABI {abi} is too old, network confinement needs kernel >=6.7")
+        raise RuntimeError(f"unsupported Landlock ABI {abi}, supported is >= 4")
 
 
 def run_sandboxed(
@@ -98,13 +107,15 @@ def run_sandboxed(
 ) -> bytes:
     """The sandboxed command reaches the writable scratch dir through the SANDBOX_TMP env set by the profile."""
     # TODO: ensure that calling .decode() is safe in Python.
-    _assert_landlock_abi()
+    abi = get_landlock_abi()
+    assert_supported_landlock_abi()
     with tempfile.TemporaryDirectory() as scratch_dir:
-        command = profile.landrun_args(sandbox_rw_folder=Path(scratch_dir))
+        command = profile.landrun_args(sandbox_rw_folder=Path(scratch_dir), abi=abi)
         for key, value in (env or {}).items():
             command += ["--env", f"{key}={value}"]
         for path in additional_readonly_paths or []:
             command += ["--ro", path]
+        # TODO: the discarded stderr makes every sandbox failure opaque - perhaps we want to pass stderr to caller
         return subprocess.check_output(
             command + ["--"] + args,
             # Not sure where we want to pass env by --env, and where by actual env;

@@ -1,9 +1,4 @@
-"""Generates .svn/wc.db (run by scripts/test-unit before `docker compose up`).
-
-wc.db is a SQLite database, so it can't be committed as readable text and has to be generated.
-It has to exist before `up`, because `up` creates a missing bind mount source as root-owned, and
-then this script (running as the host user) couldn't write to it.
-"""
+"""Generates .svn/wc.db (run by the docker build of test-service-with-exposed-vcs)."""
 
 import sqlite3
 from pathlib import Path

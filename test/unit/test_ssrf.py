@@ -59,6 +59,31 @@ class TestSSRFFence(unittest.TestCase):
                 with ssrf_fence():
                     self.assertEqual(socket.getaddrinfo(host, 80), fake_infos)
 
+    def test_forced_fence_blocks_private_addresses_when_disabled(self) -> None:
+        for host, family, sockaddr in self.PRIVATE_ADDRESSES:
+            fake_infos = [(family, socket.SOCK_STREAM, 6, "", sockaddr)]
+            with (
+                patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", False),
+                patch("artemis.ssrf._getaddrinfo", return_value=fake_infos),
+            ):
+                with ssrf_fence(force=True):
+                    with self.assertRaises(SSRFDetected):
+                        socket.getaddrinfo(host, 80)
+
+    def test_inner_fence_keeps_enclosing_forced_fence_on(self) -> None:
+        fake_infos = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 80))]
+        for enabled in (True, False):
+            with (
+                patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", enabled),
+                patch("artemis.ssrf._getaddrinfo", return_value=fake_infos),
+            ):
+                with ssrf_fence(force=True):
+                    with ssrf_fence():
+                        pass
+                    with self.assertRaises(SSRFDetected):
+                        socket.getaddrinfo("private.test", 80)
+                self.assertEqual(socket.getaddrinfo("private.test", 80), fake_infos)
+
 
 class TestHTTPRequestsSSRFProtection(unittest.TestCase):
     def setUp(self) -> None:
@@ -87,6 +112,12 @@ class TestHTTPRequestsSSRFProtection(unittest.TestCase):
         with patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", True):
             with self.assertRaises(SSRFDetected):
                 http_requests.get(f"http://localhost:{self.port}/")
+
+    def test_forced_fence_blocks_loopback_ip_when_disabled(self) -> None:
+        with patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", False):
+            with ssrf_fence(force=True):
+                with self.assertRaises(SSRFDetected):
+                    http_requests.get(f"http://127.0.0.1:{self.port}/")
 
     def test_allows_localhost_when_disabled(self) -> None:
         with patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", False):

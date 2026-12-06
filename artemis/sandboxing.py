@@ -1,10 +1,17 @@
 """
 Landlock-based sandbox (landrun, https://github.com/zouuup/landrun)
 
+Technical note about ``landrun``: it enables by default every isolation mechanism
+a newer Landlock ABI introduces. So a command that succeeds under ``run_sandboxed`` on kernel 6.7
+(ABI 4) may fail on kernel 6.10. Example: DNS resolving over UDP is unfiltered
+on ABI 4, but blocked by default on kernel 7.2 (ABI 10). We manually re-enable
+such newly-blocked accessors per ABI, which keeps behaviour roughly the same
+across kernel versions (ABI 4 - 10). To test that, we use ephermal VMs.
+
 TODO: restrict TCP egress on per-domain basis
-TODO: block UDP egress at iptables level, as landlock abi <10 doesn't support UDP filtering
-TODO: also block all traffic like ICMP etc., as it's not supported by any landlock version
-TODO: check if io_uring is a problem for this sandboxing.
+TODO: block UDP egress at Docker networks level, as landlock abi <10 doesn't support UDP filtering
+TODO: also block all traffic like ICMP etc., as it's not supported by **any** landlock version
+TODO: check if io_uring is a bypass for this sandboxing.
 """
 
 import ctypes
@@ -27,10 +34,14 @@ class SandboxProfile(Enum):
 
     def landrun_args(self, sandbox_rw_folder: Path, abi: int) -> List[str]:
         command = ["landrun", "--ro", os.path.dirname(SANDBOX_CHECKS_SH), "--env", f"PATH={SANDBOX_PATH}"]
+
+        # TODO: we might need more of these opt-outs if a module we use turns out to
+        # rely on some feature that landrun disables by default in a newer kernel.
         if abi >= 10:
             # Landlock on ABI >=10 will block UDP by default, without the below it will
             # block DNS resolution.
             command += ["--connect-udp", "1-65535", "--bind-udp", "1-65535"]
+
         if self is SandboxProfile.NOTCP_STRICT:
             args = command + ["--rox", "/bin/,/usr/bin/,/usr/lib,/lib"]
         elif self is SandboxProfile.NOTCP_VCS:

@@ -1,8 +1,6 @@
 #!/bin/sh
-# Sandbox checks, run only inside the landrun sandbox (artemis/sandboxing): one short function per
-# check, grouped into a subset per SandboxProfile. $1 is the profile name, in line with the
-# SandboxProfile enum in python.
-# Exits nonzero on the first failing check.
+# Run these checks inside the landrun sandbox (artemis/sandboxing)
+# to verify that sandbox is working as intended.
 set -e
 
 deny_write_outside_scratch() { for dir in / /opt /tmp /root; do ! echo x > "$dir/artemis-sandbox-check" || return 1; done; }
@@ -97,4 +95,10 @@ checks_INTERNET() {
     allow_connect 53
 }
 
-"checks_$1"
+case "$1" in
+    NOTCP_STRICT) checks_NOTCP_STRICT ;;
+    NOTCP_VCS) checks_NOTCP_VCS ;;
+    NOTCP_PYTHON) checks_NOTCP_PYTHON ;;
+    INTERNET) checks_INTERNET ;;
+    *) echo "unknown profile: $1" >&2; exit 1 ;;
+esac

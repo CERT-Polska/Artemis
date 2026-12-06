@@ -307,6 +307,9 @@ services:
     build:
       context: ./test/data
       dockerfile: svn/Dockerfile
+    volumes:
+      - ./test/data/git/git/:/usr/share/nginx/html/.git/
+      - ./test/data/svn/.svn/:/usr/share/nginx/html/.svn/
 
   test-old-wordpress:
     image: wordpress:5.9.3-apache

@@ -30,7 +30,7 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
             [
                 "sh",
                 "-c",
-                'git clone -q http://test-service-with-exposed-vcs:80/repo.git "$SANDBOX_TMP/sample-repo"'
+                'git clone -q https://github.com/github-samples/.github "$SANDBOX_TMP/sample-repo"'
                 ' && git -C "$SANDBOX_TMP/sample-repo" log --format=%h',
             ],
             profile=SandboxProfile.INTERNET,

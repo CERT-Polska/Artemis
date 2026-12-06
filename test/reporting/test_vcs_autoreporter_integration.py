@@ -1,3 +1,4 @@
+from pathlib import Path
 from test.base import BaseReportingTest
 
 from artemis.modules.vcs import VCSScanner
@@ -12,6 +13,11 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
 
     # A sandbox network problem (e.g. broken DNS) will also leave the repo not reported.
     def test_vcs_autoreporter(self) -> None:
+        if not (Path(__file__).parent.parent / "data/svn/.svn/wc.db").is_file():
+            self.fail(
+                "test/data/svn/.svn/wc.db missing (gitignored fixture) - create it first: python3 test/data/svn/generate_wc_db.py"
+            )
+
         data = self.obtain_http_task_result("vcs", "test-service-with-exposed-vcs")
         reports = reports_from_task_result(data, Language.en_US)  # type: ignore
 

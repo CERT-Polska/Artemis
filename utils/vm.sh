@@ -15,6 +15,7 @@
 #
 # Run VCS e2e test in Docker:
 # docker compose -f docker-compose.test.yaml up -d test-redis postgres-test test-service-with-exposed-git test-service-with-exposed-vcs   # after every VM reboot / compose change
+# python3 test/data/svn/generate_wc_db.py
 # docker compose -f docker-compose.test.yaml run --rm --no-deps test bash -c "alembic upgrade head && python -m unittest -v test.modules.test_vcs test.unit.test_vcs_worker test.reporting.test_vcs_autoreporter_integration"
 #
 #

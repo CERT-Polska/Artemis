@@ -13,10 +13,10 @@ deny_payload_exec() { /bin/cp /bin/echo "$SANDBOX_TMP/payload"; /bin/chmod +x "$
 deny_connect() { ! /bin/bash -c "exec 3<>/dev/tcp/8.8.8.8/$1"; }
 allow_udp() { /bin/bash -c "echo x > /dev/udp/8.8.8.8/$1"; }
 
-# Assert that this particular cloned has precisely 3 commits on main (it should).
-allow_clone_public_repo() {
-    /usr/bin/git clone -q -b main https://github.com/github-samples/.github "$SANDBOX_TMP/sample-repo" &&
-    [ 3 = "$(/usr/bin/git -C "$SANDBOX_TMP/sample-repo" rev-list --count HEAD)" ]
+# Clone is a less secure operation, so ls-remote.
+# -q: quiet; returns 0 on match, 1 on no match
+allow_git_public_repo() {
+    /usr/bin/git ls-remote https://github.com/github-samples/.github | /bin/grep -q d1534b8
 }
 deny_scratch_write() { ! echo x > "$SANDBOX_TMP/check"; }
 allow_python() { /usr/local/bin/python3 -c 'print(1)' > /dev/null; }
@@ -90,8 +90,8 @@ checks_INTERNET() {
     # does not mean that DNS will work. Sometimes, /etc/resolv.conf is a symlink to /run/
     # which we don't allow by default in our sandbox.
     allow_udp 53
-    # As a more reliable test of internet working, actually clone a sample git repo.
-    allow_clone_public_repo
+    # As a more reliable test of internet working, ensure a public git repo is reachable.
+    allow_git_public_repo
     # TCP egress is unrestricted - verified on ports 443 and 53 (the latter not being 80/443)
     allow_connect 443
     allow_connect 53

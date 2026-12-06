@@ -24,15 +24,15 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
         self.assertIn("http://test-service-with-exposed-vcs:80/.git/config", message)
         self.assertIn("http://test-service-with-exposed-vcs:80/.svn/wc.db", message)
 
-    def test_public_repo_clone_sandboxed(self) -> None:
-        # The clone-failure assertions of the other test would also pass with broken egress.
-        log = run_sandboxed(
-            [
-                "sh",
-                "-c",
-                'git clone -q https://github.com/github-samples/.github "$SANDBOX_TMP/sample-repo"'
-                ' && git -C "$SANDBOX_TMP/sample-repo" log --format=%h',
-            ],
+    def test_public_repo_ls_remote_sandboxed(self) -> None:
+        # Verify that a public repo is reachable. Otherwise, if the firewall is misconfigured,
+        # all repos are reported as private, when they could be public but unreachable.
+
+        # Keep this test inline with `allow_git_public_repo` from `sandbox_checks.sh`
+
+        output = run_sandboxed(
+            ["git", "ls-remote", "https://github.com/github-samples/.github"],
             profile=SandboxProfile.INTERNET,
         ).decode()
-        self.assertEqual(log.split(), ["d1534b8", "40fcbdd", "c786541"])
+        # A valid ref advertisement contains the pinned main tip.
+        self.assertIn("d1534b8", output)

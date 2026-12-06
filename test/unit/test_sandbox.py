@@ -1,5 +1,5 @@
 # For any kernel version-dependent behaviour, please run this file
-# in VM and enhance the tests here if more cases need to be covered.
+# in VM (created with utils/vm.sh) and enhance the tests here if more cases need to be covered.
 import os
 import subprocess
 import tempfile
@@ -28,8 +28,24 @@ class TestSandbox(unittest.TestCase):
                 run_sandboxed(["sh", SANDBOX_CHECKS_SH, profile.name], profile=profile)
 
     def test_git_ls_remote_fails_without_udp_optout(self) -> None:
-        # Verify the landrun's best-effort style - on ABI>=10, it
-        # enables UDP blocking by default
+        """
+        Verify the landrun's best-effort style - on ABI>=10, it
+        enables UDP blocking by default.
+
+        The below is a good check to run manually in the VM. Note that:
+        - we run it outside of Docker for simplicity, but this very Python file is executed INSIDE of Docker.
+        - in Docker, /etc/resolv.conf is NOT a symlink, but outside of it, it IS a symlink to some /run/... file
+        - that's why we add --ro /etc,/run below, because without it DNS still doesn't resolve even with UDP allowed
+        - the command is minimized for simplicity when running manually; the command tested here is more allowing
+
+        # landrun --ro /etc,/run --rox /usr --rw /dev/null --env PATH=/usr/local/bin --connect-tcp 1-65535 --connect-udp 1-65535 -- git ls-remote https://github.com/github-samples/.github
+        d1534b8bc7360167b7b3c0349b17e88f23065c34	HEAD
+        d1534b8bc7360167b7b3c0349b17e88f23065c34	refs/heads/main
+
+        # landrun --ro /etc,/run --rox /usr --rw /dev/null --env PATH=/usr/local/bin --connect-tcp 1-65535  -- git ls-remote https://github.com/github-samples/.github
+        fatal: unable to access 'https://github.com/github-samples/.github/': Could not resolve host: github.com
+        """
+
         if get_landlock_abi() < 10:
             self.skipTest("this kernel can't block UDP")
 

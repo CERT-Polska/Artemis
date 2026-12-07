@@ -72,13 +72,28 @@ services:
       start_period: 10s
 
   proxy:
-    <<: [*logging, *artemis-build-or-image]
-    # The egress chokepoint - artemis/proxy.py checks every connection against ssrf.py.
-    # It must not route its own traffic through itself, hence the empty proxy envs.
-    command: "python3 -m artemis.proxy"
+    <<: *logging
+    image: ubuntu/squid:7.2-26.04_stable
+    # The egress chokepoint - docker/squid.conf denies everything except the ports and networks
+    # that artemis/ssrf.py allows. The entrypoint renders the same extra blocked networks that
+    # artemis/ssrf.py reads from the .env var into the squid ACL file, then drops into the
+    # image's own entrypoint (which execs squid in the foreground).
     environment:
-      http_proxy: ""
-      https_proxy: ""
+      SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
+    entrypoint:
+      - /usr/bin/sh
+      - -e
+      - -c
+      - |
+        IFS=,
+        for net in $${SSRF_ADDITIONAL_BLOCKED_NETWORKS}; do echo "$$net"; done > /var/spool/squid/extra_nets
+        exec /usr/local/bin/entrypoint.sh -NYC -f /etc/squid/squid.conf
+    volumes:
+      - ./docker/squid.conf:/etc/squid/squid.conf:ro
+      - ./artemis/blocked_networks.txt:/etc/squid/bad_nets:ro
+    # See the ndots note at the x-artemis-build-or-image anchor (#2310).
+    dns_opt:
+      - ndots:0
     networks: [egress, proxy]
     restart: always
 

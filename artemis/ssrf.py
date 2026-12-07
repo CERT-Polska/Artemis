@@ -1,8 +1,8 @@
 import contextlib
 import ipaddress
-import os
 import socket
 import threading
+from pathlib import Path
 from typing import Any, Iterator
 
 from artemis.config import Config
@@ -12,32 +12,18 @@ class SSRFDetected(Exception):
     pass
 
 
-_BAD_NETS = tuple(
-    ipaddress.ip_network(n)
-    for n in (
-        "0.0.0.0/8",
-        "10.0.0.0/8",
-        "100.64.0.0/10",
-        "127.0.0.0/8",
-        "169.254.0.0/16",
-        "172.16.0.0/12",
-        "192.0.0.0/24",
-        "192.0.2.0/24",
-        "192.168.0.0/16",
-        "198.18.0.0/15",
-        "198.51.100.0/24",
-        "203.0.113.0/24",
-        "::/128",
-        "::1/128",
-        "2001:0::/32",
-        "2002::/32",
-        "fc00::/7",
-        "fe80::/10",
-        "ff00::/8",
+def _blocked_networks() -> list[str]:
+    # blocked_networks.txt is shared with the egress proxy container (docker-compose.yaml mounts it
+    # into squid as an ACL file), so the chokepoint and the in-process checks can't drift apart.
+    # 240.0.0.0/4 stays unblocked on purpose: it's unallocated dead space, and the test compose
+    # network (240.0.0.0/24, docker-compose.test.yaml) lives there.
+    return (
+        Path(__file__).with_name("blocked_networks.txt").read_text().split()
+        + Config.SSRF.SSRF_ADDITIONAL_BLOCKED_NETWORKS
     )
-    + tuple(Config.SSRF.SSRF_ADDITIONAL_BLOCKED_NETWORKS)
-    + (tuple([]) if "RUNNING_TESTS" in os.environ else ("224.0.0.0/3",))  # this is the net used in tests
-)
+
+
+_BAD_NETS = tuple(ipaddress.ip_network(n) for n in _blocked_networks())
 
 
 def ip_bad(addr: str) -> bool:

@@ -86,7 +86,12 @@ def _skip_redirect_body(response: requests.Response, *args: Any, **kwargs: Any) 
     # A scanned server could therefore send a small compressed redirect body that expands to gigabytes.
     # We never use these bodies, so mark them as already read - response hooks run for every hop,
     # before resolve_redirects() touches the body.
+    #
+    # The connection has to be closed, not just left alone: resolve_redirects() releases it back to the pool,
+    # and a keep-alive connection with an unread body would be reused for the next hop, failing with
+    # ResponseNotReady('Request-sent'). Headers (and therefore cookies) are already parsed at this point.
     if response.is_redirect:
+        response.raw.close()
         response._content = b""
     return response
 

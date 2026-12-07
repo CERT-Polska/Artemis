@@ -1,0 +1,40 @@
+name: "govulncheck"
+on:
+  pull_request:
+    branches: [ '**' ]
+    paths:
+      - 'docker/go.mod'
+      - 'docker/go.sum'
+      - 'docker/Dockerfile'
+      - 'artemis/modules/utils/wappalyzer/**'
+      - 'scripts/govulncheck'
+      - '.github/govulncheck-ignore.txt'
+      - '.github/workflows/govulncheck.yml'
+  schedule:
+    # Weekly: new vulnerabilities are published for dependencies that did not change.
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          # Any recent Go works: scripts/govulncheck switches (GOTOOLCHAIN) to the exact Go releases
+          # docker/Dockerfile builds with, so standard library findings match the shipped binaries.
+          go-version: "stable"
+          cache-dependency-path: |
+            docker/go.sum
+            artemis/modules/utils/wappalyzer/go.sum
+      - name: Install libpcap (needed to build naabu)
+        run: sudo apt-get update && sudo apt-get install -y libpcap-dev
+      - name: Run govulncheck
+        run: bash ./scripts/govulncheck

@@ -1,5 +1,5 @@
 # For any kernel version-dependent behaviour, please run this file
-# in VM (created with utils/vm.sh) and enhance the tests here if more cases need to be covered.
+# in a VM and enhance the tests here if more cases need to be covered.
 import os
 import subprocess
 import tempfile

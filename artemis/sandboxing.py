@@ -6,7 +6,7 @@ a newer Landlock ABI introduces. So a command that succeeds under ``run_sandboxe
 (ABI 4) may fail on kernel 6.10. Example: DNS resolving over UDP is unfiltered
 on ABI 4, but blocked by default on kernel 7.2 (ABI 10). We manually re-enable
 such newly-blocked accessors per ABI, which keeps behaviour roughly the same
-across kernel versions (ABI 4 - 10). To test that, we use ephemeral VMs (utils/vm.sh).
+across kernel versions (ABI 4 - 10). To test that, we use ephemeral VMs.
 
 TODO: restrict TCP egress on per-domain basis
 TODO: block UDP egress at Docker networks level, as landlock abi <10 doesn't support UDP filtering
@@ -35,7 +35,7 @@ class SandboxProfile(Enum):
     def landrun_args(self, sandbox_rw_folder: Path, abi: int) -> List[str]:
         command = ["landrun", "--ro", os.path.dirname(SANDBOX_CHECKS_SH), "--env", f"PATH={SANDBOX_PATH}"]
 
-        # TODO: we might need more of these opt-outs if a module we use turns out to
+        # KNOWN LIMITATION: we might need more of these opt-outs if a module we use turns out to
         # rely on some feature that landrun disables by default in a newer kernel.
         if abi >= 10:
             # Landlock on ABI >=10 will block UDP by default, without the below it will

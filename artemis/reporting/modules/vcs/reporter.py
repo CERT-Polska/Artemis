@@ -97,7 +97,6 @@ class VCSReporter(Reporter):
         try:
             if URL_RE.fullmatch(remote_url) is not None:
                 # remote_url is attacker-controlled - pass it by env, don't interpolate into the shell script.
-                # svn doesn't honor the http_proxy envs, so the proxy is passed via --config-option.
                 run_sandboxed(
                     [
                         "sh",
@@ -109,7 +108,11 @@ class VCSReporter(Reporter):
                     ],
                     profile=SandboxProfile.INTERNET,
                     timeout=30,
-                    env={"REMOTE_URL": remote_url, "HTTP_PROXY_HOST": "proxy", "HTTP_PROXY_PORT": "3128"},
+                    env={
+                        "REMOTE_URL": remote_url,
+                        "HTTP_PROXY_HOST": config.PROXY_HOST,
+                        "HTTP_PROXY_PORT": str(config.PROXY_PORT),
+                    },
                 )
                 logger.info("Successfully cloned %s, that means it's a public repo - not reporting", remote_url)
                 return []

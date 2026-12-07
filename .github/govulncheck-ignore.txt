@@ -1,0 +1,2 @@
+# Vulnerabilities reported by scripts/govulncheck that we accept: one GO ID per line, with the reason.
+GO-2026-5932  # golang.org/x/crypto/openpgp is unmaintained, no fixed version. nuclei links it via go-github v30 (custom GitHub template repositories, not used by Artemis).

@@ -24,6 +24,40 @@ if ! "${COMPOSE[@]}" up -d --quiet-pull --scale test=0 --scale test-e2e=0; then
     exit 1
 fi
 
+# Isolation smoke checks in karton-cve_lookup - backend-only in the merged stack too, so its only
+# route out is the proxy. Fail fast (with a clear message) instead of letting every e2e test go red.
+# The proxy may still be booting right after `up`, so the first check gets a few retries.
+for i in 1 2 3 4 5; do
+    if "${COMPOSE[@]}" exec -T karton-cve_lookup python3 -c "import urllib.request; urllib.request.urlopen('http://example.com/', timeout=30).read(1)"; then
+        break
+    fi
+    if [ "$i" = 5 ]; then
+        echo "Isolation check failed: karton-cve_lookup couldn't fetch http://example.com/ through the proxy" >&2
+        exit 1
+    fi
+    sleep 5
+done
+if ! "${COMPOSE[@]}" exec -T karton-cve_lookup python3 -c "import socket
+try:
+    socket.create_connection(('1.1.1.1', 443), timeout=5)
+except OSError:
+    pass
+else:
+    raise SystemExit('direct internet connection worked')"; then
+    echo "Isolation check failed: karton-cve_lookup has direct internet access, expected proxy-only" >&2
+    exit 1
+fi
+if ! "${COMPOSE[@]}" exec -T karton-cve_lookup python3 -c "import urllib.request
+try:
+    urllib.request.urlopen('http://10.255.255.1/', timeout=30).read(1)
+except Exception:
+    pass
+else:
+    raise SystemExit('proxy allowed a blocked network')"; then
+    echo "Isolation check failed: the proxy allowed a request to a blocked network (10.255.255.1)" >&2
+    exit 1
+fi
+
 # Now we are ready to start the tests
 "${COMPOSE[@]}" run test-e2e
 

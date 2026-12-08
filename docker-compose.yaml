@@ -10,28 +10,29 @@ x-artemis-build-or-image:
   # appended; Docker's embedded DNS (127.0.0.11) still resolves service names.
   dns_opt:
     - ndots:0
-  # 240.0.0.0/4 can't live in blocked_networks.txt: the e2e tests merge this file with
-  # docker-compose.test.yaml, whose fixtures sit on 240.0.0.0/24 (see the `default` network
-  # subnet there). So it's disallowed here, per-file, through the same env var that appends
-  # a user's own extra networks (the trailing comma survives both parses: decouple's Csv()
-  # for this in-process list, and the proxy entrypoint's IFS=, loop writing squid's ACL).
-  environment:
-    SSRF_ADDITIONAL_BLOCKED_NETWORKS: "240.0.0.0/4,${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
 
-# Merged by the services whose whole egress is HTTP(S) on ports 80/443 - exactly what the proxy
-# passes - so they have no other way out. The targets are resolved and connected by squid itself,
-# which enforces artemis/blocked_networks.txt (the same list artemis/ssrf.py checks in-process).
+# The proxy client environment, shared by every proxied service. Merged by the services whose whole
+# egress is HTTP(S) on ports 80/443 - exactly what the proxy passes - so they have no other way
+# out. The targets are resolved and connected by squid itself, which enforces
+# artemis/blocked_networks.txt (the same list artemis/ssrf.py checks in-process).
 # Lowercase only: libcurl-based clients (curl, git) ignore uppercase HTTP_PROXY for http://
 # URLs, while lowercase is honored by every client stack used here (requests, Go, libcurl).
+# SSRF_ADDITIONAL_BLOCKED_NETWORKS: the user's own extra blocked networks (empty by default
+# .env); appended in-process by artemis/ssrf.py and to squid's extra_nets by the proxy
+# entrypoint. 240.0.0.0/4 needs no entry here - ssrf.py adds it outside test runs, and the
+# proxy ACL hardcodes it.
+x-egress-proxy-env: &egress-proxy-env
+  http_proxy: "http://proxy:3128"
+  https_proxy: "http://proxy:3128"
+  no_proxy: "redis,s3mock,postgres,web,autoreporter,metrics,karton-dashboard,proxy,localhost,127.0.0.1"
+  SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
+
+# Merged through a nested <<: by the proxied services that need more environment keys
+# (autoreporter, cpe-nvd-service: CPE_NVD_DIR): merging this anchor instead would have its
+# `environment` replace theirs, as merged-anchor maps don't combine.
 x-egress-through-proxy:
   &egress-through-proxy
-  environment:
-    http_proxy: "http://proxy:3128"
-    https_proxy: "http://proxy:3128"
-    no_proxy: "redis,s3mock,postgres,web,autoreporter,metrics,karton-dashboard,proxy,localhost,127.0.0.1"
-    # Same extra 240.0.0.0/4 disallowance as in the x-artemis-build-or-image anchor - merged-anchor
-    # environments don't combine, so each anchor used with an `environment` key must carry it.
-    SSRF_ADDITIONAL_BLOCKED_NETWORKS: "240.0.0.0/4,${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
+  environment: *egress-proxy-env
 
 x-logging:
   &logging
@@ -46,6 +47,9 @@ networks:
   # The internal backbone: redis, postgres, s3mock, everything that talks to them, and the
   # proxy, which listens on 3128 for the *egress-through-proxy services. No route to the
   # internet in either direction - containers here reach it only through the proxy.
+  # Connections can't leave, but Docker's embedded DNS still resolves external names for
+  # internal-network containers - name resolution stays an open channel; blocking it is a
+  # Landlock/iptables follow-up (on the proxy container) enabled by this topology.
   backend:
     internal: true
   # No third network is declared: the services that must open non-HTTP(S) sockets to the
@@ -108,19 +112,20 @@ services:
     <<: *logging
     image: ubuntu/squid:7.2-26.04_stable
     # The egress chokepoint - docker/squid.conf denies everything except the ports and networks
-    # that artemis/ssrf.py allows. The entrypoint renders the same extra blocked networks that
-    # artemis/ssrf.py reads from the .env var into the squid ACL file, then drops into the
-    # image's own entrypoint (which execs squid in the foreground). The 240.0.0.0/4 prefix is
-    # the per-compose disallowance - see the x-artemis-build-or-image anchor.
+    # that artemis/ssrf.py allows. The entrypoint writes the user's extra blocked networks (the
+    # .env var, as read by ssrf.py) into the squid ACL file, then drops into the image's own
+    # entrypoint (which execs squid in the foreground). 240.0.0.0/4 is written unconditionally -
+    # ssrf.py skips it only under RUNNING_TESTS, which this container never gets.
     environment:
-      SSRF_ADDITIONAL_BLOCKED_NETWORKS: "240.0.0.0/4,${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
+      SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
     entrypoint:
       - /usr/bin/sh
       - -e
       - -c
       - |
+        echo "240.0.0.0/4" > /var/spool/squid/extra_nets
         IFS=,
-        for net in $${SSRF_ADDITIONAL_BLOCKED_NETWORKS}; do echo "$$net"; done > /var/spool/squid/extra_nets
+        for net in $${SSRF_ADDITIONAL_BLOCKED_NETWORKS}; do echo "$$net" >> /var/spool/squid/extra_nets; done
         exec /usr/local/bin/entrypoint.sh -NYC -f /etc/squid/squid.conf
     volumes:
       - ./docker/squid.conf:/etc/squid/squid.conf:ro
@@ -152,8 +157,8 @@ services:
   # same reporter configures it through the proxy), and http(s) fetches of attacker-controlled
   # URLs (cached_get). No direct egress - non-HTTP transports (e.g. ssh://) fail closed, so such
   # repos get reported instead of suppressed. Reads CVE descriptions from the cpe-nvd-data volume.
-  # (The proxy vars are written out instead of merging the x-egress-through-proxy anchor because
-  # this service also sets CPE_NVD_DIR, which a merged environment key would replace.)
+  # (The proxy vars come in through the nested <<: of x-egress-proxy-env - merging the
+  # x-egress-through-proxy anchor instead would let its `environment` replace this one.)
   autoreporter:
     <<: [*logging, *artemis-build-or-image]
     networks: [backend]
@@ -161,11 +166,8 @@ services:
     env_file: .env
     restart: always
     environment:
-      - CPE_NVD_DIR=/data/cpe-nvd
-      - SSRF_ADDITIONAL_BLOCKED_NETWORKS=240.0.0.0/4,${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}
-      - http_proxy=http://proxy:3128
-      - https_proxy=http://proxy:3128
-      - no_proxy=redis,s3mock,postgres,web,autoreporter,metrics,karton-dashboard,proxy,localhost,127.0.0.1
+      <<: *egress-proxy-env
+      CPE_NVD_DIR: /data/cpe-nvd
     volumes:
       - ./output/autoreporter/:/opt/output/autoreporter
       - "${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"
@@ -190,20 +192,15 @@ services:
 
   # Deviates from the baseline: no redis/postgres traffic. Downloads the NVD CPE/CVE data over
   # https (through the proxy, like the other proxied services) into the cpe-nvd-data volume,
-  # which autoreporter reads for report lookups.
-  # (The proxy vars are written out instead of merging the x-egress-through-proxy anchor because
-  # this service also sets CPE_NVD_DIR, which a merged environment key would replace.)
+  # which autoreporter reads for report lookups. (See autoreporter for the nested <<: rationale.)
   cpe-nvd-service:
     <<: [*logging, *artemis-build-or-image]
     networks: [backend]
     command: "python3 -m artemis.cpe_tools.cpe_main_process"
     env_file: .env
     environment:
-      - CPE_NVD_DIR=/data/cpe-nvd
-      - SSRF_ADDITIONAL_BLOCKED_NETWORKS=240.0.0.0/4,${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}
-      - http_proxy=http://proxy:3128
-      - https_proxy=http://proxy:3128
-      - no_proxy=redis,s3mock,postgres,web,autoreporter,metrics,karton-dashboard,proxy,localhost,127.0.0.1
+      <<: *egress-proxy-env
+      CPE_NVD_DIR: /data/cpe-nvd
     volumes:
       - cpe-nvd-data:/data/cpe-nvd
     restart: always

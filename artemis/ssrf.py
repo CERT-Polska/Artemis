@@ -1,5 +1,6 @@
 import contextlib
 import ipaddress
+import os
 import socket
 import threading
 from pathlib import Path
@@ -15,12 +16,12 @@ class SSRFDetected(Exception):
 def _blocked_networks() -> list[str]:
     # blocked_networks.txt is shared with the egress proxy container (docker-compose.yaml mounts it
     # into squid as an ACL file), so the chokepoint and the in-process checks can't drift apart.
-    # 240.0.0.0/4 still can't go there (the e2e tests merge the prod compose with
-    # docker-compose.test.yaml, whose fixtures live on 240.0.0.0/24) - docker-compose.yaml sets it
-    # per-environment instead, through the SSRF_ADDITIONAL_BLOCKED_NETWORKS env var (appended to
-    # the in-process list here and rendered into squid's extra_nets ACL by the proxy entrypoint).
+    # 240.0.0.0/4 can't live there: the e2e fixtures sit on 240.0.0.0/24 (docker-compose.test.yaml),
+    # so the range is added here outside test runs (env.test sets RUNNING_TESTS). The proxy hardcodes
+    # it into its ACL regardless - the e2e services that must reach the fixtures bypass the proxy.
     return (
         Path(__file__).with_name("blocked_networks.txt").read_text().split()
+        + ([] if "RUNNING_TESTS" in os.environ else ["240.0.0.0/4"])
         + Config.SSRF.SSRF_ADDITIONAL_BLOCKED_NETWORKS
     )
 

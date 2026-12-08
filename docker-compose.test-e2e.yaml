@@ -33,6 +33,18 @@ services:
     env_file: env.test
     volumes: ["./docker/karton-test.ini:/etc/karton/karton.ini"]
 
+  # karton-vcs must probe the exposed-.git fixtures on the test `default` subnet (240.0.0.0/24),
+  # which the proxy denies unconditionally (240.0.0.0/4 in its ACL) - so it goes direct here:
+  # `default` adds the route, empty http_proxy/https_proxy disable the proxy (urllib/requests
+  # treat an empty value as "no proxy"), and env.test's RUNNING_TESTS exempts the range
+  # in-process (artemis/ssrf.py).
+  karton-vcs:
+    env_file: env.test
+    networks: [backend, default]
+    environment:
+      http_proxy: ""
+      https_proxy: ""
+
   karton-ftp_bruter:
     <<: *artemis-build
     env_file: env.test

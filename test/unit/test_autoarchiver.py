@@ -40,9 +40,10 @@ class TestAutoArchiver(unittest.TestCase):
             self._make_result("b", datetime.datetime(2024, 1, 2)),
             self._make_result("c", datetime.datetime(2024, 1, 3)),
         ]
-        with patch("artemis.autoarchiver.autoarchiver.db"), patch(
-            "artemis.autoarchiver.autoarchiver.Config"
-        ) as mock_cfg:
+        with (
+            patch("artemis.autoarchiver.autoarchiver.db"),
+            patch("artemis.autoarchiver.autoarchiver.Config") as mock_cfg,
+        ):
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH = self.tmpdir
             result = _save_and_delete_items(iter(items), "_test")
 
@@ -68,9 +69,10 @@ class TestAutoArchiver(unittest.TestCase):
             self._make_result("c", datetime.datetime(2025, 2, 3)),
             self._make_result("b", datetime.datetime(2024, 1, 1)),
         ]
-        with patch("artemis.autoarchiver.autoarchiver.db"), patch(
-            "artemis.autoarchiver.autoarchiver.Config"
-        ) as mock_cfg:
+        with (
+            patch("artemis.autoarchiver.autoarchiver.db"),
+            patch("artemis.autoarchiver.autoarchiver.Config") as mock_cfg,
+        ):
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH = self.tmpdir
             _save_and_delete_items(iter(items), "_test")
 
@@ -85,9 +87,10 @@ class TestAutoArchiver(unittest.TestCase):
             yield self._make_result("a", datetime.datetime(2024, 1, 1))
             raise RuntimeError("simulated DB failure mid-stream")
 
-        with patch("artemis.autoarchiver.autoarchiver.db") as mock_db, patch(
-            "artemis.autoarchiver.autoarchiver.Config"
-        ) as mock_cfg:
+        with (
+            patch("artemis.autoarchiver.autoarchiver.db") as mock_db,
+            patch("artemis.autoarchiver.autoarchiver.Config") as mock_cfg,
+        ):
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH = self.tmpdir
             with self.assertRaises(RuntimeError):
                 _save_and_delete_items(bad_iterator(), "_test")
@@ -98,8 +101,9 @@ class TestAutoArchiver(unittest.TestCase):
     def test_archive_tag_keeps_original_filter_and_uses_a_bounded_filename(self) -> None:
         tag = "division/" + "ą" * 250
         item = self._make_result("a", datetime.datetime(2024, 1, 1))
-        with patch("artemis.autoarchiver.autoarchiver.db") as mock_db, patch(
-            "artemis.autoarchiver.autoarchiver.Config.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH", self.tmpdir
+        with (
+            patch("artemis.autoarchiver.autoarchiver.db") as mock_db,
+            patch("artemis.autoarchiver.autoarchiver.Config.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH", self.tmpdir),
         ):
             mock_db.iter_oldest_task_results_with_tag.return_value = iter([item])
             self.assertEqual(archive_tag(tag), 1)

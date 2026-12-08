@@ -41,7 +41,11 @@ from artemis.reporting.export.long_unseen_report_types import (
 from artemis.reporting.export.previous_reports import load_previous_reports
 from artemis.reporting.export.stats import print_and_save_stats
 from artemis.reporting.export.translations import install_translations
-from artemis.utils import CONSOLE_LOG_HANDLER, TAG_WITHOUT_PATH_SEPARATORS, tag_to_filename
+from artemis.utils import (
+    CONSOLE_LOG_HANDLER,
+    TAG_WITHOUT_PATH_SEPARATORS,
+    tag_to_filename,
+)
 
 
 @pass_eval_context

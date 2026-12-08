@@ -28,7 +28,9 @@ x-egress-proxy-env: &egress-proxy-env
 
 # Merged through a nested <<: by the proxied services that need more environment keys
 # (autoreporter, cpe-nvd-service: CPE_NVD_DIR): merging this anchor instead would have its
-# `environment` replace theirs, as merged-anchor maps don't combine.
+# `environment` replace theirs, as merged-anchor maps don't combine. These env vars are only
+# the client half - a proxied service also joins the `proxy-clients` network, otherwise it
+# has no route to squid:3128 and every request fails closed.
 x-egress-through-proxy:
   &egress-through-proxy
   environment: *egress-proxy-env
@@ -43,18 +45,32 @@ x-logging:
 networks:
   # The internet itself - attached only by the proxy, the single egress chokepoint.
   egress:
-  # The internal backbone: redis, postgres, s3mock, everything that talks to them, and the
-  # proxy, which listens on 3128 for the *egress-through-proxy services. No route to the
-  # internet in either direction - containers here reach it only through the proxy.
-  # Connections can't leave, but Docker's embedded DNS still resolves external names for
-  # internal-network containers - name resolution stays an open channel; blocking it is a
-  # Landlock/iptables follow-up (on the proxy container) enabled by this topology.
+  # Squid's 3128 listener and its clients, nothing else: attaching this network is the L3
+  # permission to use the proxy (members: the proxy and the five *egress-through-proxy
+  # services; everything else in this file has no route to 3128). internal, like backend -
+  # it carries only client-to-proxy traffic; the actual internet egress happens on `egress`,
+  # from the proxy alone. Membership decides only WHO may proxy - squid's policy (TCP 80/443,
+  # no blocked networks) is uniform for all members; per-client destination scoping is a
+  # deliberate non-goal.
+  proxy-clients:
+    internal: true
+  # The internal backbone: redis, postgres, s3mock, everything that talks to them. Intentionally
+  # one big shared network - every service CAN reach every other one, foremost redis, because
+  # redis *is* the cross-service coordination plane and cannot be fenced into a smaller
+  # network: db 0 (karton.ini) is the karton bus, the app's IPC (a task produced by one service
+  # is consumed by another), db 1 (REDIS_CONN_STR) holds the cross-module locks/dedup/rate
+  # limits, so many modules scanning one target still share one lock and one request budget.
+  # No route to the internet in either direction - containers here reach it only through the
+  # proxy, over `proxy-clients`. Connections can't leave, but Docker's embedded DNS still
+  # resolves external names for internal-network containers - name resolution stays an open
+  # channel; blocking it is a Landlock/iptables follow-up (on the proxy container) enabled by
+  # this topology.
   backend:
     internal: true
-  # No third network is declared: the services that must open non-HTTP(S) sockets to the
-  # internet - raw TCP/UDP scanners, direct DNS or whois lookups - can't pass the 80/443 proxy
-  # relay, so they attach the compose-implicit `default` network alongside `backend`. Same for
-  # `web`, as published ports don't work on internal networks.
+  # The compose-implicit `default` network is left undeclared: the services that must open
+  # non-HTTP(S) sockets to the internet - raw TCP/UDP scanners, direct DNS or whois lookups -
+  # can't pass the 80/443 proxy relay, so they attach it alongside `backend` for direct egress.
+  # Same for `web`, as published ports don't work on internal networks.
 
 services:
   # Baseline for every Artemis-image service below (karton-* modules and backend daemons):
@@ -62,9 +78,10 @@ services:
   # container names resolve through docker's embedded DNS. Per-service comments list only what
   # is EXTRA, with the kind of external traffic: "HTTP" = web endpoints of scanned targets,
   # "raw TCP/UDP" = arbitrary ports/protocols, "API" = fixed https endpoints, "DNS" = recursive
-  # name lookups. A service's egress decides its network: only-HTTP(S) services merge the
-  # *egress-through-proxy anchor and stay backend-only; anything that can't pass the squid
-  # 80/443 relay ("raw TCP/UDP", "DNS") attaches `default` with direct egress.
+  # name lookups. A service's egress decides its networks: only-HTTP(S) services merge the
+  # *egress-through-proxy anchor and attach `proxy-clients` next to `backend`; anything that
+  # can't pass the squid 80/443 relay ("raw TCP/UDP", "DNS") attaches `default` with direct
+  # egress.
 
   # Server-only, no outbound. Reached by every other service in this file on 6379: karton bus
   # (db 0, karton.ini) and locks/dedup/rate limits (db 1, REDIS_CONN_STR).
@@ -102,8 +119,9 @@ services:
       retries: 10
       start_period: 10s
 
-  # Inbound 3128 from the *egress-through-proxy services on `backend` (karton-vcs,
-  # karton-cve_lookup, karton-shodan_vulns, autoreporter, cpe-nvd-service).
+  # Inbound 3128 from the *egress-through-proxy services on `proxy-clients` (karton-vcs,
+  # karton-cve_lookup, karton-shodan_vulns, autoreporter, cpe-nvd-service) - squid needs
+  # neither redis nor postgres, so it shares no network with the non-proxied services.
   # Outbound: internet, but only TCP 80/443 to arbitrary addresses (acl allowed_ports); squid
   # resolves the proxied hostnames itself, so it needs working external DNS. The bad_nets ACL
   # is artemis/blocked_networks.txt - the same list artemis/ssrf.py enforces in-process.
@@ -132,7 +150,7 @@ services:
     # See the ndots note at the x-artemis-build-or-image anchor (#2310).
     dns_opt:
       - ndots:0
-    networks: [backend, egress]
+    networks: [proxy-clients, egress]
     restart: always
 
   # Server-only, no outbound. Reached on 5432 by every Artemis-image service (results/analyses).
@@ -160,7 +178,7 @@ services:
   # x-egress-through-proxy anchor instead would let its `environment` replace this one.)
   autoreporter:
     <<: [*logging, *artemis-build-or-image]
-    networks: [backend]
+    networks: [backend, proxy-clients]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always
@@ -194,7 +212,7 @@ services:
   # which autoreporter reads for report lookups. (See autoreporter for the nested <<: rationale.)
   cpe-nvd-service:
     <<: [*logging, *artemis-build-or-image]
-    networks: [backend]
+    networks: [backend, proxy-clients]
     command: "python3 -m artemis.cpe_tools.cpe_main_process"
     env_file: .env
     environment:
@@ -270,7 +288,7 @@ services:
   # proxy - never touches the scanned hosts itself.
   karton-cve_lookup:
     <<: [*logging, *artemis-build-or-image, *egress-through-proxy]
-    networks: [backend]
+    networks: [backend, proxy-clients]
     command: "python3 -m artemis.modules.cve_lookup"
     env_file: .env
     restart: always
@@ -538,7 +556,7 @@ services:
   # touches the scanned targets.
   karton-shodan_vulns:
     <<: [*logging, *artemis-build-or-image, *egress-through-proxy]
-    networks: [backend]
+    networks: [backend, proxy-clients]
     command: "python3 -m artemis.modules.shodan_vulns"
     env_file: .env
     restart: always
@@ -627,7 +645,7 @@ services:
   # Artemis infrastructure. Cloning the discovered remote repositories is autoreporter's job.
   karton-vcs:
     <<: [*logging, *artemis-build-or-image, *egress-through-proxy]
-    networks: [backend]
+    networks: [backend, proxy-clients]
     command: "python3 -m artemis.modules.vcs"
     env_file: .env
     restart: always

@@ -24,8 +24,9 @@ if ! "${COMPOSE[@]}" up -d --quiet-pull --scale test=0 --scale test-e2e=0; then
     exit 1
 fi
 
-# Isolation smoke checks in karton-cve_lookup - backend-only in the merged stack too, so its only
-# route out is the proxy. Fail fast (with a clear message) instead of letting every e2e test go red.
+# Isolation smoke checks in karton-cve_lookup - no direct egress in the merged stack (backend +
+# proxy-clients), so its only route out is the proxy. Fail fast (with a clear message) instead of
+# letting every e2e test go red.
 # The proxy may still be booting right after `up`, so the first check gets a few retries.
 for i in 1 2 3 4 5; do
     if "${COMPOSE[@]}" exec -T karton-cve_lookup python3 -c "import urllib.request; urllib.request.urlopen('http://example.com/', timeout=30).read(1)"; then

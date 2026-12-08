@@ -8,12 +8,13 @@ import unittest
 import uuid
 from contextlib import contextmanager
 from typing import Any, Generator, Iterator
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from artemis.autoarchiver.autoarchiver import (
     _save_and_delete_items,
     archive_old_results,
     archive_tag,
+    main,
 )
 from artemis.db import DB, TaskResult
 
@@ -93,6 +94,37 @@ class TestAutoArchiver(unittest.TestCase):
 
         self.assertEqual(os.listdir(self.tmpdir), [])
         mock_db.delete_task_results_by_ids.assert_not_called()
+
+    def test_archive_tag_keeps_original_filter_and_uses_a_bounded_filename(self) -> None:
+        tag = "division/" + "ą" * 250
+        item = self._make_result("a", datetime.datetime(2024, 1, 1))
+        with patch("artemis.autoarchiver.autoarchiver.db") as mock_db, patch(
+            "artemis.autoarchiver.autoarchiver.Config.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH", self.tmpdir
+        ):
+            mock_db.iter_oldest_task_results_with_tag.return_value = iter([item])
+            self.assertEqual(archive_tag(tag), 1)
+
+        self.assertEqual(mock_db.iter_oldest_task_results_with_tag.call_args.kwargs["tag"], tag)
+        mock_db.delete_task_results_by_ids.assert_called_once_with(["a"])
+        (filename,) = os.listdir(self.tmpdir)
+        self.assertLessEqual(len(os.fsencode(filename)), 255)
+        self.assertEqual(_read_gz(os.path.join(self.tmpdir, filename))[0]["id"], "a")
+
+    def test_failed_tag_does_not_block_other_archiving(self) -> None:
+        module = "artemis.autoarchiver.autoarchiver"
+        with (
+            patch(f"{module}.db") as mock_db,
+            patch(f"{module}.archive_tag", side_effect=[OSError("archive write failed"), 0]) as mock_archive_tag,
+            patch(f"{module}.archive_old_results") as mock_archive_old_results,
+            patch(f"{module}.time.sleep"),
+            self.assertLogs(module, level="ERROR"),
+        ):
+            mock_db.list_tag_archive_requests.return_value = [{"tag": "first"}, {"tag": "second"}]
+            main()
+
+        self.assertEqual(mock_archive_tag.call_args_list, [call("first"), call("second")])
+        mock_db.delete_tag_archive_request.assert_called_once_with("second")
+        self.assertEqual(mock_archive_old_results.call_args_list, [call(True), call(False)])
 
 
 def _insert_task_result(db: DB, *, tag: str, status: str, age_days: int = 60) -> str:

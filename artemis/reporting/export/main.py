@@ -41,7 +41,7 @@ from artemis.reporting.export.long_unseen_report_types import (
 from artemis.reporting.export.previous_reports import load_previous_reports
 from artemis.reporting.export.stats import print_and_save_stats
 from artemis.reporting.export.translations import install_translations
-from artemis.utils import CONSOLE_LOG_HANDLER
+from artemis.utils import CONSOLE_LOG_HANDLER, TAG_WITHOUT_PATH_SEPARATORS, tag_to_filename
 
 
 @pass_eval_context
@@ -254,8 +254,11 @@ def export(
             timestamp,
             skip_suspicious_reports,
         )
+        tag_dir = tag_to_filename(str(tag))
         date_str = timestamp.isoformat(timespec="microseconds")
-        output_dir = OUTPUT_LOCATION / str(tag) / date_str
+        output_dir = OUTPUT_LOCATION / tag_dir / date_str
+        if output_dir.resolve() != OUTPUT_LOCATION.resolve() / tag_dir / date_str:
+            raise ValueError("Report output path must stay inside the configured output directory")
         os.makedirs(output_dir)
         os.makedirs(output_dir / "advanced")
 
@@ -320,6 +323,8 @@ def export_cli(
         help="Print more information (e.g. whether some types of reports have not been observed for a long time).",
     ),
 ) -> Path:
+    if tag is not None and not re.fullmatch(TAG_WITHOUT_PATH_SEPARATORS, tag):
+        raise typer.BadParameter(r"Tags cannot contain / or \ characters.", param_hint="--tag")
     if custom_template_arguments is None:
         custom_template_arguments_parsed = {}
     else:

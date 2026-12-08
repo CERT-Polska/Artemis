@@ -17,15 +17,14 @@ x-artemis-build-or-image:
 # artemis/blocked_networks.txt (the same list artemis/ssrf.py checks in-process).
 # Lowercase only: libcurl-based clients (curl, git) ignore uppercase HTTP_PROXY for http://
 # URLs, while lowercase is honored by every client stack used here (requests, Go, libcurl).
-# SSRF_ADDITIONAL_BLOCKED_NETWORKS: the user's own extra blocked networks (empty by default
-# .env); appended in-process by artemis/ssrf.py and to squid's extra_nets by the proxy
-# entrypoint. 240.0.0.0/4 needs no entry here - ssrf.py adds it outside test runs, and the
-# proxy ACL hardcodes it.
+# The user's own extra blocked networks (SSRF_ADDITIONAL_BLOCKED_NETWORKS, empty by default
+# in .env) reach these services via env_file .env - appended in-process by artemis/ssrf.py.
+# 240.0.0.0/4 needs no entry here - ssrf.py adds it outside test runs, and the proxy ACL
+# hardcodes it.
 x-egress-proxy-env: &egress-proxy-env
   http_proxy: "http://proxy:3128"
   https_proxy: "http://proxy:3128"
   no_proxy: "redis,s3mock,postgres,web,autoreporter,metrics,karton-dashboard,proxy,localhost,127.0.0.1"
-  SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
 
 # Merged through a nested <<: by the proxied services that need more environment keys
 # (autoreporter, cpe-nvd-service: CPE_NVD_DIR): merging this anchor instead would have its

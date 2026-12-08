@@ -470,9 +470,14 @@ volumes:
   data-test:
 
 networks:
+  # A reserved, but non-private IP range, as (some) modules are not allowed to connect to local
+  # networks. Declared on `default` so that every fixture lands there implicitly; the prod compose
+  # doesn't declare `default`, so this survives the -f docker-compose.test.yaml -f docker-compose.yaml
+  # merge in the e2e tests (scripts/test-e2e) - there the whole stack shares this one subnet.
+  #
+  # This file sets no SSRF_ADDITIONAL_BLOCKED_NETWORKS either, so the whole 240.0.0.0/4 range stays
+  # reachable here - docker-compose.yaml disallows it per-environment, for prod (see its anchors).
   default:
-    driver: bridge
     ipam:
-      driver: default
       config:
-        - subnet: 240.0.0.0/24  # use a reserved, but non-private IP range, as (some) modules are not allowed to connect to local networks
+        - subnet: 240.0.0.0/24

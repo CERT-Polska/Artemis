@@ -204,6 +204,13 @@ class VCSReporter(Reporter):
                     timeout=30,
                     env={
                         "REMOTE_URL": remote_url,
+                        # The sandbox strips the parent environment (run_sandboxed), so the proxy
+                        # vars must be passed explicitly - outside the proxy autoreporter has no
+                        # route to the public internet at all (docker-compose.yaml). ssh:// and other
+                        # non-HTTP(S) transports fail closed: such a repo gets reported instead of
+                        # suppressed as public.
+                        "http_proxy": f"http://{config.PROXY_HOST}:{config.PROXY_PORT}",
+                        "https_proxy": f"http://{config.PROXY_HOST}:{config.PROXY_PORT}",
                         "GIT_SSH_COMMAND": "ssh -o PasswordAuthentication=no -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no",
                         "GIT_TERMINAL_PROMPT": "0",
                     },

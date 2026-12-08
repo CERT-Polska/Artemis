@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from artemis.api import router
 from artemis.config import Config
+from artemis.frontend import router as frontend_router
 
 
 class TestArchivedTaskResultsAPI(unittest.TestCase):
@@ -32,9 +33,27 @@ class TestArchivedTaskResultsAPI(unittest.TestCase):
         self.addCleanup(token.stop)
         app = FastAPI()
         app.include_router(router, prefix="/api")
+        app.include_router(frontend_router, prefix="/ui")
         self.client = TestClient(app, headers={"X-API-Token": "archive-test-token"})
         self.addCleanup(self.client.close)
         self.url = "/api/archived-task-results"
+
+    def test_export_and_archive_requests_reject_path_separators_in_tags(self) -> None:
+        with patch("artemis.api.db") as api_db, patch("artemis.frontend.db") as frontend_db:
+            for tag in ("division/team", r"division\team"):
+                with self.subTest(tag=tag):
+                    response = self.client.post("/api/archive-tag", params={"tag": tag})
+                    self.assertEqual(response.status_code, 422)
+                    response = self.client.post(
+                        "/api/export", json={"language": "en_US", "skip_previously_exported": False, "tag": tag}
+                    )
+                    self.assertEqual(response.status_code, 422)
+                    response = self.client.post("/ui/export", data={"language": "en_US", "tag": tag})
+                    self.assertEqual(response.status_code, 422)
+
+            api_db.create_tag_archive_request.assert_not_called()
+            api_db.create_report_generation_task.assert_not_called()
+            frontend_db.create_report_generation_task.assert_not_called()
 
     def test_list_download_and_delete_archive(self) -> None:
         response = self.client.get(self.url)

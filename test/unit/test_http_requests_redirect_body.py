@@ -26,6 +26,9 @@ class _RedirectServer(ThreadingHTTPServer):
 
 class _RedirectHandler(BaseHTTPRequestHandler):
     server: _RedirectServer
+    # Keep-alive, like real web servers - with HTTP/1.0 every connection is closed after one response,
+    # which would hide bugs in connection reuse between redirect hops.
+    protocol_version = "HTTP/1.1"
 
     def do_GET(self) -> None:
         if self.path == "/large-redirect":
@@ -94,6 +97,16 @@ class RedirectBodyTest(unittest.TestCase):
 
         self.assertTrue(self.server.large_redirect_finished.wait(timeout=30))
         self.assertLess(self.server.large_redirect_body_bytes_sent, LARGE_REDIRECT_BODY_SIZE)
+
+    def test_redirect_over_keep_alive_connection_is_followed(self) -> None:
+        # A small redirect body is buffered together with the headers, so the connection looks idle. If it went back
+        # to the pool with that body unread, the next hop would reuse it and fail with ResponseNotReady('Request-sent').
+        response = http_requests.get(f"{self.base_url}/small-redirect", requests_per_second=0)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, "final page")
+        self.assertTrue(response.is_redirect)
+        self.assertEqual(response.url, f"{self.base_url}/final")
 
     def test_redirect_body_is_returned_when_not_following_redirects(self) -> None:
         response = http_requests.get(f"{self.base_url}/small-redirect", allow_redirects=False, requests_per_second=0)

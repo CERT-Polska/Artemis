@@ -39,7 +39,7 @@ def handle_single_task(report_generation_task: ReportGenerationTask) -> Path:
                         shutil.copy(
                             Path(existing_task.output_location) / "advanced" / "output.json",
                             Path(previous_reports_directory)
-                            / (hashlib.sha256(existing_task.output_location.encode("ascii")).hexdigest() + ".json"),
+                            / (hashlib.sha256(existing_task.output_location.encode("utf-8")).hexdigest() + ".json"),
                         )
                     except FileNotFoundError:
                         logger.warning(

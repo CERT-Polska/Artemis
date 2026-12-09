@@ -779,6 +779,8 @@ class Config:
                         "dast/vulnerabilities/injection/windows-command-injection.yaml",
                         "dast/vulnerabilities/sqli/time-based-sqli.yaml",
                         "http/cves/2022/CVE-2022-44727.yaml",
+                        # intrusive
+                        "http/cves/2026/CVE-2026-50751.yaml",
                     ]
                 ),
                 cast=decouple.Csv(str),

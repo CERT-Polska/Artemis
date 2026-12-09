@@ -61,7 +61,7 @@ services:
         condition: service_healthy
 
   test-redis:
-    image: redis:7.0.5
+    image: valkey/valkey:9.1.4
 
   postgres-test:
     image: postgres

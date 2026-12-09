@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Type
 
 import aiohttp
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from karton.core.backend import KartonBackend
 from karton.core.config import Config as KartonConfig
@@ -39,6 +39,7 @@ from artemis.templating import (
     dedent,
     render_markdown,
 )
+from artemis.utils import TAG_WITHOUT_PATH_SEPARATORS
 
 router = APIRouter()
 db = DB()
@@ -219,7 +220,7 @@ def stop_and_delete_analysis(analysis_id: str) -> Dict[str, bool]:
 
 
 @router.post("/archive-tag", dependencies=[Depends(verify_api_token)])
-def archive_tag(tag: str) -> Dict[str, bool]:
+def archive_tag(tag: str = Query(pattern=TAG_WITHOUT_PATH_SEPARATORS)) -> Dict[str, bool]:
     db.create_tag_archive_request(tag)
     return {"ok": True}
 
@@ -344,7 +345,7 @@ async def post_build_html_message(language: str = Body(), data: Dict[str, Any] =
 async def post_export(
     language: str = Body(),
     skip_previously_exported: bool = Body(),
-    tag: Optional[str] = Body(None),
+    tag: Optional[str] = Body(None, pattern=TAG_WITHOUT_PATH_SEPARATORS),
     comment: Optional[str] = Body(None),
     custom_template_arguments: Dict[str, Any] = Body({}),
     include_only_results_since: Optional[datetime.datetime] = Body(None),

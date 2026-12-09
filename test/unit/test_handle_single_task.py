@@ -44,7 +44,9 @@ class TestHandleSingleTask(unittest.TestCase):
 
     def _create_fake_output_dir(self) -> str:
         """Create a temporary directory that mimics a report output with an output.json."""
-        output_dir = tempfile.mkdtemp()
+        temporary_directory = tempfile.TemporaryDirectory(prefix="starszy-raport-ą-")
+        self.addCleanup(temporary_directory.cleanup)
+        output_dir = temporary_directory.name
         advanced_dir = os.path.join(output_dir, "advanced")
         os.makedirs(advanced_dir, exist_ok=True)
         with open(os.path.join(advanced_dir, "output.json"), "w") as f:

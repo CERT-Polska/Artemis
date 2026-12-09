@@ -75,6 +75,7 @@ PLUGINS_BAD_VERSION_IN_README = [
     "link-manager",
     "login-logo",
     "page-or-post-clone",
+    "search-meter",
     "website-monetization-by-magenet",
     "wp-maximum-execution-time-exceeded",
     "wp-phpmyadmin-extension",

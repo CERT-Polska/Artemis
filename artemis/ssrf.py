@@ -40,9 +40,7 @@ _getaddrinfo = socket.getaddrinfo
 
 
 def _fenced_getaddrinfo(host: str, port: int, family: int = 0, type: int = 0, proto: int = 0, flags: int = 0) -> Any:
-    # Resolving the egress proxy itself is not an SSRF attempt: with http_proxy set (the services on
-    # the `backend` compose network), targets are resolved by the proxy, which enforces the same
-    # blocked-networks list - and its address is private, so the check below must not apply to it.
+    # Egress proxy is not SSRF.
     if host and host.lower() == PROXY_HOST:
         return _getaddrinfo(host, port, family, type, proto, flags)
     if Config.SSRF.SSRF_PROTECTION_ENABLED and getattr(_fence, "on", False) and isinstance(host, str):

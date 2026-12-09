@@ -90,8 +90,7 @@ class FallbackAPICache:
 
     @classmethod
     def warmup(cls) -> None:
-        # The build has no API credentials, so the warmup can fail when the (anonymous) API rate limits
-        # are spent - each URL is retried with backoff, and a warmup that still fails fails the build.
+        warmup_started_at = time.monotonic()
         for url in cls.Urls:
             FallbackAPICache.LOGGER.info("Warming up: %s", url.value.url)
             for attempt in range(1, WARMUP_NUM_ATTEMPTS + 1):
@@ -109,6 +108,7 @@ class FallbackAPICache:
                         e,
                     )
                     time.sleep(WARMUP_RETRY_SLEEP_SECONDS)
+        FallbackAPICache.LOGGER.info("Cache warmup finished in %.1f seconds", time.monotonic() - warmup_started_at)
 
 
 if __name__ == "__main__":

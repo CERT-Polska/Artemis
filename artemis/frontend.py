@@ -51,6 +51,7 @@ from artemis.templating import (
     render_task_table_row,
     templates,
 )
+from artemis.utils import TAG_WITHOUT_PATH_SEPARATORS
 
 router = APIRouter()
 db = DB()
@@ -375,7 +376,7 @@ def export_download_zip(request: Request, id: int) -> Response:
 async def post_export(
     request: Request,
     csrf_protect: CsrfProtect = Depends(),
-    tag: Optional[str] = Form(None),
+    tag: Optional[str] = Form(None, pattern=TAG_WITHOUT_PATH_SEPARATORS),
     comment: Optional[str] = Form(None),
     language: Optional[str] = Form(None),
     skip_previously_exported: Optional[str] = Form(None),

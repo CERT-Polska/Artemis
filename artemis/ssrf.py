@@ -55,7 +55,7 @@ _getaddrinfo = socket.getaddrinfo
 
 
 def _fenced_getaddrinfo(host: str, port: int, family: int = 0, type: int = 0, proto: int = 0, flags: int = 0) -> Any:
-    if getattr(_fence, "on", False) and isinstance(host, str):
+    if Config.SSRF.SSRF_PROTECTION_ENABLED and getattr(_fence, "on", False) and isinstance(host, str):
         infos = _getaddrinfo(host, port, family, type, proto, flags)
         if not infos or any(ip_bad(i[4][0]) for i in infos):  # type: ignore
             raise SSRFDetected()
@@ -68,6 +68,9 @@ socket.getaddrinfo = _fenced_getaddrinfo  # type: ignore
 
 @contextlib.contextmanager
 def ssrf_fence() -> Iterator[None]:
+    if not Config.SSRF.SSRF_PROTECTION_ENABLED:
+        yield
+        return
     _fence.on = True
     try:
         yield

@@ -1,31 +1,11 @@
-# The landrun sandbox (https://github.com/zouuup/landrun), used by artemis/sandboxing.py.
-FROM golang:1.26-alpine AS landrun-build
-RUN go install github.com/zouuup/landrun/cmd/landrun@v0.2.0
-
-# Keep it consistent with Python and Linux version in .github/workflows/fix_dependabot_pull_requests.yml
-# and with the Python version in .readthedocs.yaml
-FROM python:3.14-alpine
-
-COPY --from=golang:1.26-alpine /usr/local/go/ /usr/local/go/
-ENV PATH="/usr/local/go/bin:$PATH"
-
-COPY --from=landrun-build /go/bin/landrun /usr/local/bin/landrun
-COPY docker/wait-for-it.sh /wait-for-it.sh
-COPY requirements.txt requirements.txt
+# Build all Go tools in a disposable stage
+FROM golang:1.27-alpine AS go-build
+RUN apk add --no-cache gcc git libc-dev libpcap-dev
 COPY docker/go.sum docker/go.mod /go/
-ARG ADDITIONAL_REQUIREMENTS
-# We run a single RUN command to decrease layer size - e.g. the final `apk del .build-deps` will
-# remove some apk packages.
-# Whois here is important - if we wouldn't install it, we would default to busybox whois,
-# having different output making https://pypi.org/project/whoisdomain/ regexes fail.
-# `go clean -modcache` drops the sources of the Go tools' dependencies once the binaries are in /usr/local/bin.
-RUN apk upgrade --no-cache && \
-    apk add --no-cache --virtual .build-deps gcc git libc-dev make libffi-dev libpcap-dev postgresql-dev && \
-    apk add --no-cache bash libpcap libpq git subversion whois coreutils && \
-    cd /go && \
+RUN cd /go && \
     install_go_tool() { \
         for attempt in 1 2 3; do \
-            GOBIN=/usr/local/bin/ go install -modfile go.mod "$1" && return 0; \
+            go install -modfile go.mod "$1" && return 0; \
             [ "$attempt" = 3 ] || sleep 5; \
         done; \
         return 1; \
@@ -36,16 +16,7 @@ RUN apk upgrade --no-cache && \
     install_go_tool github.com/projectdiscovery/subfinder/v2/cmd/subfinder && \
     install_go_tool github.com/projectdiscovery/nuclei/v3/cmd/nuclei && \
     install_go_tool github.com/projectdiscovery/katana/cmd/katana && \
-    cd / && \
-    go clean -modcache && \
-    git clone https://github.com/rfc-st/humble.git --branch master /humble && \
-    git clone https://github.com/CERT-Polska/joomla-scanner.git --branch main /joomla-scanner && \
-    git clone https://github.com/Ostorlab/KEV.git --branch main /known-exploited-vulnerabilities && \
-    pip install --no-cache-dir -r requirements.txt -r /humble/requirements.txt $ADDITIONAL_REQUIREMENTS && \
-    apk del .build-deps && \
-    nuclei -update-templates
-
-WORKDIR /opt
+    go install github.com/zouuup/landrun/cmd/landrun@v0.2.0
 
 # Build the Wappalyzer wrapper (used for web technology identification) at image build time:
 # while `go run` compiled it at scan time, the sandbox (artemis/sandboxing.py) forbids executing
@@ -54,10 +25,35 @@ WORKDIR /opt
 # it uses the artemis/modules/utils/wappalyzer/go.mod file (same path as in repo). Never `go get
 # -u` here: upgrades arrive as Dependabot PRs (.github/dependabot.yml), each one reviewable and
 # revertible if an upstream release turns out broken.
+WORKDIR /
 COPY "artemis/modules/utils/wappalyzer/go.mod" "artemis/modules/utils/wappalyzer/go.sum" "artemis/modules/utils/wappalyzer/"
 RUN cd artemis/modules/utils/wappalyzer && go mod download
 COPY "artemis/modules/utils/wappalyzer/main.go" "artemis/modules/utils/wappalyzer/"
-RUN cd artemis/modules/utils/wappalyzer && go build -o /usr/local/bin/wappalyzer .
+RUN cd artemis/modules/utils/wappalyzer && go build -o /go/bin/wappalyzer .
+
+# Keep it consistent with Python and Linux version in .github/workflows/fix_dependabot_pull_requests.yml
+# and with the Python version in .readthedocs.yaml
+FROM python:3.14-alpine
+
+COPY --from=go-build /go/bin/ /usr/local/bin/
+COPY docker/wait-for-it.sh /wait-for-it.sh
+COPY requirements.txt requirements.txt
+ARG ADDITIONAL_REQUIREMENTS
+# We run a single RUN command to decrease layer size - e.g. the final `apk del .build-deps` will
+# remove some apk packages.
+# Whois here is important - if we wouldn't install it, we would default to busybox whois,
+# having different output making https://pypi.org/project/whoisdomain/ regexes fail.
+RUN apk upgrade --no-cache && \
+    apk add --no-cache --virtual .build-deps gcc git libc-dev make libffi-dev libpcap-dev postgresql-dev && \
+    apk add --no-cache bash libpcap libpq git subversion whois coreutils && \
+    git clone --depth 1 https://github.com/rfc-st/humble.git --branch master /humble && \
+    git clone --depth 1 https://github.com/CERT-Polska/joomla-scanner.git --branch main /joomla-scanner && \
+    git clone --depth 1 https://github.com/Ostorlab/KEV.git --branch main /known-exploited-vulnerabilities && \
+    pip install --no-cache-dir -r requirements.txt -r /humble/requirements.txt $ADDITIONAL_REQUIREMENTS && \
+    apk del .build-deps && \
+    nuclei -update-templates
+
+WORKDIR /opt
 
 COPY "artemis/" "artemis/"
 COPY "alembic.ini" "alembic.ini"

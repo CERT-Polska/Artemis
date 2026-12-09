@@ -67,6 +67,9 @@ class BruterReporter(Reporter):
 
             if (
                 found_url.url.endswith("/config.inc.php.sample")
+                or found_url.url.endswith("/.well-known")
+                or found_url.url.endswith("/.well-known/")
+                or found_url.url.endswith("/.well-known/pki-validation/")
                 or found_url.url.endswith("/SQL/sqlite.initial.sql")
                 or found_url.url.endswith("/SQL/postgres.initial.sql")
                 or found_url.url.endswith("/SQL/mysql.initial.sql")

@@ -28,6 +28,11 @@ if "POSTGRES_CONN_STR" not in os.environ:
 
 class Config:
     class SSRF:
+        SSRF_PROTECTION_ENABLED: Annotated[
+            bool,
+            "Whether to block HTTP requests and Nuclei scans targeting local or private networks (SSRF protection). "
+            "Set to False only when scanning local networks intentionally.",
+        ] = get_config("SSRF_PROTECTION_ENABLED", default=True, cast=bool)
         SSRF_ADDITIONAL_BLOCKED_NETWORKS: Annotated[
             List[str],
             "Comma-separated IPv4 and IPv6 networks in CIDR notation to block in addition to the built-in SSRF "
@@ -768,6 +773,8 @@ class Config:
                         "dast/vulnerabilities/injection/windows-command-injection.yaml",
                         "dast/vulnerabilities/sqli/time-based-sqli.yaml",
                         "http/cves/2022/CVE-2022-44727.yaml",
+                        # intrusive
+                        "http/cves/2026/CVE-2026-50751.yaml",
                     ]
                 ),
                 cast=decouple.Csv(str),

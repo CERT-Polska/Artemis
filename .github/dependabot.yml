@@ -87,6 +87,24 @@ updates:
           - "patch"
           - "minor"
 
+  # Python packages of the test apps in test/data. These apps are vulnerable through their own code,
+  # not through framework versions, so keeping the frameworks updated doesn't weaken the tests
+  # (unlike the images in docker-compose.test*.yaml, which intentionally stay on vulnerable versions).
+  - package-ecosystem: "pip"
+    directories:
+      - "/test/data/dast_vuln_app/"
+      - "/test/data/orm_injection/"
+      - "/test/data/redirect_reflect_app/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+    groups:
+      test-apps:
+        applies-to: version-updates
+        patterns:
+          - "*"
+
   # Pre-commit hook revisions
   - package-ecosystem: "pre-commit"
     directory: "/"

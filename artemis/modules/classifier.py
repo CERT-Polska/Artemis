@@ -5,12 +5,11 @@ import re
 import subprocess
 from typing import List
 
-import idna
 from karton.core import Task
 
 from artemis import direct_url_scanning, http_requests, load_risk_class
 from artemis.binds import Service, TaskStatus, TaskType
-from artemis.domains import is_domain
+from artemis.domains import is_domain, to_ascii_domain
 from artemis.ip_utils import to_ip_range
 from artemis.module_base import ArtemisBase
 from artemis.utils import check_output_log_on_error
@@ -59,7 +58,7 @@ class Classifier(ArtemisBase):
         if is_domain(data):
             # Just in case some downstream modules didn't support Unicode in
             # domains - let's encode them using IDNA
-            data = idna.encode(data, uts46=True, transitional=False).decode("ascii")
+            data = to_ascii_domain(data)
 
         return data
 

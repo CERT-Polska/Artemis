@@ -8,7 +8,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable, List, Optional, Set
 
-import idna
 import yaml
 from karton.core import Task
 from karton.core.task import TaskPriority
@@ -18,7 +17,7 @@ from artemis import load_risk_class, scanned_assets_api
 from artemis.binds import TaskStatus, TaskType
 from artemis.config import Config
 from artemis.db import DB
-from artemis.domains import is_domain, is_subdomain
+from artemis.domains import is_domain, is_subdomain, to_ascii_domain
 from artemis.module_base import ArtemisBase
 from artemis.resolvers import ResolutionException, lookup
 from artemis.task_utils import get_ip_range, has_ip_range
@@ -180,7 +179,7 @@ class SubdomainEnumeration(ArtemisBase):
             "gau",
             ["--subs"] + Config.Modules.SubdomainEnumeration.GAU_ADDITIONAL_OPTIONS,
             domain,
-            input=idna.encode(domain, uts46=True, transitional=False),
+            input=to_ascii_domain(domain).encode("ascii"),
         )
 
     def _collect_wildcard_ips(self, domain: str, num_samples: int) -> Set[str]:
@@ -319,7 +318,7 @@ class SubdomainEnumeration(ArtemisBase):
                 self.save_task_result(task=current_task, status=TaskStatus.ERROR, status_reason=message)
                 return
 
-        encoded_domain = idna.encode(domain, uts46=True, transitional=False).decode("utf-8")
+        encoded_domain = to_ascii_domain(domain)
 
         if self.redis.get(f"subdomain-enumeration-done-{encoded_domain}-{current_task.root_uid}"):
             self.log.info(
@@ -363,7 +362,7 @@ class SubdomainEnumeration(ArtemisBase):
 
         with self.redis.pipeline() as pipe:
             for subdomain in valid_subdomains:
-                encoded_subdomain = idna.encode(subdomain, uts46=True, transitional=False).decode("utf-8")
+                encoded_subdomain = to_ascii_domain(subdomain)
                 pipe.setex(
                     f"subdomain-enumeration-done-{encoded_subdomain}-{current_task.root_uid}",
                     Config.Miscellaneous.SUBDOMAIN_ENUMERATION_TTL_DAYS * 24 * 60 * 60,

@@ -1,6 +1,6 @@
 import unittest
 
-from artemis.domains import is_main_domain, is_subdomain
+from artemis.domains import is_domain, is_main_domain, is_subdomain, to_ascii_domain
 
 
 class TestDomainUtils(unittest.TestCase):
@@ -16,3 +16,17 @@ class TestDomainUtils(unittest.TestCase):
         self.assertTrue(is_subdomain(".google.com.", "google.com"))
         self.assertFalse(is_subdomain("a.google.com.", "b.google.com."))
         self.assertFalse(is_subdomain("a.google.com.", "wp.pl."))
+
+    def test_to_ascii_domain(self) -> None:
+        self.assertEqual(to_ascii_domain("example.com"), "example.com")
+        self.assertEqual(to_ascii_domain("Example.COM"), "example.com")
+        self.assertEqual(to_ascii_domain("bücher.example.com"), "xn--bcher-kva.example.com")
+        self.assertEqual(to_ascii_domain("BÜCHER.example.com"), "xn--bcher-kva.example.com")
+
+    def test_to_ascii_domain_keeps_underscore_labels(self) -> None:
+        # is_domain() accepts such names, but idna.encode() raises InvalidCodepoint on them.
+        self.assertTrue(is_domain("_dmarc.example.com"))
+        self.assertTrue(is_domain("my_host.example.com"))
+        self.assertEqual(to_ascii_domain("_dmarc.example.com"), "_dmarc.example.com")
+        self.assertEqual(to_ascii_domain("my_host.example.com"), "my_host.example.com")
+        self.assertEqual(to_ascii_domain("_sip._tcp.bücher.example.com"), "_sip._tcp.xn--bcher-kva.example.com")

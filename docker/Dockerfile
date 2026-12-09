@@ -33,7 +33,7 @@ RUN cd artemis/modules/utils/wappalyzer && go build -o /go/bin/wappalyzer .
 
 # Keep it consistent with Python and Linux version in .github/workflows/fix_dependabot_pull_requests.yml
 # and with the Python version in .readthedocs.yaml
-FROM python:3.14-alpine
+FROM python:3.15-alpine
 
 COPY --from=go-build /go/bin/ /usr/local/bin/
 COPY docker/wait-for-it.sh /wait-for-it.sh

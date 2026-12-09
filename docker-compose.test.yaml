@@ -476,7 +476,7 @@ networks:
   # merge in the e2e tests (scripts/test-e2e) - there the whole stack shares this one subnet.
   #
   # The test services also run env.test, which sets RUNNING_TESTS, so artemis/ssrf.py keeps the
-  # whole 240.0.0.0/4 range reachable in-process. The egress proxy still denies it - the services
+  # whole 224.0.0.0/3 range reachable in-process. The egress proxy still denies it - the services
   # that must reach the fixtures (karton-vcs, docker-compose.test-e2e.yaml) bypass it there.
   default:
     ipam:

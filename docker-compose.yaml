@@ -19,7 +19,7 @@ x-artemis-build-or-image:
 # URLs, while lowercase is honored by every client stack used here (requests, Go, libcurl).
 # The user's own extra blocked networks (SSRF_ADDITIONAL_BLOCKED_NETWORKS, empty by default
 # in .env) reach these services via env_file .env - appended in-process by artemis/ssrf.py.
-# 240.0.0.0/4 needs no entry here - ssrf.py adds it outside test runs, and the proxy ACL
+# 224.0.0.0/3 needs no entry here - ssrf.py adds it outside test runs, and the proxy ACL
 # hardcodes it.
 x-egress-proxy-env: &egress-proxy-env
   http_proxy: "http://proxy:3128"
@@ -131,7 +131,7 @@ services:
     # The egress chokepoint - docker/squid.conf denies everything except the ports and networks
     # that artemis/ssrf.py allows. The entrypoint writes the user's extra blocked networks (the
     # .env var, as read by ssrf.py) into the squid ACL file, then drops into the image's own
-    # entrypoint (which execs squid in the foreground). 240.0.0.0/4 is written unconditionally -
+    # entrypoint (which execs squid in the foreground). 224.0.0.0/3 is written unconditionally -
     # ssrf.py skips it only under RUNNING_TESTS, which this container never gets.
     environment:
       SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
@@ -140,7 +140,7 @@ services:
       - -e
       - -c
       - |
-        echo "240.0.0.0/4" > /var/spool/squid/extra_nets
+        echo "224.0.0.0/3" > /var/spool/squid/extra_nets
         IFS=,
         for net in $${SSRF_ADDITIONAL_BLOCKED_NETWORKS}; do echo "$$net" >> /var/spool/squid/extra_nets; done
         exec /usr/local/bin/entrypoint.sh -NYC -f /etc/squid/squid.conf

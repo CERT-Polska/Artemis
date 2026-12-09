@@ -165,6 +165,9 @@ services:
     env_file: .env
     ports: ["5000:5000"]
     restart: always
+    # backend (internal, so no egress) is needed to reach autoreporter - api.py proxies
+    # /api/build-html-message to http://autoreporter:5000/ (see also egress.txt).
+    networks: [default, backend]
     volumes:
       - data-web:/data
       - ./output/autoreporter/:/opt/output/autoreporter

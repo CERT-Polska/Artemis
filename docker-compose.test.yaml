@@ -60,13 +60,19 @@ services:
       test-grafana:
         condition: service_healthy
 
+  # backend is declared in docker-compose.yaml (internal, so no egress). We dual-home the
+  # test infra on [default, backend] the same way prod dual-homes redis/postgres, so that
+  # services confined to backend (autoreporter, which env.test points at test-redis and
+  # postgres-test) can reach them.
   test-redis:
     image: valkey/valkey:9.1.4
+    networks: [default, backend]
 
   postgres-test:
     image: postgres
     restart: always
     shm_size: 256mb
+    networks: [default, backend]
     environment:
       POSTGRES_DB: artemis
       POSTGRES_USER: postgres

@@ -3,8 +3,9 @@ follow from this file - keep the two in sync.
 
 Networks
 --------
-- backend (internal): redis, postgres, s3mock, and the services confined to them
-  (karton-vcs, autoreporter). No route to the internet in either direction.
+- backend (internal): redis, postgres, s3mock, the services confined to them
+  (karton-vcs, autoreporter), and web (which needs to reach autoreporter's
+  /api/build-html-message endpoint). No route to the internet in either direction.
 - proxy-clients (internal): squid's 3128 listener and its clients. Attaching this network
   is the L3 permission to use the proxy; squid's policy (TCP 80/443, blocked networks -
   artemis/blocked_networks.txt, the same list artemis/ssrf.py enforces in-process) is
@@ -38,7 +39,8 @@ karton-dashboard - (third-party image) reads the bus on redis only; wait-for-dep
              reverse proxy.
 autoarchiver - deviates from the baseline: no redis. Archives postgres rows into the
              archived-task-results volume.
-web        - no egress of its own; reverse-proxies karton-dashboard:5000. Reached by
+web        - no egress of its own; reverse-proxies karton-dashboard:5000 and proxies
+             /api/build-html-message to autoreporter:5000 (hence `backend`). Reached by
              users/API clients on the published host port 5000 (hence `default`).
 
 Modules with HTTP-only egress to scanned targets

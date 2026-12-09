@@ -67,10 +67,10 @@ PLUGINS_TO_SKIP_STABLE_TAG = [
     "scheduled-post-trigger",
     "testimonial-slider-and-showcase",
 ]
+
+# This list requires periodic updates. For the latest update, refer to
+# https://github.com/CERT-Polska/Artemis/pull/3608
 PLUGINS_BAD_VERSION_IN_README = [
-    # Changelog entries are of the form "= 1.4.21（2026.12.09） =" (Japanese readme),
-    # so the extracted version token is "1.4.21（2026.12.09）" (the full-width
-    # parenthesis isn't stripped). Stable tag itself is correct.
     "cloudsecure-wp-security",
     "link-manager",
     "login-logo",

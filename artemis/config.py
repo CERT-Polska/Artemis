@@ -317,6 +317,13 @@ class Config:
             "Custom User-Agent string used by Artemis (if not set, the library defaults will be used, different for requests, Nuclei etc.)",
         ] = get_config("CUSTOM_USER_AGENT", default="")
 
+        GITHUB_API_KEY: Annotated[
+            str,
+            "Optional GitHub personal access token (no scopes needed) used to authenticate requests to api.github.com "
+            "(e.g. to get the latest WordPress and Joomla versions). Anonymous requests are limited to 60/hour per IP "
+            "and fail on shared infrastructure (e.g. CI runners), authenticated ones get 5000/hour.",
+        ] = get_config("GITHUB_API_KEY", default="")
+
         LOG_LEVEL: Annotated[
             str,
             "Log level (e.g. INFO or DEBUG) - for available levels browse to https://docs.python.org/3/library/logging.html#logging-levels",

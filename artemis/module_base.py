@@ -32,6 +32,7 @@ from artemis.blocklist import load_blocklist, should_block_scanning
 from artemis.config import Config
 from artemis.db import DB
 from artemis.domains import is_domain
+from artemis.fallback_api_cache import FallbackAPICache
 from artemis.ip_utils import is_ip_address
 from artemis.log_context import (
     RunContextFilter,
@@ -290,7 +291,12 @@ class ArtemisBase(Karton):
         else:
             cls().single_process_loop(task_counter)
 
+    # CachedURLs to prefetch at module startup (FallbackAPICache consumers only) so that if the remote
+    # APIs become unavailable later, responses can still be served from the on-disk cache.
+    urls_to_warm_in_cache: List[FallbackAPICache.Urls] = []
+
     def single_process_loop(self, task_counter: Any) -> None:
+        FallbackAPICache.warmup_log_errors(self.urls_to_warm_in_cache)
         self.log.info("Service %s started", self.identity)
 
         # Get the old binds and set the new ones atomically

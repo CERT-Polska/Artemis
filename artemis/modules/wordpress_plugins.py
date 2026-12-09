@@ -231,6 +231,7 @@ class WordpressPlugins(ArtemisBase):
     filters = [
         {"type": TaskType.WEBAPP.value, "webapp": WebApplication.WORDPRESS.value},
     ]
+    urls_to_warm_in_cache = [FallbackAPICache.Urls.WORDPRESS_PLUGINS_LIST]
 
     def __init__(self, *args: Any, **kwargs: Any):
         super().__init__(*args, **kwargs)

@@ -1,14 +1,17 @@
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import Enum
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, List
 
 from requests import Response
+from requests.exceptions import RequestException
 from requests_cache import CachedSession
 from requests_cache.backends.filesystem import FileCache
 
 from artemis import utils
 from artemis.config import Config
+
+GITHUB_API_URL_PREFIX = "https://api.github.com/"
 
 
 class InvalidResponseException(Exception):
@@ -60,6 +63,10 @@ class FallbackAPICache:
         headers = {}
         if Config.Miscellaneous.CUSTOM_USER_AGENT:
             headers["User-Agent"] = Config.Miscellaneous.CUSTOM_USER_AGENT
+        # Anonymous api.github.com requests are limited to 60/hour per IP, which is not enough on shared
+        # infrastructure (e.g. CI runners). Authenticated ones get 5000/hour.
+        if url.startswith(GITHUB_API_URL_PREFIX) and Config.Miscellaneous.GITHUB_API_KEY:
+            headers["Authorization"] = f"Bearer {Config.Miscellaneous.GITHUB_API_KEY}"
 
         found = None
         for item in cls.Urls:
@@ -79,11 +86,12 @@ class FallbackAPICache:
         return response
 
     @classmethod
-    def warmup(cls) -> None:
-        for url in cls.Urls:
+    def warmup_log_errors(cls, urls: List["FallbackAPICache.Urls"]) -> None:
+        # A failed warmup must not prevent the module from starting - the cache gets populated
+        # on first successful use and stale responses are served on later errors.
+        for url in urls:
             FallbackAPICache.LOGGER.info("Warming up: %s", url.value.url)
-            cls.get(url.value.url)
-
-
-if __name__ == "__main__":
-    FallbackAPICache.warmup()
+            try:
+                cls.get(url.value.url)
+            except (InvalidResponseException, RequestException) as e:
+                cls.LOGGER.warning("Cache warmup failed for %s: %s", url.value.url, e)

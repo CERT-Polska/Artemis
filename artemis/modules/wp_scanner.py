@@ -23,6 +23,10 @@ class WordPressScanner(ArtemisBase):
     filters = [
         {"type": TaskType.WEBAPP.value, "webapp": WebApplication.WORDPRESS.value},
     ]
+    urls_to_warm_in_cache = [
+        FallbackAPICache.Urls.WORDPRESS_STABLE_CHECK,
+        FallbackAPICache.Urls.WORDPRESS_TAGS,
+    ]
 
     def _is_version_latest(self, version: str) -> bool:
         data = json.loads(FallbackAPICache.Urls.WORDPRESS_STABLE_CHECK.value.get().content)

@@ -11,16 +11,8 @@ x-artemis-build-or-image:
   dns_opt:
     - ndots:0
 
-# The proxy client environment, shared by every proxied service. Merged by the services whose whole
-# egress is HTTP(S) on ports 80/443 - exactly what the proxy passes - so they have no other way
-# out. The targets are resolved and connected by squid itself, which enforces
-# artemis/blocked_networks.txt (the same list artemis/ssrf.py checks in-process).
-# Lowercase only: libcurl-based clients (curl, git) ignore uppercase HTTP_PROXY for http://
-# URLs, while lowercase is honored by every client stack used here (requests, Go, libcurl).
-# The user's own extra blocked networks (SSRF_ADDITIONAL_BLOCKED_NETWORKS, empty by default
-# in .env) reach these services via env_file .env - appended in-process by artemis/ssrf.py.
-# 224.0.0.0/3 needs no entry here - ssrf.py adds it outside test runs, and the proxy ACL
-# hardcodes it.
+# Lowercase only - libcurl-based clients (curl, git) ignore uppercase HTTP_PROXY for http://
+# URLs, lowercase is honored by every stack used here.
 x-egress-proxy-env: &egress-proxy-env
   http_proxy: "http://proxy:3128"
   https_proxy: "http://proxy:3128"
@@ -131,8 +123,9 @@ services:
     # The egress chokepoint - docker/squid.conf denies everything except the ports and networks
     # that artemis/ssrf.py allows. The entrypoint writes the user's extra blocked networks (the
     # .env var, as read by ssrf.py) into the squid ACL file, then drops into the image's own
-    # entrypoint (which execs squid in the foreground). 224.0.0.0/3 is written unconditionally -
-    # ssrf.py skips it only under RUNNING_TESTS, which this container never gets.
+    # entrypoint (which execs squid in the foreground). 224.0.0.0/3 is written under the same
+    # condition ssrf.py applies in-process - outside test runs only; env.test sets RUNNING_TESTS
+    # for this container in the merged e2e stack (docker-compose.test-e2e.yaml).
     environment:
       SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
     entrypoint:
@@ -140,7 +133,8 @@ services:
       - -e
       - -c
       - |
-        echo "224.0.0.0/3" > /var/spool/squid/extra_nets
+        : > /var/spool/squid/extra_nets
+        if [ -z "$${RUNNING_TESTS}" ]; then echo "224.0.0.0/3" >> /var/spool/squid/extra_nets; fi
         IFS=,
         for net in $${SSRF_ADDITIONAL_BLOCKED_NETWORKS}; do echo "$$net" >> /var/spool/squid/extra_nets; done
         exec /usr/local/bin/entrypoint.sh -NYC -f /etc/squid/squid.conf

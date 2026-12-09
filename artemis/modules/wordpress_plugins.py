@@ -68,13 +68,18 @@ PLUGINS_TO_SKIP_STABLE_TAG = [
     "testimonial-slider-and-showcase",
 ]
 PLUGINS_BAD_VERSION_IN_README = [
+    # Changelog entries are of the form "= 1.4.21（2026.12.09） =" (Japanese readme),
+    # so the extracted version token is "1.4.21（2026.12.09）" (the full-width
+    # parenthesis isn't stripped). Stable tag itself is correct.
+    "cloudsecure-wp-security",
     "link-manager",
     "login-logo",
     "page-or-post-clone",
-    "search-meter",
     "website-monetization-by-magenet",
     "wp-maximum-execution-time-exceeded",
     "wp-phpmyadmin-extension",
+    # Stable tag says 3.1.0, changelog already announces 4.0.0
+    "wpfront-scroll-top",
     "zapier",
 ]
 

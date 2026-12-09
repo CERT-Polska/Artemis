@@ -78,7 +78,6 @@ PLUGINS_BAD_VERSION_IN_README = [
     "website-monetization-by-magenet",
     "wp-maximum-execution-time-exceeded",
     "wp-phpmyadmin-extension",
-    # Stable tag says 3.1.0, changelog already announces 4.0.0
     "wpfront-scroll-top",
     "zapier",
 ]

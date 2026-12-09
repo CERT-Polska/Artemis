@@ -23,8 +23,6 @@ class JoomlaScanner(BaseNewerVersionComparerModule):
     ]
     software_name = "joomla"
 
-    urls_to_warm_in_cache = [FallbackAPICache.Urls.JOOMLA_LATEST_RELEASE]
-
     def run(self, current_task: Task) -> None:
         url = current_task.get_payload("url")
         found_problems = []

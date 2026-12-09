@@ -62,6 +62,14 @@ COPY "static/" "static/"
 COPY "templates/" "templates/"
 COPY "docker/wait-for-dependencies.sh" "/wait-for-dependencies.sh"
 
+# Warmup the cache. That way if the user is in an environment where requests to remote APIs (e.g. providing WordPress
+# version check) fail, the response will be served from an on-disk cache. The build has no API credentials, so the
+# warmup may fail when the (anonymous) GitHub API rate limits are spent: it is retried with backoff, and if all
+# attempts fail, the build proceeds and the cache gets populated at runtime (where requests are authenticated
+# via GITHUB_API_KEY).
+RUN DB_CONN_STR=unused POSTGRES_CONN_STR=unused REDIS_CONN_STR=unused \
+    sh -c 'for attempt in $(seq 1 10); do python3 -m artemis.fallback_api_cache && break; [ "$attempt" -eq 10 ] || sleep 120; done'
+
 COPY docker/karton.ini /etc/karton/karton.ini
 
 ENTRYPOINT ["/wait-for-dependencies.sh"]

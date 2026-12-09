@@ -1,9 +1,11 @@
+import time
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import Enum
 from typing import Any, Callable, Dict
 
 from requests import Response
+from requests.exceptions import RequestException
 from requests_cache import CachedSession
 from requests_cache.backends.filesystem import FileCache
 
@@ -11,6 +13,8 @@ from artemis import utils
 from artemis.config import Config
 
 GITHUB_API_URL_PREFIX = "https://api.github.com/"
+WARMUP_NUM_ATTEMPTS = 10
+WARMUP_RETRY_SLEEP_SECONDS = 120
 
 
 class InvalidResponseException(Exception):
@@ -83,3 +87,29 @@ class FallbackAPICache:
                 )
 
         return response
+
+    @classmethod
+    def warmup(cls) -> None:
+        # The build has no API credentials, so the warmup can fail when the (anonymous) API rate limits
+        # are spent - each URL is retried with backoff, and a warmup that still fails fails the build.
+        for url in cls.Urls:
+            FallbackAPICache.LOGGER.info("Warming up: %s", url.value.url)
+            for attempt in range(1, WARMUP_NUM_ATTEMPTS + 1):
+                try:
+                    cls.get(url.value.url)
+                    break
+                except (InvalidResponseException, RequestException) as e:
+                    if attempt == WARMUP_NUM_ATTEMPTS:
+                        raise
+                    FallbackAPICache.LOGGER.warning(
+                        "Cache warmup failed for %s (attempt %d/%d): %s",
+                        url.value.url,
+                        attempt,
+                        WARMUP_NUM_ATTEMPTS,
+                        e,
+                    )
+                    time.sleep(WARMUP_RETRY_SLEEP_SECONDS)
+
+
+if __name__ == "__main__":
+    FallbackAPICache.warmup()

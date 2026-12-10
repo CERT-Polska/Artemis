@@ -56,9 +56,6 @@ services:
       - ./test/:/opt/test/
       - data-test:/data/
       - ./docker/karton-test.ini:/etc/karton/karton.ini
-    # Most fixtures are not proxied yet, so they are in the `default` network, but the vcs
-    # autoreporter fixture already uses the proxy, so it needs the `egress-proxy` network.
-    networks: [default, egress-proxy]
     depends_on:
       test-grafana:
         condition: service_healthy
@@ -351,12 +348,6 @@ services:
     volumes:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
       - ./test/data/svn/.svn/:/usr/share/nginx/html/.svn/
-
-  # Serves an exposed .git folder for test/reporting/test_vcs_egress_proxy.py.
-  test-service-with-github-remote-vcs:
-    image: nginx:latest
-    volumes:
-      - ./test/data/git_github_remote/git/:/usr/share/nginx/html/.git/
 
   test-old-wordpress:
     image: wordpress:5.9.3-apache

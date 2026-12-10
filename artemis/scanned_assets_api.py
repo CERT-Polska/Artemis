@@ -21,6 +21,8 @@ def _get_regex_for_output_validation(endpoint: str) -> re.Pattern[str]:
         return re.compile(r"[a-z0-9-/._]+", re.IGNORECASE)
     elif endpoint == "get_admin_panel_urls":
         return re.compile(r"[a-z0-9-/._]+", re.IGNORECASE)
+    elif endpoint == "get_passwords":
+        return re.compile(r"[a-z0-9-/._!@#$*+?]+", re.IGNORECASE)
     else:
         raise NotImplementedError()
 

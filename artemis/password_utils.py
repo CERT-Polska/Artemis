@@ -43,4 +43,5 @@ def get_passwords(current_task: Task) -> List[str]:
         passwords.append(site_name + "1")
         for year_relative in [0, -1, -2, -3]:
             passwords.append(site_name + str(datetime.datetime.now().year + year_relative))
+    passwords.extend(scanned_assets_api.get_assets(task.priority, "get_passwords", task_utils.get_target_url(current_task)))
     return passwords

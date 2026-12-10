@@ -52,5 +52,8 @@
                 {{ _("Even if a domain is not used to send e-mails, SPF and DMARC records are needed to reduce the possibility to spoof e-mails.")|safe }}
             {% endif %}
         </p>
+        {% if has_spf_dmarc_reports.data %}
+            {{ knowledge_base_link("odpornosc-infrastruktury/bezpieczenstwo-uslug/poczta-spf-dkim-dmarc/", "Mechanizmy weryfikacji nadawcy wiadomości (SPF, DKIM, DMARC)") }}
+        {% endif %}
     </li>
 {% endif %}

@@ -1,13 +1,12 @@
 # For any kernel version-dependent behaviour, please run this file
 # in a VM and enhance the tests here if more cases need to be covered.
-import os
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 from artemis.sandboxing import (
     SANDBOX_CHECKS_SH,
-    SANDBOX_PATH,
     SandboxProfile,
     get_landlock_abi,
     run_sandboxed,
@@ -50,24 +49,9 @@ class TestSandbox(unittest.TestCase):
             self.skipTest("this kernel can't block UDP")
 
         with tempfile.TemporaryDirectory() as scratch_dir:
-            # the raw INTERNET-profile command from SandboxProfile.landrun_args, minus the UDP opt-out
-            command = [
-                "landrun",
-                "--ro",
-                os.path.dirname(SANDBOX_CHECKS_SH),
-                "--env",
-                f"PATH={SANDBOX_PATH}",
-                "--rox",
-                "/usr,/bin,/sbin,/lib",
-                "--ro",
-                "/opt,/etc",
-                "--rw",
-                f"/dev/null,{scratch_dir}",
-                "--connect-tcp",
-                "1-65535",
-                "--env",
-                f"SANDBOX_TMP={scratch_dir}",
-            ]
+            # The INTERNET profile with abi=4, so that the UDP opt-out (added only for abi >= 10)
+            # is not included and DNS resolution fails on kernels able to block UDP.
+            command = SandboxProfile.INTERNET.landrun_args(sandbox_rw_folder=Path(scratch_dir), abi=4)
             with self.assertRaises(subprocess.CalledProcessError):
                 subprocess.check_output(
                     command + ["--", "sh", SANDBOX_CHECKS_SH, "INTERNET"],

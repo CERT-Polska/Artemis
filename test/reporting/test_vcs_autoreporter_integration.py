@@ -23,6 +23,7 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
 
         # The remotes are not fetchable, so both repos get reported as non-public.
         self.assertEqual(len(reports), 2)
+        self.assertEqual(set(report.report_type for report in reports), {"exposed_version_control_folder"})
         self.assertEqual(reports[0].target, "http://test-service-with-exposed-vcs:80/.svn/wc.db")
         self.assertEqual(reports[1].target, "http://test-service-with-exposed-vcs:80/.git/config")
 

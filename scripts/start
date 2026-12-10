@@ -8,7 +8,7 @@ exists() {
 
 . scripts/check_docker_compose
 
-if ! python3 -c 'from artemis.sandboxing import assert_supported_landlock_abi; assert_supported_landlock_abi()'; then
+if ! python3 -c 'from artemis.sandboxing import assert_supported_landlock_abi, get_landlock_abi; assert_supported_landlock_abi(get_landlock_abi())'; then
     exit 1
 fi
 

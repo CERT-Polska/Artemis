@@ -103,8 +103,7 @@ def get_landlock_abi() -> int:
     return int(libc.syscall(444, None, 0, 1))
 
 
-def assert_supported_landlock_abi() -> None:
-    abi = get_landlock_abi()
+def assert_supported_landlock_abi(abi: int) -> None:
     if abi < 4:
         raise RuntimeError(f"unsupported Landlock ABI {abi}, supported is >= 4")
 
@@ -119,7 +118,7 @@ def run_sandboxed(
     """The sandboxed command reaches the writable scratch dir through the SANDBOX_TMP env set by the profile."""
     # TODO: ensure that calling .decode() is safe in Python.
     abi = get_landlock_abi()
-    assert_supported_landlock_abi()
+    assert_supported_landlock_abi(abi)
     with tempfile.TemporaryDirectory() as scratch_dir:
         command = profile.landrun_args(sandbox_rw_folder=Path(scratch_dir), abi=abi)
         for key, value in (env or {}).items():

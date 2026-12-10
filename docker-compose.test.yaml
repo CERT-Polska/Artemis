@@ -300,6 +300,12 @@ services:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
       - ./test/data/svn/.svn/:/usr/share/nginx/html/.svn/
 
+  # Serves an exposed .git folder for test/reporting/test_vcs_positive_path.py.
+  test-service-with-github-remote-vcs:
+    image: nginx:latest
+    volumes:
+      - ./test/data/git_github_remote/git/:/usr/share/nginx/html/.git/
+
   test-old-wordpress:
     image: wordpress:5.9.3-apache
     environment:

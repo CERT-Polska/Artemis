@@ -1,13 +1,10 @@
 import datetime
 import json
 import time
-from collections import defaultdict
 
 from karton.core import Consumer
-from karton.core.backend import KARTON_TASK_NAMESPACE, KartonBackend
+from karton.core.backend import KartonBackend
 from karton.core.config import Config as KartonConfig
-from karton.core.task import TaskPriority
-from redis.exceptions import WatchError
 
 from artemis import utils
 from artemis.config import Config
@@ -43,46 +40,12 @@ def _migrate_nuclei_queues() -> None:
 
 def _cleanup_disabled_module_tasks() -> None:
     backend = KartonBackend(config=KartonConfig())
-
-    task_queues: dict[str, set[str]] = defaultdict(set)
-    for queue in backend.redis.scan_iter(match="karton.queue.*"):
-        for uid in backend.redis.lrange(queue, 0, -1):
-            task_queues[uid].add(queue)
-
-    task_key_prefix = f"{KARTON_TASK_NAMESPACE}:"
     num_tasks_cleaned_up = 0
-    for key in backend.redis.scan_iter(match=f"{task_key_prefix}*"):
-        value = backend.redis.get(key)
-        if not value:
-            continue
-
-        uid = key[len(task_key_prefix) :]
-        task = json.loads(value)
-        receiver = task.get("headers", {}).get("receiver")
-        disabled_modules = task.get("payload_persistent", {}).get("disabled_modules") or ""
-        if not receiver or receiver not in disabled_modules.split(","):
-            continue
-
-        queues = task_queues.get(uid, set())
-
-        try:
-            with backend.redis.pipeline() as pipe:
-                pipe.watch(key)
-                if pipe.get(key) != value:
-                    continue
-                # The task may have been queued after the scan above.
-                priority = TaskPriority(task.get("priority", TaskPriority.NORMAL.value))
-                queues = queues | {backend.get_queue_name(receiver, priority)}
-                # Karton also supports a legacy queue named after the consumer.
-                if pipe.type(receiver) == "list":
-                    queues.add(receiver)
-                pipe.multi()
-                for queue in queues:
-                    pipe.lrem(queue, 0, uid)
-                pipe.delete(key)
-                num_tasks_cleaned_up += pipe.execute()[-1]
-        except WatchError:
-            continue
+    for task in backend.iter_all_tasks(parse_resources=False):
+        disabled_modules = task.payload_persistent.get("disabled_modules") or ""
+        if task.receiver and task.receiver in disabled_modules.split(","):
+            backend.delete_task(task)
+            num_tasks_cleaned_up += 1
     logger.info("Tasks for disabled modules cleaned up: %d", num_tasks_cleaned_up)
 
 
@@ -181,7 +144,6 @@ def _cleanup_module_started_tasks() -> None:
 def cleanup() -> None:
     # this needs to be firstafter so that old Nuclei queue gets migrated before it gets removed
     _migrate_nuclei_queues()
-    _cleanup_disabled_module_tasks()
     _cleanup_tasks_not_in_queues()
     _cleanup_queues()
     _cleanup_module_started_tasks()
@@ -189,6 +151,11 @@ def cleanup() -> None:
 
 if __name__ == "__main__":
     while True:
+        try:
+            _cleanup_disabled_module_tasks()
+        except Exception:
+            logger.exception("Error during disabled-module task cleanup")
+
         try:
             cleanup()
         except Exception:

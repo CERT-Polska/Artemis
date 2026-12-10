@@ -215,7 +215,9 @@ services:
       - ./test/data/spark_ui_mock/html/:/usr/share/nginx/html/:ro
 
   test-unauth-redis:
-    image: redis:7-alpine
+    build:
+      context: .
+      dockerfile: test/data/unauth_redis/Dockerfile
 
   test-php-rate-limited:
     image: php:8.0-apache

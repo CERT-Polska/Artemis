@@ -22,6 +22,7 @@ for attempt in 1 2 3; do
                       test-ftp-server-with-easy-password:21 test-old-joomla:80 \
                       test-smtp-server:25 test-service-with-exposed-git:80 \
                       test-service-with-exposed-vcs:80 \
+                      test-service-with-github-remote-vcs:80 \
                       test-old-wordpress:80 test-wordpress-with-plugins:80 \
                       test-service-with-directory-index:80 \
                       test-static-redirect-to-example-com:80 \
@@ -67,6 +68,10 @@ docker compose -f docker-compose.test.yaml exec test-wordpress-easy-password-mys
 docker compose -f docker-compose.test.yaml run test
 
 EXIT_CODE=$?
+
+# The egress-isolated runner verifies the vcs clone behavior without any route to the internet
+# except the proxy (see test/egress_isolated). It can only run after `up` created the networks.
+docker compose -f docker-compose.test.yaml run --rm --build test-egress-isolated || EXIT_CODE=1
 
 docker volume rm artemis_data-test-redis
 docker volume rm artemis_data-test-postgres

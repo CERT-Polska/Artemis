@@ -33,11 +33,9 @@ services:
     env_file: env.test
     volumes: ["./docker/karton-test.ini:/etc/karton/karton.ini"]
 
-  # env.test only brings RUNNING_TESTS, so the proxy ACL skips 224.0.0.0/3 (same condition
-  # as ssrf.py) and the fixture subnet passes; `default` gives squid the route to the fixtures
-  # (resolved by docker's embedded DNS - the first resolver in squid.conf).
+  # `default` gives squid the route to the fixtures (resolved by docker's embedded DNS - the
+  # first resolver in squid.conf).
   proxy:
-    env_file: env.test
     networks: [default]
 
   karton-ftp_bruter:

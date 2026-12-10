@@ -56,9 +56,51 @@ services:
       - ./test/:/opt/test/
       - data-test:/data/
       - ./docker/karton-test.ini:/etc/karton/karton.ini
+    # proxy-clients: the vcs reporter clones through the proxy service, the way the autoreporter
+    # does in production (egress.txt).
+    networks: [default, proxy-clients]
     depends_on:
       test-grafana:
         condition: service_healthy
+
+  # The egress proxy, so that the reporter-level tests use the real proxy the autoreporter uses.
+  # Mirrors the `proxy` service in docker-compose.yaml, which can't be referenced here because
+  # scripts/test-unit runs this file alone; the egress policy itself lives in the shared
+  # docker/squid.conf and artemis/blocked_networks.txt.
+  proxy:
+    image: ubuntu/squid:7.2-26.04_stable
+    env_file: env.test
+    entrypoint:
+      - /usr/bin/sh
+      - -e
+      - -c
+      - |
+        : > /var/spool/squid/extra_nets
+        if [ -z "$${RUNNING_TESTS}" ]; then echo "224.0.0.0/3" >> /var/spool/squid/extra_nets; fi
+        IFS=,
+        for net in $${SSRF_ADDITIONAL_BLOCKED_NETWORKS}; do echo "$$net" >> /var/spool/squid/extra_nets; done
+        exec /usr/local/bin/entrypoint.sh -NYC -f /etc/squid/squid.conf
+    environment:
+      SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
+    volumes:
+      - ./docker/squid.conf:/etc/squid/squid.conf:ro
+      - ./artemis/blocked_networks.txt:/etc/squid/bad_nets:ro
+    networks: [proxy-clients, egress]
+
+  # Attached to the internal proxy-clients network only, so it has no route to the internet
+  # except through the proxy - the egress the autoreporter has. The profile keeps it out of
+  # `up`; scripts/test-unit starts it with `compose run`, which activates the profile.
+  test-egress-isolated:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    entrypoint: ""
+    command: python -m unittest discover -t . -s test.egress_isolated
+    env_file: env.test
+    profiles: [egress-isolated]
+    volumes:
+      - ./test/:/opt/test/
+    networks: [proxy-clients]
 
   # backend is declared in docker-compose.yaml (internal, so no egress). We dual-home the
   # test infra on [default, backend] the same way prod dual-homes redis/postgres, so that
@@ -306,6 +348,14 @@ services:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
       - ./test/data/svn/.svn/:/usr/share/nginx/html/.svn/
 
+  # The exposed repository's remote points at a real public repository, so that
+  # test/reporting/test_vcs_egress_proxy.py exercises the clone of a reachable, publicly
+  # fetchable repository (the exposed-vcs fixture above only exercises the clone-failure path).
+  test-service-with-github-remote-vcs:
+    image: nginx:latest
+    volumes:
+      - ./test/data/git_github_remote/git/:/usr/share/nginx/html/.git/
+
   test-old-wordpress:
     image: wordpress:5.9.3-apache
     environment:
@@ -481,10 +531,19 @@ networks:
   # doesn't declare `default`, so this survives the -f docker-compose.test.yaml -f docker-compose.yaml
   # merge in the e2e tests (scripts/test-e2e) - there the whole stack shares this one subnet.
   #
-  # The test services also run env.test, which sets RUNNING_TESTS, so artemis/ssrf.py keeps the
-  # whole 224.0.0.0/3 range reachable in-process, and the egress proxy (env_file: env.test in
-  # docker-compose.test-e2e.yaml) skips it in its ACL - services stay proxied in e2e like in prod.
+  # The test services run env.test, which sets RUNNING_TESTS, so artemis/ssrf.py keeps the whole
+  # 224.0.0.0/3 range reachable in-process, and the proxy (env_file: env.test above) skips it in
+  # its ACL - services stay proxied in e2e like in prod.
   default:
     ipam:
       config:
         - subnet: 240.0.0.0/24
+  # Declared so that the stack is self-contained when run without docker-compose.yaml (where the
+  # same networks are declared): backend and proxy-clients are internal, so their members have no
+  # egress route (proxy-clients members only through the proxy); egress is the proxy's route to
+  # the internet.
+  backend:
+    internal: true
+  proxy-clients:
+    internal: true
+  egress:

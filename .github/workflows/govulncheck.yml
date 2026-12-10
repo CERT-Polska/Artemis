@@ -7,7 +7,7 @@ on:
       - 'docker/go.sum'
       - 'docker/Dockerfile'
       - 'artemis/modules/utils/wappalyzer/**'
-      - 'scripts/govulncheck'
+      - 'scripts/govulncheck.py'
       - '.github/govulncheck-ignore.txt'
       - '.github/workflows/govulncheck.yml'
   schedule:
@@ -34,4 +34,4 @@ jobs:
           go-version: "stable"
           cache: false
       - name: Run govulncheck
-        run: bash ./scripts/govulncheck
+        run: python3 -u scripts/govulncheck.py

@@ -13,7 +13,7 @@ from artemis import utils
 from artemis.config import Config
 
 GITHUB_API_URL_PREFIX = "https://api.github.com/"
-WARMUP_NUM_ATTEMPTS = 10
+WARMUP_NUM_ATTEMPTS = 5
 WARMUP_RETRY_SLEEP_SECONDS = 120
 
 

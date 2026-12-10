@@ -38,6 +38,17 @@ def _migrate_nuclei_queues() -> None:
             )
 
 
+def _cleanup_disabled_module_tasks() -> None:
+    backend = KartonBackend(config=KartonConfig())
+    num_tasks_cleaned_up = 0
+    for task in backend.iter_all_tasks(parse_resources=False):
+        disabled_modules = task.payload_persistent.get("disabled_modules") or ""
+        if task.receiver and task.receiver in disabled_modules.split(","):
+            backend.delete_task(task)
+            num_tasks_cleaned_up += 1
+    logger.info("Tasks for disabled modules cleaned up: %d", num_tasks_cleaned_up)
+
+
 def _cleanup_tasks_not_in_queues() -> None:
     # Until https://github.com/CERT-Polska/karton/issues/262 gets fixed, let's have our own cleanup routine
     backend = KartonBackend(config=KartonConfig())
@@ -140,6 +151,11 @@ def cleanup() -> None:
 
 if __name__ == "__main__":
     while True:
+        try:
+            _cleanup_disabled_module_tasks()
+        except Exception:
+            logger.exception("Error during disabled-module task cleanup")
+
         try:
             cleanup()
         except Exception:

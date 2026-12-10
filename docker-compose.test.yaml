@@ -56,17 +56,18 @@ services:
       - ./test/:/opt/test/
       - data-test:/data/
       - ./docker/karton-test.ini:/etc/karton/karton.ini
-    # proxy-clients: the vcs reporter clones through the proxy service, the way the autoreporter
-    # does in production (egress.txt).
+    # Most fixtures are not proxied yet, so they are in the `default` network, but the vcs
+    # autoreporter fixture already uses the proxy, so it needs the `proxy-clients` network.
     networks: [default, proxy-clients]
     depends_on:
       test-grafana:
         condition: service_healthy
 
-  # The egress proxy, so that the reporter-level tests use the real proxy the autoreporter uses.
-  # Mirrors the `proxy` service in docker-compose.yaml, which can't be referenced here because
-  # scripts/test-unit runs this file alone; the egress policy itself lives in the shared
-  # docker/squid.conf and artemis/blocked_networks.txt.
+  # Keep in line with the `proxy` service in docker-compose.yaml (duplicated because scripts/test-unit
+  # starts the test stack from this file alone). Differences: no logging/restart plumbing, and
+  # env_file: env.test - RUNNING_TESTS makes the entrypoint skip 224.0.0.0/3 in the ACL, like
+  # ssrf.py does in-process. The egress policy lives in the shared docker/squid.conf and
+  # artemis/blocked_networks.txt.
   proxy:
     image: ubuntu/squid:7.2-26.04_stable
     env_file: env.test
@@ -85,6 +86,8 @@ services:
     volumes:
       - ./docker/squid.conf:/etc/squid/squid.conf:ro
       - ./artemis/blocked_networks.txt:/etc/squid/bad_nets:ro
+    dns_opt:
+      - ndots:0
     networks: [proxy-clients, egress]
 
   # Attached to the internal proxy-clients network only, so it has no route to the internet

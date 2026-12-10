@@ -66,8 +66,7 @@ services:
   # Keep in line with the `proxy` service in docker-compose.yaml (duplicated because scripts/test-unit
   # starts the test stack from this file alone). Differences: no logging/restart plumbing, and
   # env_file: env.test - RUNNING_TESTS makes the entrypoint skip 224.0.0.0/3 in the ACL, like
-  # ssrf.py does in-process. The egress policy lives in the shared docker/squid.conf and
-  # artemis/blocked_networks.txt.
+  # ssrf.py does in-process.
   proxy:
     image: ubuntu/squid:7.2-26.04_stable
     env_file: env.test
@@ -353,9 +352,7 @@ services:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
       - ./test/data/svn/.svn/:/usr/share/nginx/html/.svn/
 
-  # The exposed repository's remote points at a real public repository, so that
-  # test/reporting/test_vcs_egress_proxy.py exercises the clone of a reachable, publicly
-  # fetchable repository (the exposed-vcs fixture above only exercises the clone-failure path).
+  # Serves an exposed .git folder for test/reporting/test_vcs_egress_proxy.py.
   test-service-with-github-remote-vcs:
     image: nginx:latest
     volumes:
@@ -535,18 +532,12 @@ networks:
   # networks. Declared on `default` so that every fixture lands there implicitly; the prod compose
   # doesn't declare `default`, so this survives the -f docker-compose.test.yaml -f docker-compose.yaml
   # merge in the e2e tests (scripts/test-e2e) - there the whole stack shares this one subnet.
-  #
-  # The test services run env.test, which sets RUNNING_TESTS, so artemis/ssrf.py keeps the whole
-  # 224.0.0.0/3 range reachable in-process, and the proxy (env_file: env.test above) skips it in
-  # its ACL - services stay proxied in e2e like in prod.
   default:
     ipam:
       config:
         - subnet: 240.0.0.0/24
   # Declared so that the stack is self-contained when run without docker-compose.yaml (where the
-  # same networks are declared): backend and egress-proxy are internal, so their members have no
-  # egress route (egress-proxy members only through the proxy); egress is the proxy's route to
-  # the internet.
+  # same networks are declared).
   backend:
     internal: true
   egress-proxy:

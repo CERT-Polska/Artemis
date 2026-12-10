@@ -85,13 +85,6 @@ def add_port_to_url(url: str) -> str:
 
 @functools.lru_cache(maxsize=8192)
 def cached_get(url: str, **kwargs: Any) -> http_requests.HTTPResponse:
-    """Cached HTTP GET.
-
-    Proxied through the egress proxy where EGRESS_PROXY_URL is set (the autoreporter container,
-    docker-compose.yaml), by passing the proxies argument explicitly - requests "Proxies" docs:
-    https://requests.readthedocs.io/en/latest/user/advanced/#proxies. Without it the request
-    goes out directly, so on a container without direct egress it fails.
-    Verified in test/egress_isolated/test_http_requests_egress.py."""
     if Config.Miscellaneous.EGRESS_PROXY_URL:
         kwargs["proxies"] = {
             "http": Config.Miscellaneous.EGRESS_PROXY_URL,

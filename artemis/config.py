@@ -26,8 +26,6 @@ if "POSTGRES_CONN_STR" not in os.environ:
     )
 
 
-# The squid egress proxy: the `proxy` compose service, listening on the port from docker/squid.conf.
-# Not env-configurable on purpose - it's compose topology: a client-side override would desync from squid.
 PROXY_HOST = "proxy"
 PROXY_PORT = 3128
 

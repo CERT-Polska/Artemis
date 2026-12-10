@@ -11,17 +11,14 @@ from artemis.sandboxing import SandboxProfile, run_sandboxed
 GIT_REMOTE_URL = "https://github.com/github-samples/.github"
 SVN_REMOTE_URL = "https://svn.apache.org/repos/asf/"
 
-# The reporter's commands minus the proxy settings (--config-option for svn, -c http.proxy for
-# git) whose absence is what gets tested here.
+# The reporter's commands minus the proxy settings, whose absence is what gets tested here.
 GIT_CLONE_COMMAND_WITHOUT_PROXY = 'git clone --depth 1 --filter=blob:none --no-checkout -- "$REMOTE_URL" "$SANDBOX_TMP"'
 SVN_CHECKOUT_COMMAND_WITHOUT_PROXY = 'svn co --depth empty -- "$REMOTE_URL" "$SANDBOX_TMP"'
 
 
 class VCSCloneThroughProxyTest(unittest.TestCase):
     """Run only in the network-isolated test-egress-isolated container (docker-compose.test.yaml),
-    which has no route to the internet except through the egress proxy. There the sandboxed clone
-    commands of the vcs reporter fail without the proxy settings - run_sandboxed strips the parent
-    environment, so an omitted proxy setting means no route at all - and succeed with them."""
+    which has no route to the internet except through the egress proxy."""
 
     def _clone(self, command: str, env: dict[str, str]) -> bytes:
         return run_sandboxed(["sh", "-c", command], profile=SandboxProfile.INTERNET, timeout=60, env=env)

@@ -58,8 +58,6 @@ services:
       retries: 10
       start_period: 10s
 
-  # The egress chokepoint - see egress.txt. The entrypoint writes the user's extra blocked
-  # networks (SSRF_ADDITIONAL_BLOCKED_NETWORKS, as read by ssrf.py) into the squid ACL file.
   proxy:
     <<: *logging
     image: ubuntu/squid:7.2-26.04_stable
@@ -104,9 +102,9 @@ services:
     env_file: .env
     restart: always
     environment:
-      # EGRESS_PROXY_URL (read by artemis code, passed as the requests `proxies` argument) instead of
-      # the http_proxy/https_proxy environment - so that only the code paths meant to be proxied use
-      # the proxy, not every request of the process.
+      # EGRESS_PROXY_URL instead of http_proxy/https_proxy: those (either case) would be picked up
+      # by curl-based tools (git included), silently proxying places of the code not meant
+      # to be proxied.
       EGRESS_PROXY_URL: "http://proxy:3128"
       CPE_NVD_DIR: /data/cpe-nvd
     volumes:
@@ -157,7 +155,7 @@ services:
     ports: ["5000:5000"]
     restart: always
     # backend (internal, so no egress) is needed to reach autoreporter - api.py proxies
-    # /api/build-html-message to http://autoreporter:5000/ (see also egress.txt).
+    # /api/build-html-message to http://autoreporter:5000/.
     networks: [default, backend]
     volumes:
       - data-web:/data

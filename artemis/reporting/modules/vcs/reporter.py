@@ -109,9 +109,7 @@ class VCSReporter(Reporter):
         try:
             if URL_RE.fullmatch(remote_url) is not None:
                 # remote_url is attacker-controlled - pass it by env, don't interpolate into the shell script.
-                # Verified in test/egress_isolated/test_vcs_egress.py: without the --config-option proxy
-                # options the checkout fails (the sandboxed process has no route outside the proxy), with
-                # them it goes through the proxy.
+                # See the test: test/egress_isolated/test_vcs_egress.py
                 run_sandboxed(
                     ["sh", "-c", SVN_CHECKOUT_COMMAND],
                     profile=SandboxProfile.INTERNET,
@@ -208,10 +206,7 @@ class VCSReporter(Reporter):
                     timeout=30,
                     env={
                         "REMOTE_URL": remote_url,
-                        # git reads the proxy from the http.proxy/https.proxy configuration keys
-                        # (man git config), passed as -c flags in GIT_CLONE_COMMAND; run_sandboxed
-                        # strips the parent environment, so the proxy values have to be passed in
-                        # the env explicitly. Non-HTTP(S) transports (e.g. ssh://) fail closed.
+                        # TODO: ssh cloning probably doesn't work with the proxy for now - add a test for it and verify the behaviour.
                         "HTTP_PROXY_HOST": config.PROXY_HOST,
                         "HTTP_PROXY_PORT": str(config.PROXY_PORT),
                         "GIT_SSH_COMMAND": "ssh -o PasswordAuthentication=no -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no",

@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from artemis.binds import TaskType
 from artemis.modules.nuclei import Nuclei
+from artemis.modules.runtime_configuration.nuclei_configuration import SeverityThreshold
 from artemis.reporting.base.asset import Asset
 from artemis.reporting.base.asset_type import AssetType
 from artemis.reporting.base.language import Language
@@ -125,3 +126,67 @@ class NucleiAutoreporterIntegrationTest(BaseReportingTest):
             # The parameter name depends on which XSS template matched first (some names contain hyphens).
             r"http://test-redirect-reflect-app:5000 under /\?[^=&\s]+=%27%3E%22%3Csvg",
         )
+
+
+class NucleiHardcodedPortIntegrationTest(BaseReportingTest):
+    karton_class = Nuclei  # type: ignore
+
+    def setUp(self) -> None:
+        self.template_patcher = patch(
+            "artemis.config.Config.Modules.Nuclei.OVERRIDE_STANDARD_NUCLEI_TEMPLATES_TO_RUN",
+            [
+                "http/cves/2018/CVE-2018-8024.yaml",
+                "network/exposures/exposed-redis.yaml",
+            ],
+        )
+        self.template_patcher.start()
+        self.addCleanup(self.template_patcher.stop)
+
+        self.severity_patcher = patch(
+            "artemis.config.Config.Modules.Nuclei.NUCLEI_SEVERITY_THRESHOLD",
+            SeverityThreshold.MEDIUM_AND_ABOVE,
+        )
+        self.severity_patcher.start()
+        self.addCleanup(self.severity_patcher.stop)
+
+        return super().setUp()
+
+    def test_http_template_with_hardcoded_port_and_path(self) -> None:
+        data = self.obtain_http_task_result(
+            "nuclei-module", "test-spark-ui-mock", 80, filter={"type": TaskType.NUCLEI_TARGET}
+        )
+        reports = reports_from_task_result(data, Language.en_US)  # type: ignore
+
+        spark_reports = [
+            r for r in reports if r.additional_data["template_name"] == "http/cves/2018/CVE-2018-8024.yaml"
+        ]
+        self.assertEqual(len(spark_reports), 1)
+        report = spark_reports[0]
+
+        self.assertEqual(report.target, "http://test-spark-ui-mock:4040")
+        self.assertTrue(report.additional_data["matched_at"].startswith("http://test-spark-ui-mock:4040/jobs/"))
+
+        self.assertNotIn("alert", report.target)
+        self.assertTrue(report.additional_data["path_query_fragment"].startswith("/jobs/"))
+
+        message = self.task_result_to_message(data)
+        self.assertIn("http://test-spark-ui-mock:4040", message)
+        self.assertNotIn("test-spark-ui-mock:80", message)
+        self.assertNotIn("alert", message)
+
+        message_full_poc = self.task_result_to_message(data, custom_template_arguments={"always_show_full_poc": True})
+        self.assertIn("http://test-spark-ui-mock:4040 under /jobs/", " ".join(message_full_poc.split()))
+        self.assertIn("alert", message_full_poc)
+
+    def test_tcp_template_port_and_protocol(self) -> None:
+        data = self.obtain_http_task_result(
+            "nuclei-module", "test-unauth-redis", 80, filter={"type": TaskType.NUCLEI_TARGET}
+        )
+        reports = reports_from_task_result(data, Language.en_US)  # type: ignore
+
+        redis_reports = [
+            r for r in reports if r.additional_data["template_name"] == "network/exposures/exposed-redis.yaml"
+        ]
+        self.assertEqual(len(redis_reports), 1)
+
+        self.assertEqual(redis_reports[0].target, "redis://test-unauth-redis:6379")

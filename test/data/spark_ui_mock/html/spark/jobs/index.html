@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<!--
+  Mock of a vulnerable Apache Spark job UI (< 2.3.2, CVE-2018-8024). The Nuclei template
+  requires the body to contain '><script>alert(document.domain)</script>' (the reflected
+  payload) and 'Spark Jobs'. The payload is inside a comment so that a browser opening
+  this page does not execute it.
+-->
+<html>
+<head><title>Spark Jobs</title></head>
+<body>
+<h1>Spark Jobs</h1>
+<!-- ><script>alert(document.domain)</script> -->
+</body>
+</html>

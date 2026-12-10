@@ -208,6 +208,15 @@ services:
         aliases:
           - test-mock-nvd.local
 
+  test-spark-ui-mock:
+    image: nginx:latest
+    volumes:
+      - ./test/data/spark_ui_mock/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./test/data/spark_ui_mock/html/:/usr/share/nginx/html/:ro
+
+  test-unauth-redis:
+    image: redis:7-alpine
+
   test-php-rate-limited:
     image: php:8.0-apache
     volumes:

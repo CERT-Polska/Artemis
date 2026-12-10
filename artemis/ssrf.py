@@ -4,7 +4,7 @@ import os
 import socket
 import threading
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterator, Optional
 
 from artemis.config import PROXY_HOST, Config
 
@@ -17,8 +17,8 @@ def _blocked_networks() -> list[str]:
     # blocked_networks.txt is shared with the egress proxy container, which mounts it as a squid ACL file.
     return (
         Path(__file__).with_name("blocked_networks.txt").read_text().split()
-        + ([] if "RUNNING_TESTS" in os.environ else ["224.0.0.0/3"])  # this is the net used in tests
         + Config.SSRF.SSRF_ADDITIONAL_BLOCKED_NETWORKS
+        + ([] if "RUNNING_TESTS" in os.environ else ["224.0.0.0/3"])  # this is the net used in tests
     )
 
 
@@ -39,7 +39,9 @@ _fence = threading.local()
 _getaddrinfo = socket.getaddrinfo
 
 
-def _fenced_getaddrinfo(host: str, port: int, family: int = 0, type: int = 0, proto: int = 0, flags: int = 0) -> Any:
+def _fenced_getaddrinfo(
+    host: Optional[str], port: int, family: int = 0, type: int = 0, proto: int = 0, flags: int = 0
+) -> Any:
     # Egress proxy is not SSRF.
     if host and host.lower() == PROXY_HOST:
         return _getaddrinfo(host, port, family, type, proto, flags)

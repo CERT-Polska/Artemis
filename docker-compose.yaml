@@ -11,17 +11,14 @@ x-artemis-build-or-image:
   dns_opt:
     - ndots:0
 
-# Lowercase only - libcurl-based clients (curl, git) ignore uppercase HTTP_PROXY for http:// URLs.
+# http_proxy/https_proxy (lowercase only - libcurl-based clients like git ignore uppercase
+# HTTP_PROXY for http:// URLs) make every HTTP client of the process use the proxy. Used for
+# services whose module code makes its own HTTP requests (karton-vcs); services whose fetches
+# are centralized get EGRESS_PROXY_URL instead (see autoreporter).
 x-egress-proxy-env: &egress-proxy-env
   http_proxy: "http://proxy:3128"
   https_proxy: "http://proxy:3128"
   no_proxy: "redis,s3mock,postgres,web,autoreporter,metrics,karton-dashboard,proxy,localhost,127.0.0.1"
-
-# Services needing more env keys merge this through a nested <<: - a direct merge would
-# replace their whole `environment` (merged-anchor maps don't combine).
-x-egress-through-proxy:
-  &egress-through-proxy
-  environment: *egress-proxy-env
 
 x-logging:
   &logging
@@ -116,7 +113,10 @@ services:
     env_file: .env
     restart: always
     environment:
-      <<: *egress-proxy-env
+      # EGRESS_PROXY_URL (read by artemis code, passed as the requests `proxies` argument) instead of
+      # the http_proxy/https_proxy environment - so that only the code paths meant to be proxied use
+      # the proxy, not every request of the process.
+      EGRESS_PROXY_URL: "http://proxy:3128"
       CPE_NVD_DIR: /data/cpe-nvd
     volumes:
       - ./output/autoreporter/:/opt/output/autoreporter
@@ -469,8 +469,9 @@ services:
     restart: always
 
   karton-vcs:
-    <<: [*logging, *artemis-build-or-image, *egress-through-proxy]
+    <<: [*logging, *artemis-build-or-image]
     networks: [backend, proxy-clients]
+    environment: *egress-proxy-env
     command: "python3 -m artemis.modules.vcs"
     env_file: .env
     restart: always

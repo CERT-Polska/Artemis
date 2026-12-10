@@ -49,6 +49,9 @@ services:
       # the reporters that name an asset's software have something to resolve against. Without it the
       # directory is empty in CI, every lookup returns None and the assertions check nothing.
       CPE_NVD_DIR: /opt/test/data/mock_nvd_cpe
+
+      # Like the autoreporter in production: cached_get and FallbackAPICache fetch through the proxy.
+      EGRESS_PROXY_URL: "http://proxy:3128"
     env_file: env.test
     volumes:
       # We don't copy the test code into the image so that we don't pollute production image
@@ -85,7 +88,9 @@ services:
     volumes:
       - ./docker/squid.conf:/etc/squid/squid.conf:ro
       - ./artemis/blocked_networks.txt:/etc/squid/bad_nets:ro
-    networks: [proxy-clients, egress]
+    # default: the reporters under test fetch the fixtures (the 240.0.0.0/24 default network)
+    # through the proxy, like the autoreporter fetches attacker-controlled URLs in production.
+    networks: [proxy-clients, egress, default]
 
   # Attached to the internal proxy-clients network only, so it has no route to the internet
   # except through the proxy - the egress the autoreporter has. The profile keeps it out of
@@ -97,6 +102,8 @@ services:
     entrypoint: ""
     command: python -m unittest discover -t . -s test.egress_isolated
     env_file: env.test
+    environment:
+      EGRESS_PROXY_URL: "http://proxy:3128"
     profiles: [egress-isolated]
     volumes:
       - ./test/:/opt/test/

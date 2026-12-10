@@ -107,12 +107,14 @@ karton-vcs  - HTTP-only probes of exposed .git/.svn/.hg on scanned targets, enti
              SSRF against the Artemis infrastructure. Cloning the discovered remote
              repositories is autoreporter's job.
 autoreporter - external fetches for report building, all through the proxy: git clone of
-             attacker-controlled repos (landlock-sandboxed subprocess; the sandbox strips
-             the environment, so the VCS reporter passes the proxy vars to it explicitly),
-             svn checkout (the same reporter configures it through the proxy), and http(s)
-             fetches of attacker-controlled URLs (cached_get). No direct egress -
-             non-HTTP transports (e.g. ssh://) fail closed, so such repos get reported
-             instead of suppressed. Reads CVE descriptions from the cpe-nvd-data volume.
+             attacker-controlled repos (landlock-sandboxed subprocess; the sandbox strips the
+             environment, so the VCS reporter passes the proxy to it explicitly: -c http.proxy
+             for git, --config-option for svn), and http(s) fetches of attacker-controlled
+             URLs and WordPress plugin pages (cached_get and FallbackAPICache, driven by the
+             EGRESS_PROXY_URL config passed as the requests `proxies` argument). No direct
+             egress - non-HTTP transports (e.g. ssh://) fail closed, so such repos get
+             reported instead of suppressed. Reads CVE descriptions from the cpe-nvd-data
+             volume.
 
 Gotchas
 -------
@@ -121,9 +123,6 @@ Gotchas
   Go, libcurl).
 - The proxy vars are only the client half - a proxied service must also join proxy-clients,
   otherwise it has no route to squid:3128 and every request fails closed.
-- Merging x-egress-through-proxy into a service that defines its own `environment` replaces
-  it (merged-anchor maps don't combine) - use the nested <<: of x-egress-proxy-env instead
-  (currently: autoreporter).
 - Connections can't leave internal networks, but docker's embedded DNS still resolves
   external names for internal-network containers - name resolution stays an open channel;
   blocking it is a Landlock/iptables follow-up (on the proxy container) enabled by this

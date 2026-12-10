@@ -330,6 +330,13 @@ class Config:
             "and fail on shared infrastructure (e.g. CI runners), authenticated ones get 5000/hour.",
         ] = get_config("GITHUB_API_KEY", default="")
 
+        EGRESS_PROXY_URL: Annotated[
+            str,
+            "http:// URL of the egress proxy used for outbound HTTP(S) requests of this service (the proxy the "
+            "service reaches through the proxy-clients network, docker-compose.yaml). Empty means direct "
+            "connections. Set it only on containers that have no direct egress (currently: autoreporter).",
+        ] = get_config("EGRESS_PROXY_URL", default="")
+
         LOG_LEVEL: Annotated[
             str,
             "Log level (e.g. INFO or DEBUG) - for available levels browse to https://docs.python.org/3/library/logging.html#logging-levels",

@@ -33,7 +33,7 @@ RUN cd artemis/modules/utils/wappalyzer && go build -o /go/bin/wappalyzer .
 
 # Keep it consistent with Python and Linux version in .github/workflows/fix_dependabot_pull_requests.yml
 # and with the Python version in .readthedocs.yaml
-FROM python:3.14-alpine
+FROM python:3.15-alpine
 
 COPY --from=go-build /go/bin/ /usr/local/bin/
 COPY docker/wait-for-it.sh /wait-for-it.sh
@@ -62,8 +62,10 @@ COPY "static/" "static/"
 COPY "templates/" "templates/"
 COPY "docker/wait-for-dependencies.sh" "/wait-for-dependencies.sh"
 
-# Warmup the cache. That way if the user is in an environment where requests to remote APIs (e.g. providing WordPress
-# version check) fail, the response will be served from an on-disk cache.
+# Warmup the cache. Note that this is done in Docker image build step,
+# so that the cache is shared across multiple instances running the same image.
+# Warmup implements retry logic and if fetch for any domain fails,
+# the whole build also fails.
 RUN DB_CONN_STR=unused POSTGRES_CONN_STR=unused REDIS_CONN_STR=unused python3 -m artemis.fallback_api_cache
 
 COPY docker/karton.ini /etc/karton/karton.ini

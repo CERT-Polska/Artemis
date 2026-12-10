@@ -4,7 +4,8 @@ on:
     branches: [ '**' ]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # See the concurrency comment in test-unit.yml
+  group: docs-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

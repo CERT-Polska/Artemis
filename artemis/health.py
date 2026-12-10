@@ -90,7 +90,7 @@ def health() -> JSONResponse:
         try:
             response = requests.get(
                 f"{assets_api_url.rstrip('/')}/health",
-                timeout=Config.Limits.REQUEST_TIMEOUT_SECONDS,
+                timeout=120,  # Longer timeout as the scanned assets API can call other services
             )
             response.raise_for_status()
             if response.json()["status"] != "ok":

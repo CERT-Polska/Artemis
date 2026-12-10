@@ -81,7 +81,7 @@ orjson==3.13.0
 packaging==26.4
 paramiko==5.1.0
 pathable==0.6.0
-pem==23.1.0
+pem==26.1.0
 platformdirs==4.14.9
 prometheus-client==0.26.0
 propcache==0.5.4

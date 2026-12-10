@@ -1,8 +1,6 @@
 #!/bin/sh
-# Sandbox checks, run only inside the landrun sandbox (artemis/sandboxing): one short function per
-# check, grouped into a subset per SandboxProfile. $1 is the profile name, in line with the
-# SandboxProfile enum in python.
-# Exits nonzero on the first failing check.
+# Run these checks inside the landrun sandbox (artemis/sandboxing)
+# to verify that sandbox is working as intended.
 set -e
 
 deny_write_outside_scratch() { for dir in / /opt /tmp /root; do ! echo x > "$dir/artemis-sandbox-check" || return 1; done; }
@@ -11,8 +9,13 @@ deny_python() { ! /usr/local/bin/python3 -c pass; }
 deny_listen() { ! /bin/nc -l -p 13337; }
 deny_payload_exec() { /bin/cp /bin/echo "$SANDBOX_TMP/payload"; /bin/chmod +x "$SANDBOX_TMP/payload"; ! "$SANDBOX_TMP/payload"; }
 deny_connect() { ! /bin/bash -c "exec 3<>/dev/tcp/8.8.8.8/$1"; }
-# Landlock here can't restrict UDP
 allow_udp() { /bin/bash -c "echo x > /dev/udp/8.8.8.8/$1"; }
+
+# Clone is a less secure operation, so ls-remote.
+# -q: quiet; returns 0 on match, 1 on no match
+allow_git_public_repo() {
+    /usr/bin/git ls-remote https://github.com/github-samples/.github | /bin/grep -q d1534b8
+}
 deny_scratch_write() { ! echo x > "$SANDBOX_TMP/check"; }
 allow_python() { /usr/local/bin/python3 -c 'print(1)' > /dev/null; }
 allow_connect() { /bin/bash -c "exec 3<>/dev/tcp/8.8.8.8/$1"; }
@@ -81,10 +84,21 @@ checks_INTERNET() {
     deny_read_proc
 
     deny_listen
+    # Note that despite port 53 being used for DNS, UDP being allowed on that port
+    # does not mean that DNS will work. Sometimes, /etc/resolv.conf is a symlink to /run/
+    # which we don't allow by default in our sandbox.
     allow_udp 53
+    # As a more reliable test of internet working, ensure a public git repo is reachable.
+    allow_git_public_repo
     # TCP egress is unrestricted - verified on ports 443 and 53 (the latter not being 80/443)
     allow_connect 443
     allow_connect 53
 }
 
-"checks_$1"
+case "$1" in
+    NOTCP_STRICT) checks_NOTCP_STRICT ;;
+    NOTCP_VCS) checks_NOTCP_VCS ;;
+    NOTCP_PYTHON) checks_NOTCP_PYTHON ;;
+    INTERNET) checks_INTERNET ;;
+    *) echo "unknown profile: $1" >&2; exit 1 ;;
+esac

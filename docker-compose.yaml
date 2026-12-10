@@ -11,15 +11,6 @@ x-artemis-build-or-image:
   dns_opt:
     - ndots:0
 
-# http_proxy/https_proxy (lowercase only - libcurl-based clients like git ignore uppercase
-# HTTP_PROXY for http:// URLs) make every HTTP client of the process use the proxy. Used for
-# services whose module code makes its own HTTP requests (karton-vcs); services whose fetches
-# are centralized get EGRESS_PROXY_URL instead (see autoreporter).
-x-egress-proxy-env: &egress-proxy-env
-  http_proxy: "http://proxy:3128"
-  https_proxy: "http://proxy:3128"
-  no_proxy: "redis,s3mock,postgres,web,autoreporter,metrics,karton-dashboard,proxy,localhost,127.0.0.1"
-
 x-logging:
   &logging
   logging:
@@ -471,7 +462,8 @@ services:
   karton-vcs:
     <<: [*logging, *artemis-build-or-image]
     networks: [backend, proxy-clients]
-    environment: *egress-proxy-env
+    environment:
+      EGRESS_PROXY_URL: "http://proxy:3128"
     command: "python3 -m artemis.modules.vcs"
     env_file: .env
     restart: always

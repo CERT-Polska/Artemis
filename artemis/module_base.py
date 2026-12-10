@@ -963,6 +963,13 @@ class ArtemisBase(Karton):
 
     def _http_request(self, method: str, *args, **kwargs) -> http_requests.HTTPResponse:  # type: ignore
         kwargs["requests_per_second"] = self.requests_per_second_for_current_tasks
+        # On containers without direct egress (EGRESS_PROXY_URL set) the module HTTP requests go
+        # through the egress proxy, passed explicitly as the requests `proxies` argument.
+        if Config.Miscellaneous.EGRESS_PROXY_URL:
+            kwargs["proxies"] = {
+                "http": Config.Miscellaneous.EGRESS_PROXY_URL,
+                "https": Config.Miscellaneous.EGRESS_PROXY_URL,
+            }
         return getattr(http_requests, method)(*args, **kwargs)  # type: ignore
 
     def throttle_request(self, f: Callable[[], Any]) -> Any:

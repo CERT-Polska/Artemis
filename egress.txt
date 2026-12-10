@@ -103,9 +103,10 @@ proxy (squid) - inbound 3128 from proxy-clients; outbound internet restricted to
              DNS), so it needs working external DNS; it needs neither redis nor postgres,
              so it shares no network with them.
 karton-vcs  - HTTP-only probes of exposed .git/.svn/.hg on scanned targets, entirely through
-             the proxy, so fetching these attacker-controlled URLs can't be turned into an
-             SSRF against the Artemis infrastructure. Cloning the discovered remote
-             repositories is autoreporter's job.
+             the proxy (EGRESS_PROXY_URL, applied to every module HTTP request in
+             ArtemisBase._http_request), so fetching these attacker-controlled URLs can't be
+             turned into an SSRF against the Artemis infrastructure. Cloning the discovered
+             remote repositories is autoreporter's job.
 autoreporter - external fetches for report building, all through the proxy: git clone of
              attacker-controlled repos (landlock-sandboxed subprocess; the sandbox strips the
              environment, so the VCS reporter passes the proxy to it explicitly: -c http.proxy
@@ -118,11 +119,13 @@ autoreporter - external fetches for report building, all through the proxy: git 
 
 Gotchas
 -------
-- Proxy env vars are lowercase only: libcurl-based clients (curl, git) ignore uppercase
-  HTTP_PROXY for http:// URLs; lowercase is honored by every stack used here (requests,
-  Go, libcurl).
-- The proxy vars are only the client half - a proxied service must also join proxy-clients,
-  otherwise it has no route to squid:3128 and every request fails closed.
+- The proxy is opt-in per fetch path: module HTTP requests (ArtemisBase._http_request),
+  cached_get and FallbackAPICache pass the proxies argument explicitly when
+  EGRESS_PROXY_URL is set; nothing reads the http_proxy/https_proxy environment, so no
+  request is proxied quietly. EGRESS_PROXY_URL is set only on containers that join
+  proxy-clients and have no direct egress.
+- A proxied service must also join proxy-clients - otherwise it has no route to squid:3128
+  and every request fails closed.
 - Connections can't leave internal networks, but docker's embedded DNS still resolves
   external names for internal-network containers - name resolution stays an open channel;
   blocking it is a Landlock/iptables follow-up (on the proxy container) enabled by this

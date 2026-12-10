@@ -62,8 +62,10 @@ COPY "static/" "static/"
 COPY "templates/" "templates/"
 COPY "docker/wait-for-dependencies.sh" "/wait-for-dependencies.sh"
 
-# Warmup the cache. That way if the user is in an environment where requests to remote APIs (e.g. providing WordPress
-# version check) fail, the response will be served from an on-disk cache.
+# Warmup the cache. Note that this is done in Docker image build step,
+# so that the cache is shared across multiple instances running the same image.
+# Warmup implements retry logic and if fetch for any domain fails,
+# the whole build also fails.
 RUN DB_CONN_STR=unused POSTGRES_CONN_STR=unused REDIS_CONN_STR=unused python3 -m artemis.fallback_api_cache
 
 COPY docker/karton.ini /etc/karton/karton.ini

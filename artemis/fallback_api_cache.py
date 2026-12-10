@@ -1,14 +1,20 @@
+import time
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import Enum
 from typing import Any, Callable, Dict
 
 from requests import Response
+from requests.exceptions import RequestException
 from requests_cache import CachedSession
 from requests_cache.backends.filesystem import FileCache
 
 from artemis import utils
 from artemis.config import Config
+
+GITHUB_API_URL_PREFIX = "https://api.github.com/"
+WARMUP_NUM_ATTEMPTS = 5
+WARMUP_RETRY_SLEEP_SECONDS = 120
 
 
 class InvalidResponseException(Exception):
@@ -60,6 +66,10 @@ class FallbackAPICache:
         headers = {}
         if Config.Miscellaneous.CUSTOM_USER_AGENT:
             headers["User-Agent"] = Config.Miscellaneous.CUSTOM_USER_AGENT
+        # Anonymous api.github.com requests are limited to 60/hour per IP, which is not enough on shared
+        # infrastructure (e.g. CI runners). Authenticated ones get 5000/hour.
+        if url.startswith(GITHUB_API_URL_PREFIX) and Config.Miscellaneous.GITHUB_API_KEY:
+            headers["Authorization"] = f"Bearer {Config.Miscellaneous.GITHUB_API_KEY}"
 
         found = None
         for item in cls.Urls:
@@ -80,9 +90,25 @@ class FallbackAPICache:
 
     @classmethod
     def warmup(cls) -> None:
+        warmup_started_at = time.monotonic()
         for url in cls.Urls:
             FallbackAPICache.LOGGER.info("Warming up: %s", url.value.url)
-            cls.get(url.value.url)
+            for attempt in range(1, WARMUP_NUM_ATTEMPTS + 1):
+                try:
+                    cls.get(url.value.url)
+                    break
+                except (InvalidResponseException, RequestException) as e:
+                    if attempt == WARMUP_NUM_ATTEMPTS:
+                        raise
+                    FallbackAPICache.LOGGER.warning(
+                        "Cache warmup failed for %s (attempt %d/%d): %s",
+                        url.value.url,
+                        attempt,
+                        WARMUP_NUM_ATTEMPTS,
+                        e,
+                    )
+                    time.sleep(WARMUP_RETRY_SLEEP_SECONDS)
+        FallbackAPICache.LOGGER.info("Cache warmup finished in %.1f seconds", time.monotonic() - warmup_started_at)
 
 
 if __name__ == "__main__":

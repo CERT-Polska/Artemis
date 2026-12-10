@@ -21,7 +21,7 @@ x-logging:
 # What egress each service needs, and why the networks look this way: egress.txt
 networks:
   egress:
-  proxy-clients:
+  egress-proxy:
     internal: true
   backend:
     internal: true
@@ -80,7 +80,7 @@ services:
       - ./artemis/blocked_networks.txt:/etc/squid/bad_nets:ro
     dns_opt:
       - ndots:0
-    networks: [proxy-clients, egress]
+    networks: [egress-proxy, egress]
     restart: always
 
   postgres:
@@ -99,7 +99,7 @@ services:
 
   autoreporter:
     <<: [*logging, *artemis-build-or-image]
-    networks: [backend, proxy-clients]
+    networks: [backend, egress-proxy]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always
@@ -461,7 +461,7 @@ services:
 
   karton-vcs:
     <<: [*logging, *artemis-build-or-image]
-    networks: [backend, proxy-clients]
+    networks: [backend, egress-proxy]
     environment:
       EGRESS_PROXY_URL: "http://proxy:3128"
     command: "python3 -m artemis.modules.vcs"

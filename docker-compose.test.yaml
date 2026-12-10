@@ -57,8 +57,8 @@ services:
       - data-test:/data/
       - ./docker/karton-test.ini:/etc/karton/karton.ini
     # Most fixtures are not proxied yet, so they are in the `default` network, but the vcs
-    # autoreporter fixture already uses the proxy, so it needs the `proxy-clients` network.
-    networks: [default, proxy-clients]
+    # autoreporter fixture already uses the proxy, so it needs the `egress-proxy` network.
+    networks: [default, egress-proxy]
     depends_on:
       test-grafana:
         condition: service_healthy
@@ -88,9 +88,9 @@ services:
       - ./artemis/blocked_networks.txt:/etc/squid/bad_nets:ro
     dns_opt:
       - ndots:0
-    networks: [proxy-clients, egress]
+    networks: [egress-proxy, egress]
 
-  # Attached to the internal proxy-clients network only, so it has no route to the internet
+  # Attached to the internal egress-proxy network only, so it has no route to the internet
   # except through the proxy - the egress the autoreporter has. The profile keeps it out of
   # `up`; scripts/test-unit starts it with `compose run`, which activates the profile.
   test-egress-isolated:
@@ -105,7 +105,7 @@ services:
     profiles: [egress-isolated]
     volumes:
       - ./test/:/opt/test/
-    networks: [proxy-clients]
+    networks: [egress-proxy]
 
   # backend is declared in docker-compose.yaml (internal, so no egress). We dual-home the
   # test infra on [default, backend] the same way prod dual-homes redis/postgres, so that
@@ -544,11 +544,11 @@ networks:
       config:
         - subnet: 240.0.0.0/24
   # Declared so that the stack is self-contained when run without docker-compose.yaml (where the
-  # same networks are declared): backend and proxy-clients are internal, so their members have no
-  # egress route (proxy-clients members only through the proxy); egress is the proxy's route to
+  # same networks are declared): backend and egress-proxy are internal, so their members have no
+  # egress route (egress-proxy members only through the proxy); egress is the proxy's route to
   # the internet.
   backend:
     internal: true
-  proxy-clients:
+  egress-proxy:
     internal: true
   egress:

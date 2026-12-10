@@ -333,7 +333,7 @@ class Config:
         EGRESS_PROXY_URL: Annotated[
             str,
             "http:// URL of the egress proxy used for outbound HTTP(S) requests of this service (the proxy the "
-            "service reaches through the proxy-clients network, docker-compose.yaml). Empty means direct "
+            "service reaches through the egress-proxy network, docker-compose.yaml). Empty means direct "
             "connections. Set it only on containers that have no direct egress (currently: autoreporter).",
         ] = get_config("EGRESS_PROXY_URL", default="")
 

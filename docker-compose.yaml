@@ -450,11 +450,6 @@ services:
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
-  test-php-easy-admin-password:
-    image: php:8.0-apache
-    volumes:
-      - ./test/data/php_easy_admin_password/:/var/www/html/
-
 volumes:
   data-nuclei-templates:
   data-nuclei-config:

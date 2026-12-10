@@ -14,8 +14,9 @@
 {% macro knowledge_base_link(path, title) %}
     {% if report_language is defined and report_language == "pl_PL" %}
         <p>
-            Baza wiedzy CERT Polska -
-            <a href="https://wiedza.cert.pl/{{ path }}" hreflang="pl" lang="pl">{{ title }}</a>
+            Dowiedz się więcej w artykule
+            <em><a href="https://wiedza.cert.pl/{{ path }}" hreflang="pl" lang="pl">{{ title }}</a></em>
+            z bazy wiedzy CERT Polska.
         </p>
     {% endif %}
 {% endmacro %}

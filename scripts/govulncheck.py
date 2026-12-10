@@ -2,9 +2,9 @@
 """
 Checks the Go binaries shipped in the Docker image for known vulnerabilities.
 
-Builds the image from docker/Dockerfile, copies out the directories that contain Go binaries and scans each
-binary with govulncheck. A Go binary records the Go release and the module versions it was built with, so
-the results match exactly what is shipped.
+Builds the image from docker/Dockerfile, copies out /usr/local/bin, which holds all of its Go binaries, and
+scans each binary with govulncheck. A Go binary records the Go release and the module versions it was built
+with, so the results match exactly what is shipped.
 
 Fails if a vulnerable function is linked into a binary, unless the vulnerability is listed in
 .github/govulncheck-ignore.txt. Vulnerable modules or packages whose vulnerable functions are not linked in
@@ -22,9 +22,9 @@ from pathlib import Path
 GOVULNCHECK = "golang.org/x/vuln/cmd/govulncheck@v1.10.0"
 # A separate tag, so that the certpl/artemis:latest image used by docker compose is left alone.
 IMAGE = "artemis-govulncheck"
-# The directories of the image that contain Go binaries: the scanning tools, landrun and the Wappalyzer wrapper
-# (/usr/local/bin) and the Go toolchain. Not the whole /usr/local/go, as its src/ directory contains test data.
-GO_BINARY_DIRECTORIES = ["/usr/local/bin", "/usr/local/go/bin", "/usr/local/go/pkg/tool"]
+# docker/Dockerfile builds the Go binaries (the scanning tools, landrun and the Wappalyzer wrapper) in a separate
+# stage and copies them here. The final image contains no Go toolchain.
+GO_BINARY_DIRECTORY = "/usr/local/bin"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 IGNORE_FILE = REPO_ROOT / ".github" / "govulncheck-ignore.txt"
@@ -46,14 +46,11 @@ def install_govulncheck(directory: Path) -> Path:
 
 
 def copy_go_binaries_from_image(destination: Path) -> None:
-    """Builds the image and copies GO_BINARY_DIRECTORIES into destination, keeping their paths."""
+    """Builds the image and copies GO_BINARY_DIRECTORY from it to destination."""
     subprocess.run(["docker", "build", "-f", REPO_ROOT / "docker" / "Dockerfile", "-t", IMAGE, REPO_ROOT], check=True)
     container = subprocess.run(["docker", "create", IMAGE], check=True, capture_output=True, text=True).stdout.strip()
     try:
-        for directory in GO_BINARY_DIRECTORIES:
-            target = destination / directory.lstrip("/")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["docker", "cp", f"{container}:{directory}", target], check=True)
+        subprocess.run(["docker", "cp", f"{container}:{GO_BINARY_DIRECTORY}", destination], check=True)
     finally:
         subprocess.run(["docker", "rm", container], check=True, stdout=subprocess.DEVNULL)
 
@@ -94,15 +91,15 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as work_directory_name:
         work_directory = Path(work_directory_name)
         govulncheck = install_govulncheck(work_directory)
-        image_directory = work_directory / "image"
-        copy_go_binaries_from_image(image_directory)
+        binary_directory = work_directory / "bin"
+        copy_go_binaries_from_image(binary_directory)
 
-        binaries = find_go_binaries(image_directory)
+        binaries = find_go_binaries(binary_directory)
         if not binaries:
             print("No Go binaries found in the image", file=sys.stderr)
             return 1
         for binary, go_release in sorted(binaries.items()):
-            path_in_image = "/" + str(binary.relative_to(image_directory))
+            path_in_image = f"{GO_BINARY_DIRECTORY}/{binary.relative_to(binary_directory)}"
             print(f"Scanning {path_in_image} ({go_release})")
             for vulnerability_id in find_linked_vulnerabilities(govulncheck, binary):
                 found[vulnerability_id].append(path_in_image)

@@ -3,7 +3,7 @@ import json
 import time
 
 from karton.core import Consumer
-from karton.core.backend import KartonBackend
+from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 
 from artemis import utils
@@ -12,6 +12,7 @@ from artemis.db import DB
 
 logger = utils.build_logger(__name__)
 
+CLEANUP_SERVICE_INFO = KartonServiceInfo.create(identity="artemis.cleanup")
 DONT_CLEANUP_TASKS_FRESHER_THAN__DAYS = 3
 DELAY_BETWEEN_CLEANUPS__SECONDS = 4 * 3600
 OLD_MODULES = ["dalfox", "http_service_to_url", "nuclei", "api_scanner"]
@@ -20,7 +21,7 @@ db = DB()
 
 
 def _migrate_nuclei_queues() -> None:
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
 
     for source_queue in backend.redis.scan_iter(match="karton.queue.*:nuclei"):
         destination_queue = source_queue[: -len(":nuclei")] + ":nuclei-router"
@@ -51,7 +52,7 @@ def _cleanup_disabled_module_tasks() -> None:
 
 def _cleanup_tasks_not_in_queues() -> None:
     # Until https://github.com/CERT-Polska/karton/issues/262 gets fixed, let's have our own cleanup routine
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
 
     tasks = set()
     for key in backend.redis.scan_iter(match="karton.task*"):
@@ -99,7 +100,7 @@ def _cleanup_queues() -> None:
 
 
 def _cleanup_module_started_tasks() -> None:
-    karton_backend = KartonBackend(config=KartonConfig())
+    karton_backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
 
     # First we take the set of all analyses, and then remove the ones that have tasks (i.e. unfinished). That way we result in the set of finished analyses.
     finished_analyses_ids_set = set()

@@ -1,6 +1,6 @@
 from typing import Dict, List
 
-from karton.core.backend import KartonBackend, KartonBind
+from karton.core.backend import KartonBackend, KartonBind, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 from karton.core.inspect import KartonState
 from karton.core.task import Task, TaskPriority, TaskState
@@ -11,9 +11,11 @@ BINDS_THAT_CANNOT_BE_DISABLED = ["classifier", "webapp_identifier", "IPLookup"]
 
 LOGGER = utils.build_logger(__name__)
 
+UTILS_SERVICE_INFO = KartonServiceInfo(identity="artemis.karton_utils")
+
 
 def get_binds_that_can_be_disabled() -> List[KartonBind]:
-    backend = KartonBackend(config=KartonConfig(), service_info=None)
+    backend = KartonBackend(config=KartonConfig(), service_info=UTILS_SERVICE_INFO)
 
     binds = []
     for bind in backend.get_binds():
@@ -27,7 +29,7 @@ def get_binds_that_can_be_disabled() -> List[KartonBind]:
 
 
 def restart_crashed_tasks() -> None:
-    backend = KartonBackend(config=KartonConfig(), service_info=None)
+    backend = KartonBackend(config=KartonConfig(), service_info=UTILS_SERVICE_INFO)
     state = KartonState(backend=backend)
 
     for queue in state.queues.values():

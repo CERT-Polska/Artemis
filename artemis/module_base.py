@@ -474,6 +474,7 @@ class ArtemisBase(Karton):
                     task = self.backend.get_task(item)
 
                     if task is None:
+                        self.backend.redis.lrem(queue, 1, item)  # type: ignore
                         continue
 
                     task_batch_group_key = self.get_batch_group_key(task)

@@ -98,5 +98,6 @@ def install_translations(
         environment.install_gettext_translations(  # type: ignore
             gettext.translation(domain="messages", localedir=tmp_localedir, languages=[language.value], class_=class_)
         )
+        environment.globals["report_language"] = language.value
 
         shutil.copy(pybabel_compiled_path, save_compiled_translations_to)

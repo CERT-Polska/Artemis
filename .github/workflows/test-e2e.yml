@@ -6,6 +6,11 @@ on:
       - 'docs/**'
   workflow_call:
 
+concurrency:
+  # See the concurrency comment in test-unit.yml
+  group: e2e-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   e2e:
     runs-on: ubuntu-latest

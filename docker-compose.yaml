@@ -21,11 +21,10 @@ x-logging:
 services:
   redis:
     <<: *logging
-    # Warning: don't upgrade to >=7.3 due to its non-free license
-    # until the licensing situation gets more clear or e.g. an open-source fork appears
-    image: redis:7.2.4
-    command: redis-server --io-threads 4 --io-threads-do-reads yes
-    # Redis saves the dataset on shutdown, which for a large task queue may take longer
+    # Valkey (BSD-licensed Redis fork) - the service keeps the "redis" name so that hostnames and volumes stay unchanged
+    image: valkey/valkey:9.1.4
+    command: valkey-server --io-threads 4
+    # Valkey saves the dataset on shutdown, which for a large task queue may take longer
     # than the default 10s after which Docker kills the container.
     stop_grace_period: 2m
     restart: always
@@ -121,13 +120,6 @@ services:
       - ./output/autoreporter/:/opt/output/autoreporter
       - ./archived-task-results/:/opt/archived-task-results/
       - ${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/
-
-  karton-api_scanner:
-    <<: [*logging, *artemis-build-or-image]
-    command: "python3 -m artemis.modules.api_scanner"
-    env_file: .env
-    restart: always
-    volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-admin_panel_login_bruter:
     <<: [*logging, *artemis-build-or-image]

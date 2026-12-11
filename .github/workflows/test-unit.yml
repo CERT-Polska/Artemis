@@ -6,6 +6,18 @@ on:
       - 'docs/**'
   workflow_call:
 
+concurrency:
+  # Careful with this naming because if 2 unrelated workflows get the same group,
+  # they will cancel each other. This has to be adjusted to individual repo's set
+  # of Github workflows. We only care about individual commits + nightly
+  #
+  # Resulting group names:
+  #   commit in PR #1234:     unit-pull_request-1234
+  #   push (merge) on main:   unit-push-refs/heads/main
+  #   nightly (cron) on main: unit-schedule-refs/heads/main
+  group: unit-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   unit:
     runs-on: ubuntu-latest

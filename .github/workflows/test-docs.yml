@@ -3,6 +3,11 @@ on:
   pull_request:
     branches: [ '**' ]
 
+concurrency:
+  # See the concurrency comment in test-unit.yml
+  group: docs-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   docs:
     runs-on: ubuntu-latest

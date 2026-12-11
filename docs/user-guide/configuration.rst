@@ -172,3 +172,14 @@ In order for API to validate the runtime configuration you need to add record to
         "mail_dns_scanner": MailDNSScannerConfiguration,
         "nuclei": NucleiConfiguration,
     }
+
+
+Sandboxing
+----------
+
+We sandbox on a per-process basis, using the ``artemis.sandboxing.run_sandboxed``
+function that internally calls `landrun <https://github.com/zouuup/landrun>`_,
+a Landlock helper. As Landlock in its ABI version 4 introduced TCP filtering,
+and that ABI was introduced with Linux kernel 6.7, we drop support for older kernels.
+We recommend upgrading your kernel. However, if you need to run Artemis on an older
+system, please examine the ``sandboxing.py`` file for what needs to be changed.

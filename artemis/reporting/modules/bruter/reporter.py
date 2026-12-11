@@ -65,6 +65,18 @@ class BruterReporter(Reporter):
         for found_url_dict in task_result["result"].get("found_urls", {}):
             found_url = FoundURL(**found_url_dict)
 
+            if (
+                found_url.url.endswith("/config.inc.php.sample")
+                or found_url.url.endswith("/.well-known")
+                or found_url.url.endswith("/.well-known/")
+                or found_url.url.endswith("/.well-known/pki-validation/")
+                or found_url.url.endswith("/SQL/sqlite.initial.sql")
+                or found_url.url.endswith("/SQL/postgres.initial.sql")
+                or found_url.url.endswith("/SQL/mysql.initial.sql")
+            ):
+                # Example files, let's skip them
+                continue
+
             if is_password_file(found_url):
                 add_report(found_url, BruterReporter.EXPOSED_PASSWORD_FILE)
             elif is_sql_dump(found_url):

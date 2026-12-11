@@ -39,7 +39,7 @@ _SSL_CONTEXT.options |= SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION
 class SSLContextAdapter(requests.adapters.HTTPAdapter):
     def init_poolmanager(self, *args, **kwargs):  # type: ignore
         kwargs["ssl_context"] = _SSL_CONTEXT
-        return super().init_poolmanager(*args, **kwargs)  # type: ignore
+        return super().init_poolmanager(*args, **kwargs)
 
 
 requests.packages.urllib3.disable_warnings(requests.packages.urllib3.exceptions.InsecureRequestWarning)  # type: ignore
@@ -78,6 +78,22 @@ class HTTPResponse:
         else:
             encoding = chardet.detect(self.content_bytes)["encoding"] or "utf-8"
             return self.content_bytes.decode(encoding, errors="ignore")
+
+
+def _skip_redirect_body(response: requests.Response, *args: Any, **kwargs: Any) -> requests.Response:
+    # When following redirects, requests reads the whole decoded body of every intermediate 3xx
+    # response into memory (Session.resolve_redirects() accesses response.content), ignoring max_size.
+    # A scanned server could therefore send a small compressed redirect body that expands to gigabytes.
+    # We never use these bodies, so mark them as already read - response hooks run for every hop,
+    # before resolve_redirects() touches the body.
+    #
+    # The connection has to be closed, not just left alone: resolve_redirects() releases it back to the pool,
+    # and a keep-alive connection with an unread body would be reused for the next hop, failing with
+    # ResponseNotReady('Request-sent'). Headers (and therefore cookies) are already parsed at this point.
+    if response.is_redirect:
+        response.raw.close()
+        response._content = b""
+    return response
 
 
 def request(
@@ -124,7 +140,12 @@ def request(
             LOGGER.debug("%s %s", method_name, url)
 
         with ssrf_fence():
-            if url_parsed.hostname and is_ip_address(url_parsed.hostname) and ip_bad(url_parsed.hostname):
+            if (
+                Config.SSRF.SSRF_PROTECTION_ENABLED
+                and url_parsed.hostname
+                and is_ip_address(url_parsed.hostname)
+                and ip_bad(url_parsed.hostname)
+            ):
                 raise SSRFDetected()
 
             response = getattr(session, method_name)(
@@ -136,6 +157,8 @@ def request(
                 stream=True,
                 timeout=timeout if timeout is not None else Config.Limits.REQUEST_TIMEOUT_SECONDS,
                 headers=headers,
+                # With allow_redirects=False the 3xx response is the result, so its body must stay readable.
+                hooks={"response": _skip_redirect_body} if allow_redirects else None,
             )
 
         try:

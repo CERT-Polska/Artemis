@@ -8,9 +8,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set
 
+import idna
 import yaml
 from karton.core import Consumer, Task
 from karton.core.config import Config as KartonConfig
+from karton.core.task import TaskPriority
 from publicsuffixlist import PublicSuffixList
 
 from artemis import load_risk_class, scanned_assets_api
@@ -210,15 +212,15 @@ class SubdomainEnumeration(ArtemisBase):
         # Merge both results
         return (all_result or set()).union(recursive_result or set())
 
-    def get_subdomains_from_additional_assets_api(self, domain: str) -> Set[str]:
-        return set(scanned_assets_api.get_assets("get_subdomains", domain))
+    def get_subdomains_from_additional_assets_api(self, priority: TaskPriority, domain: str) -> Set[str]:
+        return set(scanned_assets_api.get_assets(priority, "get_subdomains", domain))
 
     def get_subdomains_from_gau(self, domain: str) -> Optional[Set[str]]:
         return self.get_subdomains_from_tool(
             "gau",
             ["--subs"] + Config.Modules.SubdomainEnumeration.GAU_ADDITIONAL_OPTIONS,
             domain,
-            input=domain.encode("idna"),
+            input=idna.encode(domain, uts46=True, transitional=False),
         )
 
     def _collect_wildcard_ips(self, domain: str, num_samples: int) -> Set[str]:
@@ -286,10 +288,12 @@ class SubdomainEnumeration(ArtemisBase):
             len(subdomains),
             len(wildcard_ips),
         )
-        if "www" in (
-            subdomains - kept
-        ):  # even if we have wildcard, let's keep at least one domain with the 'wildcard' config
-            kept.add("www")
+        # Even if we have a wildcard DNS configuration, let's keep at least one domain with
+        # the wildcard config - preferably www.<parent_domain>, as it's the most likely to host
+        # actual content.
+        www_subdomain = f"www.{parent_domain}"
+        if www_subdomain in subdomains - kept:
+            kept.add(www_subdomain)
         elif subdomains - kept:
             kept.add(sorted(list(subdomains - kept))[0])
         return kept
@@ -355,7 +359,7 @@ class SubdomainEnumeration(ArtemisBase):
                 self.save_task_result(task=current_task, status=TaskStatus.ERROR, status_reason=message)
                 return
 
-        encoded_domain = domain.encode("idna").decode("utf-8")
+        encoded_domain = idna.encode(domain, uts46=True, transitional=False).decode("utf-8")
 
         if self.redis.get(f"subdomain-enumeration-done-{encoded_domain}-{current_task.root_uid}"):
             self.log.info(
@@ -370,7 +374,7 @@ class SubdomainEnumeration(ArtemisBase):
         subdomain_tools = [
             self.get_subdomains_from_subfinder,
             self.get_subdomains_from_gau,
-            self.get_subdomains_from_additional_assets_api,
+            lambda domain: self.get_subdomains_from_additional_assets_api(current_task.priority, domain),
             lambda domain: self.get_subdomains_by_dns_brute_force(wildcard_ips, domain),
         ]
 
@@ -399,7 +403,7 @@ class SubdomainEnumeration(ArtemisBase):
 
         with self.redis.pipeline() as pipe:
             for subdomain in valid_subdomains:
-                encoded_subdomain = subdomain.encode("idna").decode("utf-8")
+                encoded_subdomain = idna.encode(subdomain, uts46=True, transitional=False).decode("utf-8")
                 pipe.setex(
                     f"subdomain-enumeration-done-{encoded_subdomain}-{current_task.root_uid}",
                     Config.Miscellaneous.SUBDOMAIN_ENUMERATION_TTL_DAYS * 24 * 60 * 60,

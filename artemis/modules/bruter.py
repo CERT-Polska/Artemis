@@ -12,6 +12,7 @@ from requests import Session
 from artemis import load_risk_class, scanned_assets_api
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
+from artemis.file_candidates import get_backup_file_candidates
 from artemis.models import FoundURL
 from artemis.module_base import ArtemisBase
 from artemis.task_utils import get_target_url
@@ -74,8 +75,21 @@ class Bruter(ArtemisBase):
         """
         base_url = get_target_url(task)
         filenames_to_scan = FILENAMES_TO_SCAN | {
-            path.lstrip("/") for path in scanned_assets_api.get_assets("get_files", base_url)
+            path.lstrip("/") for path in scanned_assets_api.get_assets(task.priority, "get_files", base_url)
         }
+
+        if original_domain := task.payload_persistent.get("original_domain"):
+            additional_filenames = set(get_backup_file_candidates(original_domain))
+            self.log.info(
+                f"Additional {len(additional_filenames)} filenames based on the original domain: {additional_filenames}"
+            )
+            filenames_to_scan |= additional_filenames
+        if domain := task.payload.get("last_domain"):
+            additional_filenames = set(get_backup_file_candidates(domain))
+            self.log.info(
+                f"Additional {len(additional_filenames)} filenames based on the domain: {additional_filenames}"
+            )
+            filenames_to_scan |= additional_filenames
 
         # random endpoint to filter out custom 404 pages
         dummy_random_token = "".join(random.choices(string.ascii_letters + string.digits, k=16))

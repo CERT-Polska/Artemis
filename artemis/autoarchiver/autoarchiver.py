@@ -77,7 +77,8 @@ def archive_tag(tag: str) -> int:
             max_length=Config.Data.Autoarchiver.AUTOARCHIVER_PACK_SIZE,
             time_to=datetime.datetime.now() - MIN_TASK_AGE_BEFORE_ARCHIVING,
         ),
-        "_tag_" + tag,
+        # Leave space for the date range, prefix, and extension in the archive filename.
+        "_tag_" + utils.tag_to_filename(tag, max_length=200),
     )
 
 
@@ -124,10 +125,13 @@ def main() -> None:
             - datetime.timedelta(seconds=Config.Data.Autoarchiver.AUTOARCHIVER_TAG_ARCHIVE_MIN_AGE_SECONDS)
         ):
             tag = item["tag"]
-            LOGGER.info(f"Archiving tag {tag}")
-            num_items_archived = archive_tag(tag)
-            if num_items_archived == 0:  # maybe more batches
-                db.delete_tag_archive_request(tag)
+            LOGGER.info("Archiving tag %r", tag)
+            try:
+                num_items_archived = archive_tag(tag)
+                if num_items_archived == 0:  # maybe more batches
+                    db.delete_tag_archive_request(tag)
+            except Exception:
+                LOGGER.exception("Error archiving tag %r, will retry", tag)
 
         LOGGER.info("Archiving old results...")
         archive_old_results(True)

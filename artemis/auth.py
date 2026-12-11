@@ -38,10 +38,17 @@ def generate_session_secret() -> str:
 
     secret = base64.b64encode(os.urandom(32)).decode("ascii")
 
-    # This will raise if someone else is also creating the secret
-    fd = os.open(session_secret_path, os.O_RDWR | os.O_CREAT | os.O_EXCL)
-    os.write(fd, secret.encode("ascii"))
-    os.close(fd)
+    # Write atomically: populate a temp file, fsync, then rename into place so a crash mid-write
+    # can never leave an empty file in the target path (which would otherwise make every
+    # subsequent startup fail).
+    tmp_path = session_secret_path + ".tmp"
+    fd = os.open(tmp_path, os.O_RDWR | os.O_CREAT | os.O_TRUNC)
+    try:
+        os.write(fd, secret.encode("ascii"))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(tmp_path, session_secret_path)
 
     return secret
 
@@ -87,7 +94,10 @@ def destroy_session(request: Request) -> None:
 
 class FrontendAuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        path = request.url.path
+        # Use the ASGI path - the same value the router dispatches on. request.url is rebuilt from the
+        # client-controlled Host header, so e.g. "Host: example.com/api/x?" would make request.url.path
+        # start with /api/ while the request is still routed to a protected endpoint (GHSA-86qp-5c8j-p5mr).
+        path = request.scope["path"]
 
         if path in UNPROTECTED_PATHS or any(path.startswith(prefix) for prefix in UNPROTECTED_PATH_PREFIXES):
             return await call_next(request)

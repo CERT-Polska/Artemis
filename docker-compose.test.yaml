@@ -61,7 +61,7 @@ services:
         condition: service_healthy
 
   test-redis:
-    image: redis:7.0.5
+    image: valkey/valkey:9.1.4
 
   postgres-test:
     image: postgres
@@ -218,15 +218,6 @@ services:
     volumes:
       - ./test/data/php_rate_limited_discovery/:/var/www/html/
 
-  test-php-403-bypass:
-    image: php:8.2.35-apache
-    volumes:
-      - ./test/data/php_403_bypass/:/var/www/html/
-    networks:
-      default:
-        aliases:
-          - test-php-403-bypass.local
-
   test-php-xss-but-not-on-homepage:
     image: php:8.0-apache
     volumes:
@@ -302,6 +293,18 @@ services:
     image: nginx:latest
     volumes:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
+
+  test-service-with-exposed-vcs:
+    image: nginx:latest
+    volumes:
+      - ./test/data/git/git/:/usr/share/nginx/html/.git/
+      - ./test/data/svn/.svn/:/usr/share/nginx/html/.svn/
+
+  # Serves an exposed .git folder for test/reporting/test_vcs_positive_path.py.
+  test-service-with-github-remote-vcs:
+    image: nginx:latest
+    volumes:
+      - ./test/data/git_github_remote/git/:/usr/share/nginx/html/.git/
 
   test-old-wordpress:
     image: wordpress:5.9.3-apache
@@ -444,6 +447,11 @@ services:
     build:
       context: test/images/nginx-with-sni-tls
       dockerfile: Dockerfile
+    networks:
+      default:
+        aliases:
+          # A name this nginx doesn't serve over TLS, like a domain without a certificate on a shared hosting server
+          - test-nginx-with-sni-tls-other-name
 
   test-grafana:
     image: grafana/grafana:latest

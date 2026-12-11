@@ -124,7 +124,7 @@ class DanglingDnsDetector(ArtemisBase):
                             {
                                 "domain": domain,
                                 "record": rdatatype.CNAME,
-                                "target": record.target.to_text(),  # type: ignore[attr-defined]
+                                "target": record.target.to_text(),
                                 "message": (
                                     "The defined domain has a CNAME record configured but the CNAME "
                                     "does not resolve. If the subdomain that the CNAME record points to "
@@ -169,7 +169,7 @@ class DanglingDnsDetector(ArtemisBase):
             for answer in response:
                 if record_type == rdatatype.A:
                     correct_responses += 1
-                    self.query_soa_record_for_ns(domain, qname, ipaddress.IPv4Address(answer.address), result)  # type: ignore[attr-defined]
+                    self.query_soa_record_for_ns(domain, qname, ipaddress.IPv4Address(answer.address), result)
                 elif record_type == rdatatype.AAAA:
                     correct_responses += 1
 

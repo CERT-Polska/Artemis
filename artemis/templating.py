@@ -3,12 +3,18 @@ import textwrap
 from os import path
 from typing import Any, Dict, Set
 
+import jinja2
 import markdown
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
 TEMPLATES_DIR = path.join(path.dirname(__file__), "..", "templates")
-templates = Jinja2Templates(directory=TEMPLATES_DIR)
+# Build the environment explicitly so that autoescaping does not depend on the Starlette version:
+# Starlette >= 1.0 uses select_autoescape(), which only escapes .html/.htm/.xml files and would
+# leave our .jinja2 templates unescaped.
+templates = Jinja2Templates(
+    env=jinja2.Environment(loader=jinja2.FileSystemLoader(TEMPLATES_DIR), autoescape=True),
+)
 
 TEMPLATE_TASK_TABLE_ROW_TASK_LINK = templates.get_template("table_row/task/task_link.jinja2")
 TEMPLATE_TASK_TABLE_ROW_BADGES = templates.get_template("table_row/task/badges.jinja2")

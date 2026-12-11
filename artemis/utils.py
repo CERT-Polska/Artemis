@@ -1,5 +1,7 @@
+import hashlib
 import logging
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -18,6 +20,16 @@ CONSOLE_LOG_HANDLER = logging.StreamHandler()
 CONSOLE_LOG_HANDLER.setLevel(getattr(logging, Config.Miscellaneous.LOG_LEVEL))
 CONSOLE_LOG_HANDLER.setFormatter(logging.Formatter(Config.Miscellaneous.LOGGING_FORMAT_STRING))
 CONSOLE_LOG_HANDLER.addFilter(RunContextFilter())
+
+TAG_WITHOUT_PATH_SEPARATORS = r"^[^/\\]*$"
+
+
+def tag_to_filename(tag: str, *, max_length: int = 255) -> str:
+    """Convert a tag to a bounded filename component without changing the tag itself."""
+    if len(tag) <= max_length and re.fullmatch(r"[A-Za-z0-9._-]+", tag) and tag != "." and ".." not in tag:
+        return tag
+    # The prefix keeps hashed names separate from tags used verbatim.
+    return "~" + hashlib.sha256(tag.encode("utf-8")).hexdigest()
 
 
 class CalledProcessErrorWithMessage(subprocess.CalledProcessError):
@@ -109,6 +121,12 @@ def build_logger(name: str) -> logging.Logger:
     for handler in logger.handlers:
         logger.removeHandler(handler)
     logger.addHandler(CONSOLE_LOG_HANDLER)
+    # The logger prints through its own handler, so the record must not also
+    # reach the root logger: whoisdomain (imported above) calls
+    # logging.basicConfig() at import time, so in every Artemis process the
+    # root logger has a handler of its own and each line would be printed
+    # twice - once in our format, once as "INFO:<name>:<message>".
+    logger.propagate = False
     return logger
 
 

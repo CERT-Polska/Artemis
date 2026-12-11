@@ -37,7 +37,7 @@ def get_assets(priority: TaskPriority, endpoint: str, target: str, max_count: in
     if not base_url:
         return []
 
-    assert endpoint in ["get_subdomains", "get_files", "get_parameters", "get_admin_panel_urls"]
+    assert endpoint in ["get_subdomains", "get_files", "get_parameters", "get_admin_panel_urls", "get_passwords"]
 
     parameter = "domain" if endpoint == "get_subdomains" else "url"
     try:

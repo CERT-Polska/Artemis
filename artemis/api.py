@@ -13,6 +13,7 @@ from karton.core.task import TaskPriority as KartonTaskPriority
 from pydantic import BaseModel
 from redis import Redis
 
+from artemis.cleanup import OLD_MODULES
 from artemis.api_auth import verify_api_token
 from artemis.blocklist import (
     BlocklistItem,
@@ -161,7 +162,7 @@ def get_binds_that_can_be_disabled_endpoint() -> list[dict[str, str]]:
             "identity": bind.identity,
             "info": render_markdown(dedent(bind.info or "")),
         }
-        for bind in get_binds_that_can_be_disabled()
+        for bind in get_binds_that_can_be_disabled() if bind.identity not in OLD_MODULES
     ]
 
 

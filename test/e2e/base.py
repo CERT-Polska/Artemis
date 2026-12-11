@@ -62,7 +62,7 @@ class BaseE2ETestCase(TestCase):
         session.query(TaskResult).delete()
         session.commit()
 
-        backend = KartonBackend(config=KartonConfig(), service_info=KartonServiceInfo(identity="artemis.e2e"))
+        backend = KartonBackend(config=KartonConfig(), service_info=KartonServiceInfo.create("artemis.e2e"))
 
         for key in backend.redis.keys("karton.task*"):
             backend.redis.delete(key)

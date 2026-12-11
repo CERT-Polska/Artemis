@@ -7,7 +7,7 @@ import psutil
 import requests
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
-from karton.core.backend import KartonBackend
+from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 from redis import Redis, RedisError
 
@@ -23,7 +23,7 @@ _backend: KartonBackend | None = None
 def _karton_backend() -> KartonBackend:
     global _backend
     if _backend is None:
-        _backend = KartonBackend(config=KartonConfig())
+        _backend = KartonBackend(config=KartonConfig(), service_info=KartonServiceInfo.create("artemis.health"))
     return _backend
 
 

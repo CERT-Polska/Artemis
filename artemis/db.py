@@ -9,7 +9,6 @@ import shutil
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Generator, List, Optional, Type
 
-from karton.core import Task
 from pydantic import BaseModel
 from sqlalchemy import (  # type: ignore
     JSON,
@@ -40,6 +39,7 @@ from artemis.json_utils import JSONEncoderAdditionalTypes
 from artemis.reporting.base.language import Language
 from artemis.task_utils import get_task_target
 from artemis.utils import build_logger
+from karton.core import Task
 
 
 @dataclasses.dataclass
@@ -513,6 +513,13 @@ class DB:
             analysis = session.query(Analysis).get(id)
             session.delete(analysis)
             session.commit()
+
+    def delete_analyses_by_ids(self, ids: List[str]) -> int:
+        query = delete(Analysis).where(Analysis.id.in_(ids))  # type: ignore
+        with self.session() as session:
+            result = session.execute(query)
+            session.commit()
+            return int(result.rowcount)
 
     def delete_task_result(self, id: str) -> None:
         with self.session() as session:

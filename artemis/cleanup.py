@@ -2,12 +2,12 @@ import datetime
 import json
 import time
 
-from karton.core.backend import KartonBackend, KartonServiceInfo
-from karton.core.config import Config as KartonConfig
-
 from artemis import utils
 from artemis.config import Config
 from artemis.db import DB
+from artemis.karton_utils import remove_finished_analyses
+from karton.core.backend import KartonBackend, KartonServiceInfo
+from karton.core.config import Config as KartonConfig
 
 logger = utils.build_logger(__name__)
 
@@ -90,6 +90,12 @@ def _cleanup_queues() -> None:
         logger.info("Queue for %s is cleaned up", old_module)
 
 
+def _cleanup_finished_analyses() -> None:
+    backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
+    removed_analyses = remove_finished_analyses(backend, only_removal_ready=True)
+    logger.info("Removed %d analyses ready to be removed", removed_analyses)
+
+
 def _cleanup_module_started_tasks() -> None:
     karton_backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
 
@@ -139,6 +145,7 @@ def cleanup() -> None:
     _cleanup_tasks_not_in_queues()
     _cleanup_queues()
     _cleanup_module_started_tasks()
+    _cleanup_finished_analyses()
 
 
 if __name__ == "__main__":

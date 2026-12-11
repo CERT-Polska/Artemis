@@ -85,10 +85,11 @@ def add_port_to_url(url: str) -> str:
 
 @functools.lru_cache(maxsize=8192)
 def cached_get(url: str, **kwargs: Any) -> http_requests.HTTPResponse:
-    """Cached HTTP GET.
-
-    Please keep in mind that the requests will not be proxied
-    and will leak information about what you are testing."""
+    if Config.Miscellaneous.EGRESS_PROXY_URL:
+        kwargs["proxies"] = {
+            "http": Config.Miscellaneous.EGRESS_PROXY_URL,
+            "https": Config.Miscellaneous.EGRESS_PROXY_URL,
+        }
     return http_requests.get(url, **kwargs)
 
 

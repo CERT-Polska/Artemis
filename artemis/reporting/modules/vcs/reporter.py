@@ -16,6 +16,18 @@ from artemis.sandboxing import SandboxProfile, run_sandboxed
 logger = utils.build_logger(__name__)
 URL_RE = re.compile(r"(?:%[0-9A-Fa-f]{2}" r"|[-A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=])+")
 
+SVN_CHECKOUT_COMMAND = (
+    "svn co --depth empty "
+    '--config-option servers:global:http-proxy-host="$HTTP_PROXY_HOST" '
+    '--config-option servers:global:http-proxy-port="$HTTP_PROXY_PORT" '
+    '-- "$REMOTE_URL" "$SANDBOX_TMP"'
+)
+GIT_CLONE_COMMAND = (
+    'git -c http.proxy="http://$HTTP_PROXY_HOST:$HTTP_PROXY_PORT" '
+    '-c https.proxy="http://$HTTP_PROXY_HOST:$HTTP_PROXY_PORT" '
+    'clone --depth 1 --filter=blob:none --no-checkout -- "$REMOTE_URL" "$SANDBOX_TMP"'
+)
+
 
 class VCSReporter(Reporter):
     EXPOSED_VERSION_CONTROL_FOLDER = ReportType("exposed_version_control_folder")
@@ -97,11 +109,16 @@ class VCSReporter(Reporter):
         try:
             if URL_RE.fullmatch(remote_url) is not None:
                 # remote_url is attacker-controlled - pass it by env, don't interpolate into the shell script.
+                # See the test: test/egress_isolated/test_vcs_egress.py
                 run_sandboxed(
-                    ["sh", "-c", 'svn co --depth empty -- "$REMOTE_URL" "$SANDBOX_TMP"'],
+                    ["sh", "-c", SVN_CHECKOUT_COMMAND],
                     profile=SandboxProfile.INTERNET,
                     timeout=30,
-                    env={"REMOTE_URL": remote_url},
+                    env={
+                        "REMOTE_URL": remote_url,
+                        "HTTP_PROXY_HOST": config.PROXY_HOST,
+                        "HTTP_PROXY_PORT": str(config.PROXY_PORT),
+                    },
                 )
                 logger.info("Successfully cloned %s, that means it's a public repo - not reporting", remote_url)
                 return []
@@ -184,15 +201,14 @@ class VCSReporter(Reporter):
             # remote_url is attacker-controlled - pass it by env, don't interpolate into the shell script.
             if URL_RE.fullmatch(remote_url) is not None:
                 run_sandboxed(
-                    [
-                        "sh",
-                        "-c",
-                        'git clone --depth 1 --filter=blob:none --no-checkout -- "$REMOTE_URL" "$SANDBOX_TMP"',
-                    ],
+                    ["sh", "-c", GIT_CLONE_COMMAND],
                     profile=SandboxProfile.INTERNET,
                     timeout=30,
                     env={
                         "REMOTE_URL": remote_url,
+                        # TODO: ssh cloning probably doesn't work with the proxy for now - add a test for it and verify the behaviour.
+                        "HTTP_PROXY_HOST": config.PROXY_HOST,
+                        "HTTP_PROXY_PORT": str(config.PROXY_PORT),
                         "GIT_SSH_COMMAND": "ssh -o PasswordAuthentication=no -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no",
                         "GIT_TERMINAL_PROMPT": "0",
                     },

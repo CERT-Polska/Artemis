@@ -26,6 +26,10 @@ if "POSTGRES_CONN_STR" not in os.environ:
     )
 
 
+PROXY_HOST = "proxy"
+PROXY_PORT = 3128
+
+
 class Config:
     class SSRF:
         SSRF_PROTECTION_ENABLED: Annotated[
@@ -323,6 +327,13 @@ class Config:
             "(e.g. to get the latest WordPress and Joomla versions). Anonymous requests are limited to 60/hour per IP "
             "and fail on shared infrastructure (e.g. CI runners), authenticated ones get 5000/hour.",
         ] = get_config("GITHUB_API_KEY", default="")
+
+        EGRESS_PROXY_URL: Annotated[
+            str,
+            "http:// URL of the egress proxy used for outbound HTTP(S) requests of this service (the proxy the "
+            "service reaches through the egress-proxy network, docker-compose.yaml). Empty means direct "
+            "connections. Set it only on containers that have no direct egress (currently: autoreporter).",
+        ] = get_config("EGRESS_PROXY_URL", default="")
 
         LOG_LEVEL: Annotated[
             str,

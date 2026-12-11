@@ -106,6 +106,7 @@ def request(
     max_size: int = Config.Miscellaneous.CONTENT_PREFIX_SIZE,
     requests_per_second: float = Config.Limits.REQUESTS_PER_SECOND,
     timeout: Optional[float] = None,
+    proxies: Optional[Dict[str, str]] = None,
     **kwargs: Any,
 ) -> HTTPResponse:
     if "RUNNING_TESTS" in os.environ:
@@ -157,6 +158,7 @@ def request(
                 stream=True,
                 timeout=timeout if timeout is not None else Config.Limits.REQUEST_TIMEOUT_SECONDS,
                 headers=headers,
+                proxies=proxies,
                 # With allow_redirects=False the 3xx response is the result, so its body must stay readable.
                 hooks={"response": _skip_redirect_body} if allow_redirects else None,
             )

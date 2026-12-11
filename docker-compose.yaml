@@ -18,11 +18,20 @@ x-logging:
         max-size: "20m"
         max-file: "1"
 
+# What egress each service needs, and why the networks look this way: egress.txt
+networks:
+  egress:
+  egress-proxy:
+    internal: true
+  backend:
+    internal: true
+
 services:
   redis:
     <<: *logging
     # Valkey (BSD-licensed Redis fork) - the service keeps the "redis" name so that hostnames and volumes stay unchanged
     image: valkey/valkey:9.1.4
+    networks: [backend, default]
     command: valkey-server --io-threads 4
     # Valkey saves the dataset on shutdown, which for a large task queue may take longer
     # than the default 10s after which Docker kills the container.
@@ -32,6 +41,7 @@ services:
       - data-redis:/data
 
   s3mock:
+    networks: [backend, default]
     image: adobe/s3mock:latest
     environment:
       - COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=bucket
@@ -48,8 +58,32 @@ services:
       retries: 10
       start_period: 10s
 
+  proxy:
+    <<: *logging
+    image: ubuntu/squid:7.2-26.04_stable
+    environment:
+      SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
+    entrypoint:
+      - /usr/bin/sh
+      - -e
+      - -c
+      - |
+        : > /var/spool/squid/extra_nets
+        if [ -z "$${RUNNING_TESTS}" ]; then echo "224.0.0.0/3" >> /var/spool/squid/extra_nets; fi
+        IFS=,
+        for net in $${SSRF_ADDITIONAL_BLOCKED_NETWORKS}; do echo "$$net" >> /var/spool/squid/extra_nets; done
+        exec /usr/local/bin/entrypoint.sh -NYC -f /etc/squid/squid.conf
+    volumes:
+      - ./docker/squid.conf:/etc/squid/squid.conf:ro
+      - ./artemis/blocked_networks.txt:/etc/squid/bad_nets:ro
+    dns_opt:
+      - ndots:0
+    networks: [egress-proxy, egress]
+    restart: always
+
   postgres:
     <<: *logging
+    networks: [backend, default]
     command: -c 'max_connections=2000'
     image: postgres:16
     restart: always
@@ -63,11 +97,16 @@ services:
 
   autoreporter:
     <<: [*logging, *artemis-build-or-image]
+    networks: [backend, egress-proxy]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always
     environment:
-      - CPE_NVD_DIR=/data/cpe-nvd
+      # EGRESS_PROXY_URL instead of http_proxy/https_proxy: those (either case) would be picked up
+      # by curl-based tools (git included), silently proxying places of the code not meant
+      # to be proxied.
+      EGRESS_PROXY_URL: "http://proxy:3128"
+      CPE_NVD_DIR: /data/cpe-nvd
     volumes:
       - ./output/autoreporter/:/opt/output/autoreporter
       - "${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"
@@ -115,6 +154,9 @@ services:
     env_file: .env
     ports: ["5000:5000"]
     restart: always
+    # backend (internal, so no egress) is needed to reach autoreporter - api.py proxies
+    # /api/build-html-message to http://autoreporter:5000/.
+    networks: [default, backend]
     volumes:
       - data-web:/data
       - ./output/autoreporter/:/opt/output/autoreporter
@@ -417,6 +459,9 @@ services:
 
   karton-vcs:
     <<: [*logging, *artemis-build-or-image]
+    networks: [backend, egress-proxy]
+    environment:
+      EGRESS_PROXY_URL: "http://proxy:3128"
     command: "python3 -m artemis.modules.vcs"
     env_file: .env
     restart: always

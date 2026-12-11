@@ -3,41 +3,26 @@ import ipaddress
 import os
 import socket
 import threading
-from typing import Any, Iterator
+from pathlib import Path
+from typing import Any, Iterator, Optional
 
-from artemis.config import Config
+from artemis.config import PROXY_HOST, Config
 
 
 class SSRFDetected(Exception):
     pass
 
 
-_BAD_NETS = tuple(
-    ipaddress.ip_network(n)
-    for n in (
-        "0.0.0.0/8",
-        "10.0.0.0/8",
-        "100.64.0.0/10",
-        "127.0.0.0/8",
-        "169.254.0.0/16",
-        "172.16.0.0/12",
-        "192.0.0.0/24",
-        "192.0.2.0/24",
-        "192.168.0.0/16",
-        "198.18.0.0/15",
-        "198.51.100.0/24",
-        "203.0.113.0/24",
-        "::/128",
-        "::1/128",
-        "2001:0::/32",
-        "2002::/32",
-        "fc00::/7",
-        "fe80::/10",
-        "ff00::/8",
+def _blocked_networks() -> list[str]:
+    # blocked_networks.txt is shared with the egress proxy container, which mounts it as a squid ACL file.
+    return (
+        Path(__file__).with_name("blocked_networks.txt").read_text().split()
+        + Config.SSRF.SSRF_ADDITIONAL_BLOCKED_NETWORKS
+        + ([] if "RUNNING_TESTS" in os.environ else ["224.0.0.0/3"])  # this is the net used in tests
     )
-    + tuple(Config.SSRF.SSRF_ADDITIONAL_BLOCKED_NETWORKS)
-    + (tuple([]) if "RUNNING_TESTS" in os.environ else ("224.0.0.0/3",))  # this is the net used in tests
-)
+
+
+_BAD_NETS = tuple(ipaddress.ip_network(n) for n in _blocked_networks())
 
 
 def ip_bad(addr: str) -> bool:
@@ -54,7 +39,12 @@ _fence = threading.local()
 _getaddrinfo = socket.getaddrinfo
 
 
-def _fenced_getaddrinfo(host: str, port: int, family: int = 0, type: int = 0, proto: int = 0, flags: int = 0) -> Any:
+def _fenced_getaddrinfo(
+    host: Optional[str], port: int, family: int = 0, type: int = 0, proto: int = 0, flags: int = 0
+) -> Any:
+    # Egress proxy is not SSRF.
+    if host and host.lower() == PROXY_HOST:
+        return _getaddrinfo(host, port, family, type, proto, flags)
     if Config.SSRF.SSRF_PROTECTION_ENABLED and getattr(_fence, "on", False) and isinstance(host, str):
         infos = _getaddrinfo(host, port, family, type, proto, flags)
         if not infos or any(ip_bad(i[4][0]) for i in infos):  # type: ignore

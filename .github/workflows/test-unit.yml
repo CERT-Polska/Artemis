@@ -18,6 +18,9 @@ concurrency:
   group: unit-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   unit:
     runs-on: ubuntu-latest
@@ -25,6 +28,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: set RUNNING_ON_GITHUB in env.test
         run: echo RUNNING_ON_GITHUB=1 >> env.test
       - name: run unit tests

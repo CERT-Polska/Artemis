@@ -14,7 +14,7 @@ logger = utils.build_logger(__name__)
 CLEANUP_SERVICE_INFO = KartonServiceInfo.create(identity="artemis.cleanup")
 DONT_CLEANUP_TASKS_FRESHER_THAN__DAYS = 3
 DELAY_BETWEEN_CLEANUPS__SECONDS = 4 * 3600
-OLD_MODULES = ["dalfox", "http_service_to_url", "nuclei", "api_scanner"]
+OLD_MODULES = ["dalfox", "http_service_to_url", "nuclei", "api_scanner", "crtsh", "gau"]
 
 db = DB()
 

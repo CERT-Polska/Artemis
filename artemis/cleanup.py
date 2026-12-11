@@ -2,8 +2,7 @@ import datetime
 import json
 import time
 
-from karton.core import Consumer
-from karton.core.backend import KartonBackend
+from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 
 from artemis import utils
@@ -12,15 +11,16 @@ from artemis.db import DB
 
 logger = utils.build_logger(__name__)
 
+CLEANUP_SERVICE_INFO = KartonServiceInfo.create(identity="artemis.cleanup")
 DONT_CLEANUP_TASKS_FRESHER_THAN__DAYS = 3
 DELAY_BETWEEN_CLEANUPS__SECONDS = 4 * 3600
-OLD_MODULES = ["dalfox", "http_service_to_url", "nuclei", "api_scanner"]
+OLD_MODULES = ["dalfox", "http_service_to_url", "nuclei", "api_scanner", "crtsh", "gau"]
 
 db = DB()
 
 
 def _migrate_nuclei_queues() -> None:
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
 
     for source_queue in backend.redis.scan_iter(match="karton.queue.*:nuclei"):
         destination_queue = source_queue[: -len(":nuclei")] + ":nuclei-router"
@@ -39,7 +39,7 @@ def _migrate_nuclei_queues() -> None:
 
 
 def _cleanup_disabled_module_tasks() -> None:
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
     num_tasks_cleaned_up = 0
     for task in backend.iter_all_tasks(parse_resources=False):
         disabled_modules = task.payload_persistent.get("disabled_modules") or ""
@@ -51,7 +51,7 @@ def _cleanup_disabled_module_tasks() -> None:
 
 def _cleanup_tasks_not_in_queues() -> None:
     # Until https://github.com/CERT-Polska/karton/issues/262 gets fixed, let's have our own cleanup routine
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
 
     tasks = set()
     for key in backend.redis.scan_iter(match="karton.task*"):
@@ -85,21 +85,13 @@ def _cleanup_tasks_not_in_queues() -> None:
 
 def _cleanup_queues() -> None:
     for old_module in OLD_MODULES:
-
-        class KartonDummy(Consumer):
-            identity = old_module
-
-            def process(self, *args, **kwargs):  # type: ignore
-                pass
-
-        karton = KartonDummy(config=KartonConfig())
-        karton.backend.unregister_bind(old_module)
-        karton.backend.delete_consumer_queues(old_module)
+        backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
+        backend.mark_bind_for_deletion(old_module)
         logger.info("Queue for %s is cleaned up", old_module)
 
 
 def _cleanup_module_started_tasks() -> None:
-    karton_backend = KartonBackend(config=KartonConfig())
+    karton_backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
 
     # First we take the set of all analyses, and then remove the ones that have tasks (i.e. unfinished). That way we result in the set of finished analyses.
     finished_analyses_ids_set = set()

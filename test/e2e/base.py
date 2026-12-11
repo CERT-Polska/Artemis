@@ -5,7 +5,7 @@ from unittest import TestCase
 
 import requests
 from bs4 import BeautifulSoup
-from karton.core.backend import KartonBackend
+from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 
 from artemis.db import (
@@ -62,7 +62,7 @@ class BaseE2ETestCase(TestCase):
         session.query(TaskResult).delete()
         session.commit()
 
-        backend = KartonBackend(config=KartonConfig())
+        backend = KartonBackend(config=KartonConfig(), service_info=KartonServiceInfo.create("artemis.e2e"))
 
         for key in backend.redis.keys("karton.task*"):
             backend.redis.delete(key)

@@ -21,7 +21,7 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi_csrf_protect import CsrfProtect
-from karton.core.backend import KartonBackend
+from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 from karton.core.inspect import KartonState
 from karton.core.task import TaskPriority, TaskState
@@ -56,6 +56,8 @@ from artemis.utils import TAG_WITHOUT_PATH_SEPARATORS
 router = APIRouter()
 db = DB()
 redis = Redis.from_url(Config.Data.REDIS_CONN_STR)
+
+FRONTEND_SERVICE_INFO = KartonServiceInfo.create(identity="artemis.frontend")
 
 
 def whitelist_proxy_request_headers(headers: Headers) -> Dict[str, str]:
@@ -151,7 +153,7 @@ def get_root(request: Request, csrf_protect: CsrfProtect = Depends()) -> Respons
     has_analyses = len(list(db.get_paginated_analyses(0, 1, [ColumnOrdering("target", True)]).data)) > 0
     has_finished_analyses = False
 
-    num_pending_tasks = get_num_pending_tasks(KartonBackend(config=KartonConfig()))
+    num_pending_tasks = get_num_pending_tasks(KartonBackend(config=KartonConfig(), service_info=FRONTEND_SERVICE_INFO))
 
     for analysis in db.list_analysis():
         if analysis["id"] not in num_pending_tasks or num_pending_tasks[analysis["id"]] == 0:
@@ -395,12 +397,9 @@ async def post_export(
 @csrf.validate_csrf
 async def post_remove_finished_analyses(request: Request, csrf_protect: CsrfProtect = Depends()) -> Response:
     def _remove_finished_analyses() -> None:
-        karton_state = KartonState(backend=KartonBackend(config=KartonConfig()))
+        karton_state = KartonState(backend=KartonBackend(config=KartonConfig(), service_info=FRONTEND_SERVICE_INFO))
         for analysis in db.list_analysis():
-            if (
-                analysis["id"] not in karton_state.analyses
-                or len(karton_state.analyses[analysis["id"]].pending_tasks) == 0
-            ):
+            if len(karton_state.get_analysis(analysis["id"]).tasks) == 0:
                 db.delete_analysis(analysis["id"])
 
     await asyncio.to_thread(_remove_finished_analyses)
@@ -414,7 +413,7 @@ async def post_remove_pending_tasks(
 ) -> Response:
     def _remove_pending_tasks() -> None:
         db.mark_analysis_as_stopped(analysis_id)
-        backend = KartonBackend(config=KartonConfig())
+        backend = KartonBackend(config=KartonConfig(), service_info=FRONTEND_SERVICE_INFO)
         for task in backend.get_all_tasks():
             if task.root_uid == analysis_id:
                 backend.delete_task(task)
@@ -429,7 +428,7 @@ def get_pending_tasks(request: Request, analysis_id: str) -> Response:
     if not analysis:
         raise HTTPException(status_code=404, detail="Analysis not found")
 
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=FRONTEND_SERVICE_INFO)
 
     tasks = []
     for task in backend.get_all_tasks():
@@ -621,7 +620,7 @@ def get_analyses_table(
     search_query = _get_search_query(request)
 
     result = db.get_paginated_analyses(start, length, ordering, search_query=search_query)
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=FRONTEND_SERVICE_INFO)
     num_pending_tasks = get_num_pending_tasks(backend)
     all_bind_identities = {bind.identity for bind in backend.get_binds()}
     disableable_bind_identities = {bind.identity for bind in get_binds_that_can_be_disabled()}

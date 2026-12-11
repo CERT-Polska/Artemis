@@ -209,7 +209,7 @@ async def post_add(
     total_list: List[str] = []
     if targets:
         targets = targets.strip()
-        total_list += (x.strip() for x in targets.split("\n"))
+        total_list += (x.strip() for x in targets.split("\n") if x.strip())
 
     validation_messages = []
     for task in total_list:

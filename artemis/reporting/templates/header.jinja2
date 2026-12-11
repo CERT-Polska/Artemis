@@ -11,6 +11,16 @@
     {% endif %}
 {% endmacro %}
 
+{% macro knowledge_base_link(path, title) %}
+    {% if report_language is defined and report_language == "pl_PL" %}
+        <p>
+            Dowiedz się więcej w artykule:
+            <em><a href="https://wiedza.cert.pl/{{ path }}" hreflang="pl" lang="pl">{{ title }}</a></em>
+            w bazie wiedzy CERT Polska.
+        </p>
+    {% endif %}
+{% endmacro %}
+
 {% if "skip_html_and_body_tags" not in data.custom_template_arguments %}
     <html>
         <head>

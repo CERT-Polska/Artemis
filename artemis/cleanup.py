@@ -40,7 +40,7 @@ def _migrate_nuclei_queues() -> None:
 
 
 def _cleanup_disabled_module_tasks() -> None:
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
     num_tasks_cleaned_up = 0
     for task in backend.iter_all_tasks(parse_resources=False):
         disabled_modules = task.payload_persistent.get("disabled_modules") or ""
@@ -86,16 +86,8 @@ def _cleanup_tasks_not_in_queues() -> None:
 
 def _cleanup_queues() -> None:
     for old_module in OLD_MODULES:
-
-        class KartonDummy(Consumer):
-            identity = old_module
-
-            def process(self, *args, **kwargs):  # type: ignore
-                pass
-
-        karton = KartonDummy(config=KartonConfig())
-        karton.backend.unregister_bind(old_module)
-        karton.backend.delete_consumer_queues(old_module)
+        backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
+        backend.mark_bind_for_deletion(old_module)
         logger.info("Queue for %s is cleaned up", old_module)
 
 

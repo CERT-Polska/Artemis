@@ -2,7 +2,6 @@ import datetime
 import json
 import time
 
-from karton.core import Consumer
 from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 

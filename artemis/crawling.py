@@ -64,7 +64,7 @@ def add_injectable_params_and_common_params_from_wordlist(
 
     parsed_url = urlparse(url)
 
-    query_params = parse_qs(parsed_url.query)
+    query_params = parse_qs(parsed_url.query, keep_blank_values=True)
 
     for param in params:
         if param not in query_params:

@@ -99,7 +99,7 @@ class OrmInjectionDetector(ArtemisBase):
 
         # Preserve sibling query params, replacing only the param under test
         parsed = urlparse(original_url)
-        siblings = {k: v[0] for k, v in parse_qs(parsed.query).items() if k != param_name}
+        siblings = {k: v[0] for k, v in parse_qs(parsed.query, keep_blank_values=True).items() if k != param_name}
         base = strip_query_string(original_url)
 
         url_likely = self._build_url_with_params(base, {**siblings, param_with_suffix: likely_value})
@@ -255,7 +255,7 @@ class OrmInjectionDetector(ArtemisBase):
 
         for current_url in urls:
             parsed = urlparse(current_url)
-            query_params = parse_qs(parsed.query)
+            query_params = parse_qs(parsed.query, keep_blank_values=True)
             base_url = strip_query_string(current_url)
 
             injectable = get_injectable_parameters(priority, current_url)

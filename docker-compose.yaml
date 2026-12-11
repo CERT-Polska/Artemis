@@ -35,6 +35,8 @@ services:
     image: adobe/s3mock:latest
     environment:
       - COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=bucket
+      - AWS_ACCESS_KEY_ID=access
+      - AWS_ACCESS_SECRET=secret
     logging:
       driver: none
     deploy:

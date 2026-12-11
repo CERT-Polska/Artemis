@@ -19,6 +19,7 @@ from artemis.blocklist import (
     load_blocklist,
     should_block_scanning,
 )
+from artemis.cleanup import OLD_MODULES
 from artemis.config import Config
 from artemis.db import DB, ColumnOrdering, TaskFilter
 from artemis.frontend import build_export_zip_response
@@ -162,6 +163,7 @@ def get_binds_that_can_be_disabled_endpoint() -> list[dict[str, str]]:
             "info": render_markdown(dedent(bind.info or "")),
         }
         for bind in get_binds_that_can_be_disabled()
+        if bind.identity not in OLD_MODULES
     ]
 
 

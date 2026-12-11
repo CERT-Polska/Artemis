@@ -4,6 +4,9 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
   unit:
     uses: ./.github/workflows/test-unit.yml
@@ -21,6 +24,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.ref }}
+          persist-credentials: false
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4.4.0

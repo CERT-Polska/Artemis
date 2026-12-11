@@ -1,0 +1,37 @@
+name: "govulncheck"
+on:
+  pull_request:
+    branches: [ '**' ]
+    paths:
+      - 'docker/go.mod'
+      - 'docker/go.sum'
+      - 'docker/Dockerfile'
+      - 'artemis/modules/utils/wappalyzer/**'
+      - 'scripts/govulncheck.py'
+      - '.github/govulncheck-ignore.txt'
+      - '.github/workflows/govulncheck.yml'
+  schedule:
+    # Weekly: new vulnerabilities are published for dependencies that did not change.
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+      - name: Free disk space
+        run: sudo rm -rf /usr/lib/jvm /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /usr/local/lib/android/sdk
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          # Only runs govulncheck: the scanned binaries are built in the Docker image.
+          go-version: "stable"
+          cache: false
+      - name: Run govulncheck
+        run: python3 -u scripts/govulncheck.py

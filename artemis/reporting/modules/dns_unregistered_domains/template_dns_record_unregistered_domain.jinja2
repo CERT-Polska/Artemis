@@ -1,0 +1,33 @@
+{% if "dns_record_unregistered_domain" in data.contains_type %}
+    <li>{% trans %}The following domains have DNS records pointing to domains that are not registered:{% endtrans %}
+        <ul>
+            {% for report in data.reports %}
+                {% if report.report_type == "dns_record_unregistered_domain" %}
+                    <li>
+                        {{ report.target }}:
+                        {% if report.additional_data.record_type == "NS" %}
+                            {% trans %}name server (NS record){% endtrans %} {{ report.additional_data.host }}
+                        {% elif report.additional_data.record_type == "MX" %}
+                            {% trans %}mail server (MX record){% endtrans %} {{ report.additional_data.host }}
+                        {% else %}
+                            {% trans %}SPF record entry{% endtrans %} {{ report.additional_data.spf_term }}
+                        {% endif %}
+                        {% trans %}- the{% endtrans %}
+                        {{ report.additional_data.unregistered_domain }} {% trans %}domain is not registered{% endtrans %}.
+
+                        {{ report_meta(report) }}
+                    </li>
+                {% endif %}
+            {% endfor %}
+        </ul>
+        <p>
+            {% trans trimmed %}
+                Anyone can register such a domain. If it is used as a name server, the attacker would be able to answer
+                DNS queries for your domain, and therefore take over the website and e-mail and obtain TLS certificates.
+                If it is used as a mail server, the attacker would receive e-mails sent to your domain. If it is a part
+                of the SPF record, the attacker would be able to send e-mails on behalf of your domain that pass the SPF
+                verification. We recommend removing such records, or registering the domain if it is still needed.
+            {% endtrans %}
+        </p>
+    </li>
+{% endif %}

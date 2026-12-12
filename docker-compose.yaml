@@ -343,6 +343,13 @@ services:
     restart: always
     command: "python3 -m artemis.modules.scripts_unregistered_domains"
 
+  karton-dns_unregistered_domains:
+    <<: [*logging, *artemis-build-or-image]
+    volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
+    env_file: .env
+    restart: always
+    command: "python3 -m artemis.modules.dns_unregistered_domains"
+
   karton-shodan_vulns:
     <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.shodan_vulns"

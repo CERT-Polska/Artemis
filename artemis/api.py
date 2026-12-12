@@ -129,11 +129,19 @@ def add(
     else:
         module_runtime_configurations = {}
 
+    try:
+        karton_priority = KartonTaskPriority(priority)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid priority: {priority}. Supported priorities: {', '.join(supported.value for supported in KartonTaskPriority)}",
+        )
+
     task_ids = create_tasks(
         targets,
         tag,
         disabled_modules=disabled_modules,
-        priority=KartonTaskPriority(priority),
+        priority=karton_priority,
         requests_per_second_override=requests_per_second_override,
         module_runtime_configurations=module_runtime_configurations,
     )
@@ -186,8 +194,8 @@ def num_queued_tasks(karton_names: Optional[list[str]] = None) -> int:
 @router.get("/task-results", dependencies=[Depends(verify_api_token)])
 def get_task_results(
     only_interesting: bool = True,
-    page: int = 1,
-    page_size: int = 100,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(100, ge=1),
     analysis_id: Optional[str] = None,
     search: Optional[str] = None,
 ) -> list[Dict[str, Any]]:
@@ -350,13 +358,21 @@ async def post_export(
     skip_suspicious_reports: bool = Body(False),
 ) -> Dict[str, Any]:
     """Create a new export. An export is a request to create human-readable messages that may be sent to scanned entities."""
+    try:
+        export_language = Language(language)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported language: {language}. Supported languages: {', '.join(supported.value for supported in Language)}",
+        )
+
     await asyncio.to_thread(
         db.create_report_generation_task,
         skip_previously_exported=skip_previously_exported,
         tag=tag,
         comment=comment,
         custom_template_arguments=custom_template_arguments,
-        language=Language(language),
+        language=export_language,
         skip_hooks=skip_hooks,
         include_only_results_since=include_only_results_since,
         skip_suspicious_reports=skip_suspicious_reports,

@@ -30,6 +30,7 @@ from starlette.datastructures import Headers
 
 from artemis import auth, csrf
 from artemis.binds import TaskType
+from artemis.cleanup import OLD_MODULES
 from artemis.config import Config
 from artemis.db import DB, ColumnOrdering, ReportGenerationTaskStatus, TaskFilter
 from artemis.json_utils import JSONEncoderAdditionalTypes
@@ -172,18 +173,27 @@ def get_root(request: Request, csrf_protect: CsrfProtect = Depends()) -> Respons
     )
 
 
+def _get_add_form_module_context() -> Dict[str, Any]:
+    return {
+        "binds": sorted(
+            (bind for bind in get_binds_that_can_be_disabled() if bind.identity not in OLD_MODULES),
+            key=lambda bind: bind.identity.lower(),
+        ),
+        "modules_disabled_by_default": [
+            module for module in Config.Miscellaneous.MODULES_DISABLED_BY_DEFAULT if module not in OLD_MODULES
+        ],
+    }
+
+
 @router.get("/add", include_in_schema=False)
 def get_add_form(request: Request, csrf_protect: CsrfProtect = Depends()) -> Response:
-    binds = sorted(get_binds_that_can_be_disabled(), key=lambda bind: bind.identity.lower())
-
     return csrf.csrf_form_template_response(
         "add.jinja2",
         {
             "request": request,
-            "binds": binds,
             "priority": TaskPriority.NORMAL.value,
             "priorities": list(TaskPriority),
-            "modules_disabled_by_default": Config.Miscellaneous.MODULES_DISABLED_BY_DEFAULT,
+            **_get_add_form_module_context(),
         },
         csrf_protect,
     )
@@ -238,19 +248,17 @@ async def post_add(
                             validation_messages.append(f"Module {bind.identity} requires {dependency} to be enabled")
 
     if validation_messages:
-        binds = sorted(get_binds_that_can_be_disabled(), key=lambda bind: bind.identity.lower())
         return csrf.csrf_form_template_response(
             "add.jinja2",
             {
                 "validation_message": ", ".join(validation_messages),
                 "request": request,
-                "binds": binds,
                 "priority": priority,
                 "priorities": list(TaskPriority),
                 "tasks": total_list,
                 "tag": tag or "",
                 "disabled_modules": disabled_modules,
-                "modules_disabled_by_default": Config.Miscellaneous.MODULES_DISABLED_BY_DEFAULT,
+                **_get_add_form_module_context(),
             },
             csrf_protect,
         )

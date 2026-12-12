@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from socket import gethostbyaddr
+from socket import gethostbyaddr, herror
 from typing import List
 
 import requests
@@ -13,6 +13,9 @@ from artemis.ip_utils import is_ip_address
 from artemis.module_base import ArtemisBase
 from artemis.resolvers import lookup
 from artemis.task_utils import get_ip_range, has_ip_range
+
+# h_errno values of gethostbyaddr() meaning that the IP has no PTR record (HOST_NOT_FOUND, NO_DATA)
+NO_PTR_RECORD_ERRNOS = (1, 4)
 
 
 @load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.LOW)
@@ -43,7 +46,14 @@ class ReverseDNSLookup(ArtemisBase):
                 hosts.extend([item for item in json_data["hostnames"] if not is_ip_address(item)])
 
         # Use the PTR record
-        hostname, aliaslist, _ = gethostbyaddr(ip)
+        try:
+            hostname, aliaslist, _ = gethostbyaddr(ip)
+        except herror as e:
+            # Most IPs have no PTR record - that is not an error and must not discard the hosts found above.
+            # Other failures (e.g. TRY_AGAIN) are not "no record", so they still fail the task.
+            if e.errno not in NO_PTR_RECORD_ERRNOS:
+                raise
+            return list(set(hosts))
         if hostname not in aliaslist:
             aliaslist.append(hostname)
         hosts.extend([item for item in aliaslist if not is_ip_address(item)])

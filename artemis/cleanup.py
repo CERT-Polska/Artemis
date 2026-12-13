@@ -5,7 +5,7 @@ import time
 from artemis import utils
 from artemis.config import Config
 from artemis.db import DB
-from artemis.karton_utils import remove_finished_analyses
+from artemis.karton_utils import remove_analyses_ready_for_removal
 from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 
@@ -92,7 +92,7 @@ def _cleanup_queues() -> None:
 
 def _cleanup_finished_analyses() -> None:
     backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
-    removed_analyses = remove_finished_analyses(backend, only_removal_ready=True)
+    removed_analyses = remove_analyses_ready_for_removal(backend)
     logger.info("Removed %d analyses ready to be removed", removed_analyses)
 
 

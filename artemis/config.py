@@ -101,6 +101,16 @@ class Config:
                 "Where the archived task results will be saved (remember that this is a path inside the container).",
             ] = get_config("AUTOARCHIVER_OUTPUT_PATH", default="/opt/archived-task-results/")
 
+        class Cleanup:
+            FINISHED_ROOT_TASKS_REMOVAL_TIMEOUT: Annotated[
+                int,
+                "How long a task tree needs to be quiet (no pending or crashed tasks, as reported by "
+                "karton-system's karton.unfinished-root-tasks index) before Artemis removes the analysis. "
+                "Analyses never seen by the index are judged by their creation time instead. "
+                "Must stay aligned with karton's finished_root_tasks_report_timeout "
+                "(docker/karton.ini and docker/karton-test.ini).",
+            ] = get_config("FINISHED_ROOT_TASKS_REMOVAL_TIMEOUT", default=30 * 24 * 3600, cast=int)
+
     class ScannedAssetsAPI:
         SCANNED_ASSETS_API_URL: Annotated[
             str, "Base URL of the additional scanned asset API. Empty disables the integration."

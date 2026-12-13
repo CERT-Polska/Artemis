@@ -59,6 +59,8 @@ jmespath==1.1.0
 jsonschema==4.26.0
 jsonschema-path==0.5.0
 jsonschema-specifications==2025.9.1
+# TODO: bump to the first release containing the analysis activity index and
+# KartonBackend.get_analyses_last_activity (remove_analyses_ready_for_removal needs both).
 karton-core==6.1.2
 lazy-object-proxy==1.13.0
 libmailgoose @ git+https://github.com/CERT-Polska/mailgoose@v1.4.23#subdirectory=scan

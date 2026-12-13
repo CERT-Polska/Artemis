@@ -51,7 +51,7 @@ from artemis.templating import (
 from artemis.utils import TAG_WITHOUT_PATH_SEPARATORS
 from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
-from karton.core.task import TaskPriority, TaskState
+from karton.core.task import TaskPriority
 
 router = APIRouter()
 db = DB()
@@ -431,7 +431,7 @@ def get_pending_tasks(request: Request, analysis_id: str) -> Response:
     tasks = []
     for task in backend.get_all_tasks():
         if task.root_uid == analysis_id:
-            if task.status in [TaskState.SPAWNED, TaskState.STARTED]:
+            if task.is_pending():
                 tasks.append((task, get_task_target(task)))
 
     return templates.TemplateResponse(

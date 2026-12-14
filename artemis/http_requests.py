@@ -204,7 +204,7 @@ def request(
                 )
             raise
         finally:
-            if response:
+            if response is not None:
                 response.close()
 
     return throttle_request(_internal_request, requests_per_second)  # type: ignore

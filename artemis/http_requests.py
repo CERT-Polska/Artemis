@@ -142,6 +142,7 @@ def request(
         else:
             LOGGER.debug("%s %s", method_name, url)
 
+        response = None
         try:
             with ssrf_fence():
                 if (
@@ -202,7 +203,8 @@ def request(
                 )
             raise
         finally:
-            response.close()
+            if response:
+                response.close()
 
     return throttle_request(_internal_request, requests_per_second)  # type: ignore
 

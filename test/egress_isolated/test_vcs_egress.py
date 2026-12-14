@@ -66,7 +66,7 @@ class VCSCloneThroughProxyTest(unittest.TestCase):
         through the proxy; run directly, not via run_sandboxed, which drops the stderr the
         assertion reads."""
         result = subprocess.run(
-            ["sh", "-c", f"{GIT_SSH_COMMAND} -T git@github.com"],
+            ["sh", "-c", f"{GIT_SSH_COMMAND} -T git@test-sshd"],
             env={
                 "PATH": "/usr/bin:/bin",
                 "HTTP_PROXY_HOST": config.PROXY_HOST,
@@ -78,6 +78,8 @@ class VCSCloneThroughProxyTest(unittest.TestCase):
         self.assertIn(b"Permission denied (publickey)", result.stderr)
 
     def test_ssh_transport_without_proxy_fails(self) -> None:
+        """Without the proxy env the ssh transport has no route to the remote (the runner is on the
+        internal egress-proxy network only), so the handshake must not succeed."""
         result = subprocess.run(
             [
                 "ssh",
@@ -88,10 +90,11 @@ class VCSCloneThroughProxyTest(unittest.TestCase):
                 "-o",
                 "ConnectTimeout=10",
                 "-T",
-                "git@github.com",
+                "git@test-sshd",
             ],
             env={"PATH": "/usr/bin:/bin"},
             capture_output=True,
             timeout=60,
         )
+        self.assertNotEqual(result.returncode, 0)
         self.assertNotIn(b"Permission denied (publickey)", result.stderr)

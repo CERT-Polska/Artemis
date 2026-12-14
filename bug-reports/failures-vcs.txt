@@ -1,0 +1,86 @@
+VCS egress-proxy coverage failures (feat/vcs-proxy vs origin/main)
+
+Context: the reporter cannot distinguish "clone failed because the repo is private"
+from "clone failed because the proxy refused the transport/port". The PR's own svn://
+comment states the principle ("failing the clone would wrongly report a public repo
+as exposed") but applies it to exactly one case. In every gap below the observable
+result is a false EXPOSED_VERSION_CONTROL_FOLDER report.
+
+A. Guaranteed false positives (ACL-denied transport, wrong report, no error logged)
+
+The proxy ACL permits only: 80/443 (any client) and 22/9418 (pinned client, CONNECT
+only). Anything else is denied at the proxy (render_3proxy_config.sh:
+allow 22,9418 for $VCS_EGRESS_CLIENT_IP / deny 22,9418 / allow 80,443 / deny *).
+
+A1. http(s):// remotes on nonstandard ports
+    e.g. https://github.com:8443/org/repo, http://host:8080/repo.
+    git (http.proxy) / svn (servers:global:http-proxy) connect to the proxy; the
+    destination port 8443/8080 fails the ACL -> clone fails -> repo reported as
+    exposed. Nonstandard-port git hosting is common.
+    Affected: _create_reports_git, _create_reports_svn (reporting/modules/vcs/reporter.py).
+
+A2. ssh:// remotes on port != 22
+    ssh://host:2222/repo -> GIT_SSH_COMMAND ProxyCommand "nc -X connect -x proxy:3128 %h %p"
+    -> CONNECT to 2222 -> ACL deny -> clone fails -> reported as exposed.
+
+A3. git:// remotes on port != 9418
+    core.gitProxy nc CONNECT to a non-9418 port -> ACL deny -> reported as exposed.
+
+A4. svn+ssh:// remotes - not guarded at all
+    svn has no proxy configuration for the svn+ssh scheme; it spawns ssh directly
+    (SVN_SSH is never set, no ProxyCommand), the container has no route ->
+    clone fails -> reported as exposed. This is exactly the case svn:// was
+    guarded against (NotImplementedError), left unfixed for svn+ssh://.
+
+A5. Remote URLs pointing at internal/private IPs
+    proxy resolves destinations itself and denies blocked networks -> clone fails
+    -> reported as exposed. (Possibly desirable, but reaches the reporter through
+    the same indistinguishable "clone failed" path.)
+
+B. NotImplementedError placement - data loss, not fail-loudly
+
+    In _create_reports_svn the "svn://" NotImplementedError is raised OUTSIDE any
+    try block. task_handler.py catches exceptions per report-generation task (not
+    per task_result), marks the whole task FAILED and stops. So:
+    - one attacker-controlled wc.db with an svn:// remote permanently fails that
+      export batch (report generation task never produces output),
+    - the .git findings for the same target are dropped too: create_reports runs
+      the svn side first, then the git side (line ~56-57); the raise kills both.
+    The file itself documents why exceptions here are dangerous ("an AssertionError
+    here would crash every future export until the row is hand-deleted from the DB").
+    Fix: handle inside the function's control flow (log warning + return []),
+    not an exception escaping the reporter.
+
+C. karton-vcs detection regression on nonstandard-port targets
+
+    modules/vcs.py _detect_vcs() calls self.http_get() (now proxied via
+    module_base._http_request) with no exception handling. For a target HTTP
+    service on a non-80/443 port the proxy denies the request -> ProxyError
+    propagates out of run(). Before the PR the module had direct egress and
+    scanned these targets fine; now it can never scan them (task errors/retries).
+    Same reasoning applies to any future proxied module scanning non-80/443
+    targets.
+
+D. Pre-existing silent no-report paths (unchanged by the PR, so "100% coverage"
+   was never true; listed for completeness)
+
+    D1. URL_RE.fullmatch(remote_url) fails (whitespace, non-ASCII, or the excluded
+        characters <>{}|^` in the URL) -> logger.error("Invalid repo path") ->
+        return [] - no report, no task failure. Applies to both svn and git sides.
+    D2. wc.db fetch/parse failure -> logger.exception -> return [].
+    D3. .git/config fetch failure -> silent return [].
+
+E. Tests hide all of this
+
+    test/egress_isolated/test_vcs_egress.py covers only default ports and
+    example.com:80 (the happy transports). No test exercises a denied
+    transport/port, so A1-A4 are unobserved. A test asserting that an unverifiable
+    transport produces NO report (and no exception) would pin the intended policy.
+
+Suggested fix (one decision, applied once):
+    Before cloning, resolve the transport against what the ACL can actually verify
+    (scheme + port), and treat "cannot verify" uniformly: log a warning, do not
+    report, do not raise. That closes A1-A4, replaces the svn:// special case, and
+    fixes B as a side effect. For C: catch/log in _detect_vcs, or restrict
+    karton-vcs targets to 80/443. The alternative - widening the ACL to arbitrary
+    ports - trades correctness for egress surface; not recommended.

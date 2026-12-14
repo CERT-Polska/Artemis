@@ -77,7 +77,7 @@ services:
     environment:
       SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
       # Must match the ipv4_address autoreporter gets on egress-proxy (same default below).
-      VCS_EGRESS_CLIENT_IP: "${VCS_EGRESS_CLIENT_IP:-10.228.0.10}"
+      VCS_EGRESS_CLIENT_IP: "${VCS_EGRESS_CLIENT_IP}"
     volumes:
       - proxy-config:/etc/3proxy
       - ./docker/render_3proxy_config.sh:/usr/local/bin/render_3proxy_config.sh:ro
@@ -118,7 +118,7 @@ services:
       backend:
       # Static IP: the proxy allows the VCS clone ports (ssh/git) only to this source.
       egress-proxy:
-        ipv4_address: "${VCS_EGRESS_CLIENT_IP:-10.228.0.10}"
+        ipv4_address: "${VCS_EGRESS_CLIENT_IP}"
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always

@@ -31,7 +31,7 @@ services:
     networks:
       backend:
       egress-proxy:
-        ipv4_address: "${VCS_EGRESS_CLIENT_IP:-10.228.0.10}"
+        ipv4_address: "${VCS_EGRESS_CLIENT_IP}"
       default:
 
   # Same reason: in e2e the proxied services scan fixtures on the default network, so the proxy

@@ -79,7 +79,7 @@ services:
     environment:
       SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
       # Must match the ipv4_address test-egress-isolated gets on egress-proxy (same default below).
-      VCS_EGRESS_CLIENT_IP: "${VCS_EGRESS_CLIENT_IP:-10.228.0.10}"
+      VCS_EGRESS_CLIENT_IP: "${VCS_EGRESS_CLIENT_IP}"
     volumes:
       - proxy-config:/etc/3proxy
       - ./docker/render_3proxy_config.sh:/usr/local/bin/render_3proxy_config.sh:ro
@@ -99,7 +99,9 @@ services:
   # runner can exercise the direct git:// transport end to end (the reporter tunnels it through
   # the proxy - see core.gitProxy in the vcs reporter).
   test-git-daemon:
-    <<: *artemis-build
+    build:
+      context: test/images/vcs-server
+      dockerfile: Dockerfile
     entrypoint: ""
     command:
       [
@@ -107,6 +109,18 @@ services:
         "-c",
         "git init --bare /srv/repo && git -C /srv/repo config uploadpack.allowFilter true && git init /tmp/seed && git -C /tmp/seed commit --allow-empty -m seed && git -C /tmp/seed push -q /srv/repo master && exec git daemon --foreground --export-all --base-path=/srv",
       ]
+    networks: [egress]
+
+  # An sshd fixture for the ssh:// transport egress tests: git has no proxy support for ssh://
+  # remotes, so GIT_SSH_COMMAND tunnels them through the proxy (whose ACL allows port 22 for the
+  # egress client IP). No keys are installed, so a successful handshake ends in the publickey
+  # denial the tests assert on.
+  test-sshd:
+    build:
+      context: test/images/vcs-server
+      dockerfile: Dockerfile
+    entrypoint: ""
+    command: ["sh", "-c", "adduser -D git && ssh-keygen -A && exec /usr/sbin/sshd -D -e"]
     networks: [egress]
 
   # Attached to the internal egress-proxy network only, so it has no route to the internet
@@ -126,7 +140,7 @@ services:
       # Static IP: it runs the VCS reporter's clone commands, so the proxy allows it the VCS
       # clone ports - the same IP autoreporter gets in production.
       egress-proxy:
-        ipv4_address: "${VCS_EGRESS_CLIENT_IP:-10.228.0.10}"
+        ipv4_address: "${VCS_EGRESS_CLIENT_IP}"
 
   # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
   # in docker-compose.yaml), so the test runners join `backend` to reach them.

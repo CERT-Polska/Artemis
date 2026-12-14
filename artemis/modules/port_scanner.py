@@ -111,6 +111,12 @@ class TlsCheckResult(enum.Enum):
 
 def _tls_handshake_attempt(ip: str, port: int, domain: str, timeout: float) -> Tuple[TlsCheckResult, str]:
     """Returns the result of a single TLS handshake and, if it failed, a short description of why."""
+    assert is_ip_address(ip)
+
+    if Config.SSRF.SSRF_PROTECTION_ENABLED and ip_bad(ip):
+        self.log.info("Skipping _tls_handshake_attempt of %s due to SSRF protection", ip)
+        continue
+
     try:
         with ssrf_fence(), socket.create_connection((ip, port), timeout=timeout) as sock:
             with SSL_CONTEXT.wrap_socket(sock, server_hostname=domain):

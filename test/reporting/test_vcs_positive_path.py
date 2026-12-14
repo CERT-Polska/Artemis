@@ -15,8 +15,4 @@ class VCSAutoreporterPositivePathTest(BaseReportingTest):
         return reports_from_task_result(data, Language.en_US)  # type: ignore
 
     def test_public_repository_not_reported(self) -> None:
-        # The exposed .git/config points its remote at a real public repository
-        # (https://github.com/github-samples/.github), so the reporter's clone succeeds and
-        # the folder is not reported (the clone-failure path is covered by
-        # VCSAutoreporterIntegrationTest).
         self.assertEqual(self._reports(), [])

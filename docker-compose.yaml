@@ -18,14 +18,17 @@ x-logging:
         max-size: "20m"
         max-file: "1"
 
-# redis, postgres and s3mock are attached to the internal `backend` network only, so they have no
-# route to the internet. Every service that talks to them joins `backend` as well (and keeps
-# `default` for its own egress). Why the networks look this way: egress.txt
-x-default-backend-networks:
-  &default-backend-networks
-  networks: [default, backend]
-
+# What egress each service needs, and why the networks look this way: egress.txt
 networks:
+  egress:
+  egress-proxy:
+    internal: true
+    # Outside the Docker default address pools, so it can't collide with auto-assigned networks.
+    # The subnet is pinned because the proxy ACL grants port 22 by client source IP
+    # (SSH_EGRESS_CLIENT_IP).
+    ipam:
+      config:
+        - subnet: 10.228.0.0/24
   backend:
     internal: true
 
@@ -34,7 +37,7 @@ services:
     <<: *logging
     # Valkey (BSD-licensed Redis fork) - the service keeps the "redis" name so that hostnames and volumes stay unchanged
     image: valkey/valkey:9.1.4
-    networks: [backend]
+    networks: [backend, default]
     command: valkey-server --io-threads 4
     # Valkey saves the dataset on shutdown, which for a large task queue may take longer
     # than the default 10s after which Docker kills the container.
@@ -44,7 +47,7 @@ services:
       - data-redis:/data
 
   s3mock:
-    networks: [backend]
+    networks: [backend, default]
     image: adobe/s3mock:latest
     environment:
       - COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=bucket
@@ -63,9 +66,41 @@ services:
       retries: 10
       start_period: 10s
 
+  # Renders /etc/3proxy/3proxy.cfg into the shared volume (see egress.txt). One-shot, on no network,
+  # because the `proxy` image is distroless (no shell - docker exec into it gets nothing) and the
+  # config ACL includes SSRF_ADDITIONAL_BLOCKED_NETWORKS, unknown at build time. `auth iponly` in
+  # the rendered config is what makes 3proxy apply ACLs at all (with `auth none` IP-based ACLs
+  # are ignored).
+  proxy-config:
+    image: busybox:1.37.0-musl
+    entrypoint: ["/bin/sh", "/usr/local/bin/render_3proxy_config.sh"]
+    environment:
+      SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
+      # Must match the ipv4_address autoreporter gets on egress-proxy (same default below).
+      SSH_EGRESS_CLIENT_IP: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
+    volumes:
+      - proxy-config:/etc/3proxy
+      - ./docker/render_3proxy_config.sh:/usr/local/bin/render_3proxy_config.sh:ro
+      - ./artemis/blocked_networks.txt:/blocked_networks.txt:ro
+    network_mode: none
+
+  # 3proxy (not squid) serves both HTTP proxy and SOCKSv5 from one config, with the same
+  # destination ACL applied to both - clients without HTTP proxy support (ssh, e.g. git clones
+  # over ssh://) go through the SOCKS listener (see GIT_SSH_COMMAND in the VCS reporter).
+  proxy:
+    <<: *logging
+    image: 3proxy/3proxy:1.0.5
+    depends_on:
+      proxy-config:
+        condition: service_completed_successfully
+    volumes:
+      - proxy-config:/etc/3proxy:ro
+    networks: [egress-proxy, egress]
+    restart: always
+
   postgres:
     <<: *logging
-    networks: [backend]
+    networks: [backend, default]
     command: -c 'max_connections=2000'
     image: postgres:16
     restart: always
@@ -78,11 +113,20 @@ services:
       - data-postgres:/var/lib/postgresql/data
 
   autoreporter:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
+    networks:
+      backend:
+      # Static IP: the proxy allows port 22 (git clones over ssh://) only to this source.
+      egress-proxy:
+        ipv4_address: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always
     environment:
+      # EGRESS_PROXY_URL instead of http_proxy/https_proxy: those (either case) would be picked up
+      # by curl-based tools (git included), silently proxying places of the code not meant
+      # to be proxied.
+      EGRESS_PROXY_URL: "http://proxy:3128"
       CPE_NVD_DIR: /data/cpe-nvd
     volumes:
       - ./output/autoreporter/:/opt/output/autoreporter
@@ -90,20 +134,20 @@ services:
       - cpe-nvd-data:/data/cpe-nvd
 
   cleanup:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.cleanup'"
     env_file: .env
     restart: always
 
   metrics:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
     command: "python3 -m artemis.metrics"
 
   cpe-nvd-service:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.cpe_tools.cpe_main_process"
     env_file: .env
     environment:
@@ -113,7 +157,7 @@ services:
     restart: always
 
   autoarchiver:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     env_file: .env
     volumes:
       - ./archived-task-results/:/opt/archived-task-results/
@@ -121,10 +165,13 @@ services:
     restart: always
 
   web:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     env_file: .env
     ports: ["5000:5000"]
     restart: always
+    # backend (internal, so no egress) is needed to reach autoreporter - api.py proxies
+    # /api/build-html-message to http://autoreporter:5000/.
+    networks: [default, backend]
     volumes:
       - data-web:/data
       - ./output/autoreporter/:/opt/output/autoreporter
@@ -132,42 +179,42 @@ services:
       - ${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/
 
   karton-admin_panel_login_bruter:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.admin_panel_login_bruter"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-bruter:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.bruter"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-classifier:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.classifier"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-cve_lookup:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.cve_lookup"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-dangling-dns-detector:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.dangling_dns_detector"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-dashboard:
-    <<: [*logging, *default-backend-networks]
+    <<: *logging
     command: ["/wait-for-dependencies.sh", "karton-dashboard", "run", "--host", "0.0.0.0"]
     env_file: .env
     image: certpl/karton-dashboard:latest
@@ -185,119 +232,119 @@ services:
       - ./docker/wait-for-it.sh:/wait-for-it.sh:ro
 
   karton-device_identifier:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.device_identifier"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-directory_index:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.directory_index"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-dns_scanner:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.dns_scanner"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-domain_expiration_scanner:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.domain_expiration_scanner"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-drupal_scanner:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.drupal_scanner"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-example:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.example"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-ftp_bruter:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.ftp_bruter"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-humble:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.humble"
     env_file: .env
     restart: always
     volumes: [ "${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/" ]
 
   karton-identifier:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.webapp_identifier"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-ip_lookup:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.ip_lookup"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-joomla_extensions:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.joomla_extensions"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-joomla_scanner:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.joomla_scanner"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-logger:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.karton_logger"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/", "./karton-logs/:/karton-logs"]
 
   karton-mail_dns_scanner:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.mail_dns_scanner"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-mysql_bruter:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.mysql_bruter"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-ntlm_recon:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.ntlm_recon"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-nuclei:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.nuclei"
     labels:
       prometheus.port: "9001"
@@ -309,105 +356,105 @@ services:
       - data-nuclei-config:/root/.config/nuclei
 
   karton-nuclei-router:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.nuclei_router"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-port_scanner:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.port_scanner"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-postgresql_bruter:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.postgresql_bruter"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-removed_domain_existing_vhost:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.removed_domain_existing_vhost"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-reverse_dns:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.reverse_dns_lookup"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-robots:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.robots"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-scripts_unregistered_domains:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
     env_file: .env
     restart: always
     command: "python3 -m artemis.modules.scripts_unregistered_domains"
 
   karton-shodan_vulns:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.shodan_vulns"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-command_injection_detector:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.command_injection_detector"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-orm_injection_detector:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.orm_injection_detector"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-sql_injection_detector:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.sql_injection_detector"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-ssh_bad_keys:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.ssh_bad_keys"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-ssh_bruter:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.ssh_bruter"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-subdomain_enumeration:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.subdomain_enumeration"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-system:
-    <<: [*logging, *default-backend-networks]
+    <<: *logging
     entrypoint: ["/wait-for-dependencies.sh"]
     command: ["karton-system", "--setup-bucket", "--gc-interval", "14400"]
     env_file: .env
@@ -426,35 +473,38 @@ services:
     restart: always
 
   karton-vcs:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
+    networks: [backend, egress-proxy]
+    environment:
+      EGRESS_PROXY_URL: "http://proxy:3128"
     command: "python3 -m artemis.modules.vcs"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-wordpress_bruter:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.wordpress_bruter"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-wordpress_plugins:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.wordpress_plugins"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-wp_scanner:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.wp_scanner"
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-lfi_detector:
-    <<: [*logging, *artemis-build-or-image, *default-backend-networks]
+    <<: [*logging, *artemis-build-or-image]
     command: "python3 -m artemis.modules.lfi_detector"
     env_file: .env
     restart: always
@@ -467,3 +517,4 @@ volumes:
   data-redis:
   data-web:
   cpe-nvd-data:
+  proxy-config:

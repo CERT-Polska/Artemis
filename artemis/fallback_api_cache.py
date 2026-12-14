@@ -78,7 +78,15 @@ class FallbackAPICache:
         if not allow_unknown:
             assert found
 
-        response = FallbackAPICache.CACHE.get(url, headers=headers, timeout=Config.Limits.REQUEST_TIMEOUT_SECONDS)
+        kwargs = {}
+        if Config.Miscellaneous.EGRESS_PROXY_URL:
+            kwargs["proxies"] = {
+                "http": Config.Miscellaneous.EGRESS_PROXY_URL,
+                "https": Config.Miscellaneous.EGRESS_PROXY_URL,
+            }
+        response = FallbackAPICache.CACHE.get(
+            url, headers=headers, timeout=Config.Limits.REQUEST_TIMEOUT_SECONDS, **kwargs
+        )
 
         if found:
             if not found.validator(response.json()):

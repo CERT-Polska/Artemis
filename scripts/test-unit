@@ -69,6 +69,10 @@ docker compose -f docker-compose.test.yaml run test
 
 EXIT_CODE=$?
 
+# The egress-isolated runner verifies the vcs clone behavior without any route to the internet
+# except the proxy (see test/egress_isolated). It can only run after `up` created the networks.
+docker compose -f docker-compose.test.yaml run --rm --build test-egress-isolated || EXIT_CODE=1
+
 docker volume rm artemis_data-test-redis
 docker volume rm artemis_data-test-postgres
 docker volume rm artemis_data-test-mongodb

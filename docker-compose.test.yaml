@@ -6,8 +6,6 @@ services:
     entrypoint: ""
     env_file: env.test
     command: python -m unittest discover test.e2e
-    # env.test points at test-redis/postgres-test, which are on `backend` only.
-    networks: [default, backend]
     volumes:
       # We don't copy the test code into the image so that we don't pollute production image
       # with test data.
@@ -58,23 +56,74 @@ services:
       - ./test/:/opt/test/
       - data-test:/data/
       - ./docker/karton-test.ini:/etc/karton/karton.ini
-    networks: [default, backend]
+    # Most fixtures are not proxied yet, so they are in the `default` network, but the vcs
+    # positive-path test clones through the egress proxy, so it needs the `egress-proxy` network.
+    networks: [default, egress-proxy]
     depends_on:
       test-grafana:
         condition: service_healthy
 
-  # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
-  # in docker-compose.yaml), so the test runner joins `backend` to reach them - it keeps `default`
-  # for the fixtures and its own egress.
+  # Keep in line with the `proxy`/`proxy-config` services in docker-compose.yaml (duplicated because
+  # scripts/test-unit starts the test stack from this file alone). Differences: no logging/restart
+  # plumbing, and env_file: env.test - RUNNING_TESTS makes the rendered ACL skip 224.0.0.0/3, like
+  # ssrf.py does in-process.
+  proxy-config:
+    image: busybox:1.37.0-musl
+    entrypoint: ["/bin/sh", "/usr/local/bin/render_3proxy_config.sh"]
+    env_file: env.test
+    environment:
+      SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
+      # Must match the ipv4_address test-egress-isolated gets on egress-proxy (same default below).
+      SSH_EGRESS_CLIENT_IP: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
+    volumes:
+      - proxy-config:/etc/3proxy
+      - ./docker/render_3proxy_config.sh:/usr/local/bin/render_3proxy_config.sh:ro
+      - ./artemis/blocked_networks.txt:/blocked_networks.txt:ro
+    network_mode: none
+
+  proxy:
+    image: 3proxy/3proxy:1.0.5
+    depends_on:
+      proxy-config:
+        condition: service_completed_successfully
+    volumes:
+      - proxy-config:/etc/3proxy:ro
+    networks: [egress-proxy, egress]
+
+  # Attached to the internal egress-proxy network only, so it has no route to the internet
+  # except through the proxy - the egress the autoreporter has. The profile keeps it out of
+  # `up`; scripts/test-unit starts it with `compose run`, which activates the profile.
+  test-egress-isolated:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    entrypoint: ""
+    command: python -m unittest discover -t . -s test.egress_isolated
+    env_file: env.test
+    environment:
+      EGRESS_PROXY_URL: "http://proxy:3128"
+    profiles: [egress-isolated]
+    volumes:
+      - ./test/:/opt/test/
+    networks:
+      # Static IP: it runs the VCS reporter's clone commands, so the proxy allows it port 22 -
+      # the same IP autoreporter gets in production.
+      egress-proxy:
+        ipv4_address: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
+
+  # backend is declared in docker-compose.yaml (internal, so no egress). We dual-home the
+  # test infra on [default, backend] the same way prod dual-homes redis/postgres, so that
+  # services confined to backend (autoreporter, which env.test points at test-redis and
+  # postgres-test) can reach them.
   test-redis:
     image: valkey/valkey:9.1.4
-    networks: [backend]
+    networks: [default, backend]
 
   postgres-test:
     image: postgres
     restart: always
     shm_size: 256mb
-    networks: [backend]
+    networks: [default, backend]
     environment:
       POSTGRES_DB: artemis
       POSTGRES_USER: postgres
@@ -482,6 +531,7 @@ services:
 
 volumes:
   data-test:
+  proxy-config:
 
 networks:
   # A reserved, but non-private IP range, as (some) modules are not allowed to connect to local
@@ -493,6 +543,13 @@ networks:
       config:
         - subnet: 240.0.0.0/24
   # Declared so that the stack is self-contained when run without docker-compose.yaml (where the
-  # same network is declared).
+  # same networks are declared).
   backend:
     internal: true
+  egress-proxy:
+    internal: true
+    # Same as in docker-compose.yaml - the proxy ACL grants port 22 by client source IP.
+    ipam:
+      config:
+        - subnet: 10.228.0.0/24
+  egress:

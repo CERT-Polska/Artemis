@@ -75,10 +75,16 @@ class HTTPResponse:
         # Computed once per response and cached: callers read .content several times
         # and re-decoding the content bytes on each access is pure waste.
         if self.encoding and self.encoding != "binary":
-            return self.content_bytes.decode(self.encoding, errors="ignore")
-        else:
-            encoding = chardet.detect(self.content_bytes)["encoding"] or "utf-8"
+            try:
+                return self.content_bytes.decode(self.encoding, errors="ignore")
+            except LookupError:
+                pass
+
+        encoding = chardet.detect(self.content_bytes).get("encoding") or "utf-8"
+        try:
             return self.content_bytes.decode(encoding, errors="ignore")
+        except LookupError:
+            return self.content_bytes.decode("utf-8", errors="ignore")
 
 
 def _skip_redirect_body(response: requests.Response, *args: Any, **kwargs: Any) -> requests.Response:

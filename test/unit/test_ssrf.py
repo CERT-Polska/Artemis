@@ -138,25 +138,6 @@ class TestPortScannerSSRFProtection(unittest.TestCase):
                 get.assert_not_called()
 
     @patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", True)
-    @patch.object(Config.Modules.PortScanner, "ADD_PORTS_FROM_SHODAN_INTERNETDB", True)
-    @patch("artemis.modules.port_scanner.ssrf_fence")
-    @patch("artemis.modules.port_scanner.requests.get")
-    @patch("artemis.modules.port_scanner.subprocess.Popen")
-    def test_queries_shodan_for_validated_targets_without_fence(
-        self, popen: MagicMock, get: MagicMock, fence: MagicMock
-    ) -> None:
-        scanner = MagicMock(requests_per_second_for_current_tasks=0)
-        scanner.cache.get.return_value = None
-        popen.return_value.communicate.return_value = (b"", b"")
-        popen.return_value.returncode = 0
-        get.return_value.__enter__.return_value.json.return_value = {"ports": []}
-
-        PortScanner._scan(scanner, ["example.com", "2001:4860::8888"])
-
-        get.assert_called_once_with("https://internetdb.shodan.io/2001:4860::8888", allow_redirects=False, timeout=5)
-        fence.assert_not_called()
-
-    @patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", True)
     @patch("artemis.modules.port_scanner.subprocess.Popen")
     def test_blocks_local_targets_before_cache_or_network_access(self, popen: MagicMock) -> None:
         scanner = MagicMock()

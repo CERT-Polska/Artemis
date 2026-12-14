@@ -143,6 +143,7 @@ def request(
             LOGGER.debug("%s %s", method_name, url)
 
         response = None
+        log_url = url_parsed._replace(netloc=url_parsed.netloc.rsplit("@", 1)[-1], query="", fragment="")
         try:
             with ssrf_fence():
                 if (
@@ -166,13 +167,12 @@ def request(
                     hooks={"response": _skip_redirect_body} if allow_redirects else None,
                 )
 
-            log_url = url_parsed._replace(netloc=url_parsed.netloc.rsplit("@", 1)[-1], query="", fragment="")
             if logger is not None:
                 logger.info(
-                    "HTTP_REQUEST method=%s url=%r status=%s",
+                    "HTTP_REQUEST method=%s status=%s url=%r",
                     method_name.upper(),
-                    log_url.geturl(),
                     response.status_code,
+                    log_url.geturl(),
                 )
 
             # Handling situations where the response is very long, which is not handled by requests timeout
@@ -196,7 +196,8 @@ def request(
         except Exception as e:
             if logger is not None:
                 logger.info(
-                    "HTTP_REQUEST method=%s url=%r exception=%s",
+                    "HTTP_REQUEST method=%s exc_class=%s url=%r exception=%s",
+                    e.__class__.__name__
                     method_name.upper(),
                     log_url.geturl(),
                     repr(e),

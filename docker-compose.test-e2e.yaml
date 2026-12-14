@@ -17,6 +17,9 @@ services:
       - ./docker/karton-test.ini:/etc/karton/karton.ini
       - ./test/e2e/data/blocklist_modules_test.yml:/opt/test/e2e/data/blocklist_modules_test.yml:ro
 
+  autoreporter:
+    env_file: env.test
+
   karton-bruter:
     <<: *artemis-build
     env_file: env.test

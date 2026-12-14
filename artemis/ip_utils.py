@@ -40,3 +40,24 @@ def to_ip_range(data: str) -> Optional[List[str]]:
         except ValueError:
             return None
     return None
+
+
+def is_ip_in_range(ip: str, data: str) -> bool:
+    """Same as `ip in (to_ip_range(data) or [])`, without building the whole list."""
+    if not is_ip_address(ip) or ":" in ip or ":" in data:
+        return False
+    address = ipaddress.IPv4Address(ip)
+
+    if "-" in data:
+        start_ip_str, end_ip_str = (part.strip() for part in data.split("-", 1))
+        if not is_ip_address(start_ip_str) or not is_ip_address(end_ip_str):
+            return False
+        return ipaddress.IPv4Address(start_ip_str) <= address <= ipaddress.IPv4Address(end_ip_str)
+    if "/" in data:
+        if not is_ip_address(data.split("/", 1)[0].strip()):
+            return False
+        try:
+            return address in ipaddress.ip_network(data.strip(), strict=False)
+        except ValueError:
+            return False
+    return False

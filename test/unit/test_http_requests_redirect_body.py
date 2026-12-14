@@ -128,5 +128,5 @@ class RedirectBodyTest(unittest.TestCase):
         self.assertTrue(response.is_redirect)
         self.assertEqual(
             [record.getMessage() for record in logs.records],
-            [f"HTTP_STATUS status=200 method=GET url='{self.base_url}/small-redirect'"],
+            [f"HTTP_REQUEST method=GET status=200 url='{self.base_url}/small-redirect'"],
         )

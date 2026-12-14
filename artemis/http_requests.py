@@ -143,37 +143,30 @@ def request(
         else:
             LOGGER.debug("%s %s", method_name, url)
 
-        with ssrf_fence():
-            if (
-                Config.SSRF.SSRF_PROTECTION_ENABLED
-                and url_parsed.hostname
-                and is_ip_address(url_parsed.hostname)
-                and ip_bad(url_parsed.hostname)
-            ):
-                raise SSRFDetected()
-
-            response = getattr(session, method_name)(
-                url,
-                allow_redirects=allow_redirects,
-                data=data,
-                cookies=cookies,
-                verify=False,
-                stream=True,
-                timeout=timeout if timeout is not None else Config.Limits.REQUEST_TIMEOUT_SECONDS,
-                headers=headers,
-                proxies=proxies,
-                # With allow_redirects=False the 3xx response is the result, so its body must stay readable.
-                hooks={"response": _skip_redirect_body} if allow_redirects else None,
-            )
-
+        response = None
+        log_url = url_parsed._replace(netloc=url_parsed.netloc.rsplit("@", 1)[-1], query="", fragment="")
         try:
-            if logger is not None:
-                log_url = url_parsed._replace(netloc=url_parsed.netloc.rsplit("@", 1)[-1], query="", fragment="")
-                logger.info(
-                    "HTTP_STATUS status=%d method=%s url=%r",
-                    response.status_code,
-                    method_name.upper(),
-                    log_url.geturl(),
+            with ssrf_fence():
+                if (
+                    Config.SSRF.SSRF_PROTECTION_ENABLED
+                    and url_parsed.hostname
+                    and is_ip_address(url_parsed.hostname)
+                    and ip_bad(url_parsed.hostname)
+                ):
+                    raise SSRFDetected()
+
+                response = getattr(session, method_name)(
+                    url,
+                    allow_redirects=allow_redirects,
+                    data=data,
+                    cookies=cookies,
+                    verify=False,
+                    stream=True,
+                    timeout=timeout if timeout is not None else Config.Limits.REQUEST_TIMEOUT_SECONDS,
+                    headers=headers,
+                    proxies=proxies,
+                    # With allow_redirects=False the 3xx response is the result, so its body must stay readable.
+                    hooks={"response": _skip_redirect_body} if allow_redirects else None,
                 )
 
             # Handling situations where the response is very long, which is not handled by requests timeout
@@ -186,6 +179,14 @@ def request(
                 if len(result) >= max_size:
                     break
 
+            if logger is not None:
+                logger.info(
+                    "HTTP_REQUEST method=%s status=%s url=%r",
+                    method_name.upper(),
+                    response.status_code,
+                    log_url.geturl(),
+                )
+
             return HTTPResponse(
                 status_code=response.status_code,
                 content_bytes=result[:max_size],
@@ -194,8 +195,18 @@ def request(
                 url=response.url,
                 headers=response.headers,
             )
+        except Exception as e:
+            if logger is not None:
+                logger.info(
+                    "HTTP_REQUEST method=%s exc_class=%s url=%r",
+                    method_name.upper(),
+                    e.__class__.__name__,
+                    log_url.geturl(),
+                )
+            raise
         finally:
-            response.close()
+            if response is not None:
+                response.close()
 
     return throttle_request(_internal_request, requests_per_second)  # type: ignore
 

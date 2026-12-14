@@ -245,10 +245,9 @@ class PortScanner(ArtemisBase):
             lines = [line for line in lines if line]
             found_ports: Dict[str, List[str]] = collections.defaultdict(list)
 
-            submitted_ips = set(new_target_ips)
             for line in lines:
                 ip, port_str = line.rsplit(":", 1)
-                if protect_local_networks and ip not in submitted_ips:
+                if protect_local_networks and ip not in new_target_ips:
                     continue
                 found_ports[ip].append(port_str)
 

@@ -256,7 +256,6 @@ class PortScanner(ArtemisBase):
                     try:
                         with requests.get(
                             "https://internetdb.shodan.io/" + new_target_ip,
-                            allow_redirects=False,
                             timeout=5,
                         ) as response:
                             response.raise_for_status()

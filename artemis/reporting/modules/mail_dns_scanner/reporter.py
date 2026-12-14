@@ -18,6 +18,14 @@ from artemis.reporting.base.reporter import Reporter
 from artemis.reporting.base.templating import ReportEmailTemplateFragment
 from artemis.reporting.utils import get_top_level_target
 
+# Many scanned domains use OVH's shared SPF configuration, which their operators cannot change.
+# Suppress these recurring warnings to reduce noise in large-scale scans.
+SPF_WARNINGS_TO_SKIP = {
+    f"Error when processing {host}: The ptr mechanism should not be used{separator} (RFC 7208 § 5.5)"
+    for host in ("mail.ovh.net", "mail-out.ovh.net")
+    for separator in ("", " -")
+}
+
 SSL_ERRORS_TO_SKIP = [
     "Delivery not authorized / Not A or AAA record",
     "Certificate error: unable to get local issuer certificate",
@@ -125,6 +133,9 @@ class MailDNSScannerReporter(Reporter):
             # Process SPF warnings
             if spf.get("warnings"):
                 for warning in spf["warnings"]:
+                    if warning in SPF_WARNINGS_TO_SKIP:
+                        continue
+
                     messages_with_targets.append(
                         MessageWithTarget(
                             message=warning, target=task_result["payload"]["domain"], type="SPF", is_warning=True

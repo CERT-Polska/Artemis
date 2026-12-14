@@ -6,6 +6,8 @@ services:
     entrypoint: ""
     env_file: env.test
     command: python -m unittest discover test.e2e
+    # env.test points at test-redis/postgres-test, which are on `backend` only.
+    networks: [default, backend]
     volumes:
       # We don't copy the test code into the image so that we don't pollute production image
       # with test data.
@@ -58,7 +60,7 @@ services:
       - ./docker/karton-test.ini:/etc/karton/karton.ini
     # Most fixtures are not proxied yet, so they are in the `default` network, but the vcs
     # positive-path test clones through the egress proxy, so it needs the `egress-proxy` network.
-    networks: [default, egress-proxy]
+    networks: [default, backend, egress-proxy]
     depends_on:
       test-grafana:
         condition: service_healthy
@@ -111,19 +113,17 @@ services:
       egress-proxy:
         ipv4_address: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
 
-  # backend is declared in docker-compose.yaml (internal, so no egress). We dual-home the
-  # test infra on [default, backend] the same way prod dual-homes redis/postgres, so that
-  # services confined to backend (autoreporter, which env.test points at test-redis and
-  # postgres-test) can reach them.
+  # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
+  # in docker-compose.yaml), so the test runners join `backend` to reach them.
   test-redis:
     image: valkey/valkey:9.1.4
-    networks: [default, backend]
+    networks: [backend]
 
   postgres-test:
     image: postgres
     restart: always
     shm_size: 256mb
-    networks: [default, backend]
+    networks: [backend]
     environment:
       POSTGRES_DB: artemis
       POSTGRES_USER: postgres

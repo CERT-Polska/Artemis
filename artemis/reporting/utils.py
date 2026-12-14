@@ -3,11 +3,10 @@ import urllib.parse
 from socket import getservbyname, getservbyport
 from typing import Any, Dict
 
-from karton.core import Task
-
 from artemis import http_requests, task_utils
 from artemis.config import Config
 from artemis.domains import is_subdomain
+from karton.core import Task
 
 
 def get_target_url(task_result: Dict[str, Any]) -> str:
@@ -85,11 +84,10 @@ def add_port_to_url(url: str) -> str:
 
 @functools.lru_cache(maxsize=8192)
 def cached_get(url: str, **kwargs: Any) -> http_requests.HTTPResponse:
-    if Config.Miscellaneous.EGRESS_PROXY_URL:
-        kwargs["proxies"] = {
-            "http": Config.Miscellaneous.EGRESS_PROXY_URL,
-            "https": Config.Miscellaneous.EGRESS_PROXY_URL,
-        }
+    """Cached HTTP GET.
+
+    Please keep in mind that the requests will not be proxied
+    and will leak information about what you are testing."""
     return http_requests.get(url, **kwargs)
 
 

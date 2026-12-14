@@ -196,11 +196,10 @@ def request(
         except Exception as e:
             if logger is not None:
                 logger.info(
-                    "HTTP_REQUEST method=%s exc_class=%s url=%r exception=%s",
+                    "HTTP_REQUEST method=%s exc_class=%s url=%r",
                     method_name.upper(),
                     e.__class__.__name__,
                     log_url.geturl(),
-                    repr(e),
                 )
             raise
         finally:

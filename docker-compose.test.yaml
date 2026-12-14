@@ -489,7 +489,8 @@ networks:
       driver: default
       config:
         - subnet: 240.0.0.0/24  # use a reserved, but non-private IP range, as (some) modules are not allowed to connect to local networks
-  # Declared so that the stack is self-contained when run without docker-compose.yaml (where the
-  # same network is declared).
+  # Declared because scripts/test-unit runs the stack from this file alone - services here
+  # reference `backend`, and compose rejects references to undeclared networks. internal: true
+  # matches docker-compose.yaml, so the merge in the e2e tests (scripts/test-e2e) is trivial.
   backend:
     internal: true

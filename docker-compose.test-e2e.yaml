@@ -4,6 +4,10 @@ x-artemis-build:
      context: .
      dockerfile: docker/Dockerfile
 
+# This file is only ever merged on top of the other two (scripts/test-e2e runs
+# -f docker-compose.test.yaml -f docker-compose.yaml -f docker-compose.test-e2e.yaml),
+# so services here inherit their `networks` from those files.
+
 services:
   web:
     env_file: env.test

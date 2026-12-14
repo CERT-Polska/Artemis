@@ -21,7 +21,7 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi_csrf_protect import CsrfProtect
-from karton.core.backend import KartonBackend
+from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 from karton.core.inspect import KartonState
 from karton.core.task import TaskPriority, TaskState
@@ -30,6 +30,7 @@ from starlette.datastructures import Headers
 
 from artemis import auth, csrf
 from artemis.binds import TaskType
+from artemis.cleanup import OLD_MODULES
 from artemis.config import Config
 from artemis.db import DB, ColumnOrdering, ReportGenerationTaskStatus, TaskFilter
 from artemis.json_utils import JSONEncoderAdditionalTypes
@@ -56,6 +57,8 @@ from artemis.utils import TAG_WITHOUT_PATH_SEPARATORS
 router = APIRouter()
 db = DB()
 redis = Redis.from_url(Config.Data.REDIS_CONN_STR)
+
+FRONTEND_SERVICE_INFO = KartonServiceInfo.create(identity="artemis.frontend")
 
 
 def whitelist_proxy_request_headers(headers: Headers) -> Dict[str, str]:
@@ -151,7 +154,7 @@ def get_root(request: Request, csrf_protect: CsrfProtect = Depends()) -> Respons
     has_analyses = len(list(db.get_paginated_analyses(0, 1, [ColumnOrdering("target", True)]).data)) > 0
     has_finished_analyses = False
 
-    num_pending_tasks = get_num_pending_tasks(KartonBackend(config=KartonConfig()))
+    num_pending_tasks = get_num_pending_tasks(KartonBackend(config=KartonConfig(), service_info=FRONTEND_SERVICE_INFO))
 
     for analysis in db.list_analysis():
         if analysis["id"] not in num_pending_tasks or num_pending_tasks[analysis["id"]] == 0:
@@ -170,18 +173,27 @@ def get_root(request: Request, csrf_protect: CsrfProtect = Depends()) -> Respons
     )
 
 
+def _get_add_form_module_context() -> Dict[str, Any]:
+    return {
+        "binds": sorted(
+            (bind for bind in get_binds_that_can_be_disabled() if bind.identity not in OLD_MODULES),
+            key=lambda bind: bind.identity.lower(),
+        ),
+        "modules_disabled_by_default": [
+            module for module in Config.Miscellaneous.MODULES_DISABLED_BY_DEFAULT if module not in OLD_MODULES
+        ],
+    }
+
+
 @router.get("/add", include_in_schema=False)
 def get_add_form(request: Request, csrf_protect: CsrfProtect = Depends()) -> Response:
-    binds = sorted(get_binds_that_can_be_disabled(), key=lambda bind: bind.identity.lower())
-
     return csrf.csrf_form_template_response(
         "add.jinja2",
         {
             "request": request,
-            "binds": binds,
             "priority": TaskPriority.NORMAL.value,
             "priorities": list(TaskPriority),
-            "modules_disabled_by_default": Config.Miscellaneous.MODULES_DISABLED_BY_DEFAULT,
+            **_get_add_form_module_context(),
         },
         csrf_protect,
     )
@@ -236,19 +248,17 @@ async def post_add(
                             validation_messages.append(f"Module {bind.identity} requires {dependency} to be enabled")
 
     if validation_messages:
-        binds = sorted(get_binds_that_can_be_disabled(), key=lambda bind: bind.identity.lower())
         return csrf.csrf_form_template_response(
             "add.jinja2",
             {
                 "validation_message": ", ".join(validation_messages),
                 "request": request,
-                "binds": binds,
                 "priority": priority,
                 "priorities": list(TaskPriority),
                 "tasks": total_list,
                 "tag": tag or "",
                 "disabled_modules": disabled_modules,
-                "modules_disabled_by_default": Config.Miscellaneous.MODULES_DISABLED_BY_DEFAULT,
+                **_get_add_form_module_context(),
             },
             csrf_protect,
         )
@@ -395,12 +405,9 @@ async def post_export(
 @csrf.validate_csrf
 async def post_remove_finished_analyses(request: Request, csrf_protect: CsrfProtect = Depends()) -> Response:
     def _remove_finished_analyses() -> None:
-        karton_state = KartonState(backend=KartonBackend(config=KartonConfig()))
+        karton_state = KartonState(backend=KartonBackend(config=KartonConfig(), service_info=FRONTEND_SERVICE_INFO))
         for analysis in db.list_analysis():
-            if (
-                analysis["id"] not in karton_state.analyses
-                or len(karton_state.analyses[analysis["id"]].pending_tasks) == 0
-            ):
+            if len(karton_state.get_analysis(analysis["id"]).tasks) == 0:
                 db.delete_analysis(analysis["id"])
 
     await asyncio.to_thread(_remove_finished_analyses)
@@ -414,7 +421,7 @@ async def post_remove_pending_tasks(
 ) -> Response:
     def _remove_pending_tasks() -> None:
         db.mark_analysis_as_stopped(analysis_id)
-        backend = KartonBackend(config=KartonConfig())
+        backend = KartonBackend(config=KartonConfig(), service_info=FRONTEND_SERVICE_INFO)
         for task in backend.get_all_tasks():
             if task.root_uid == analysis_id:
                 backend.delete_task(task)
@@ -429,7 +436,7 @@ def get_pending_tasks(request: Request, analysis_id: str) -> Response:
     if not analysis:
         raise HTTPException(status_code=404, detail="Analysis not found")
 
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=FRONTEND_SERVICE_INFO)
 
     tasks = []
     for task in backend.get_all_tasks():
@@ -621,7 +628,7 @@ def get_analyses_table(
     search_query = _get_search_query(request)
 
     result = db.get_paginated_analyses(start, length, ordering, search_query=search_query)
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=FRONTEND_SERVICE_INFO)
     num_pending_tasks = get_num_pending_tasks(backend)
     all_bind_identities = {bind.identity for bind in backend.get_binds()}
     disableable_bind_identities = {bind.identity for bind in get_binds_that_can_be_disabled()}

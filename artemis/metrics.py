@@ -2,7 +2,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Generator
 
-from karton.core.backend import KartonBackend, KartonMetrics
+from karton.core.backend import KartonBackend, KartonMetrics, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 from prometheus_client import (
     GC_COLLECTOR,
@@ -35,7 +35,7 @@ class ArtemisMetricsCollector(Collector):
     def __init__(self) -> None:
         # We check the backend redis queue length directly to avoid the long runtimes of
         # KartonState.get_all_tasks()
-        self.backend = KartonBackend(config=KartonConfig())
+        self.backend = KartonBackend(config=KartonConfig(), service_info=KartonServiceInfo.create("artemis.metrics"))
 
     def collect(self) -> Generator[GaugeMetricFamily, None, None]:
         yield GaugeMetricFamily(

@@ -1,8 +1,10 @@
+import logging
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from artemis import http_requests
 from artemis.config import Config
@@ -31,9 +33,10 @@ class _RedirectHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def do_GET(self) -> None:
-        if self.path == "/large-redirect":
+        path = urlsplit(self.path).path
+        if path == "/large-redirect":
             self._send_large_redirect()
-        elif self.path == "/small-redirect":
+        elif path == "/small-redirect":
             self._send(302, SMALL_REDIRECT_BODY, location="/final")
         else:
             self._send(200, b"final page")
@@ -113,3 +116,17 @@ class RedirectBodyTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.content_bytes, SMALL_REDIRECT_BODY)
+
+    def test_status_log_uses_supplied_logger_and_sanitized_url(self) -> None:
+        logger = logging.getLogger("test.http_status")
+        url = f"http://user:password@127.0.0.1:{self.server.server_port}/small-redirect?token=secret#fragment"
+
+        with self.assertLogs(logger, level="INFO") as logs:
+            response = http_requests.get(url, logger=logger, requests_per_second=0)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.is_redirect)
+        self.assertEqual(
+            [record.getMessage() for record in logs.records],
+            [f"HTTP_STATUS status=200 method=GET url='{self.base_url}/small-redirect'"],
+        )

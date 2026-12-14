@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Type
 import aiohttp
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, Response
-from karton.core.backend import KartonBackend
+from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 from karton.core.task import TaskPriority as KartonTaskPriority
 from pydantic import BaseModel
@@ -19,8 +19,9 @@ from artemis.blocklist import (
     load_blocklist,
     should_block_scanning,
 )
+from artemis.cleanup import OLD_MODULES
 from artemis.config import Config
-from artemis.db import DB, ColumnOrdering, TaskFilter, TaskPriority
+from artemis.db import DB, ColumnOrdering, TaskFilter
 from artemis.frontend import build_export_zip_response
 from artemis.karton_utils import get_binds_that_can_be_disabled, get_num_pending_tasks
 from artemis.modules.base.module_runtime_configuration import (
@@ -55,6 +56,8 @@ if Config.Miscellaneous.BLOCKLIST_FILE:
     BLOCKLIST = load_blocklist(Config.Miscellaneous.BLOCKLIST_FILE)
 else:
     BLOCKLIST = []
+
+API_SERVICE_INFO = KartonServiceInfo.create(identity="artemis.api")
 
 
 class ReportGenerationTaskModel(BaseModel):
@@ -126,11 +129,19 @@ def add(
     else:
         module_runtime_configurations = {}
 
+    try:
+        karton_priority = KartonTaskPriority(priority)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid priority: {priority}. Supported priorities: {', '.join(supported.value for supported in KartonTaskPriority)}",
+        )
+
     task_ids = create_tasks(
         targets,
         tag,
         disabled_modules=disabled_modules,
-        priority=KartonTaskPriority(priority),
+        priority=karton_priority,
         requests_per_second_override=requests_per_second_override,
         module_runtime_configurations=module_runtime_configurations,
     )
@@ -141,7 +152,7 @@ def add(
 @router.get("/analyses", dependencies=[Depends(verify_api_token)])
 def list_analysis(tag: Optional[str] = None) -> list[Dict[str, Any]]:
     """Returns the list of analysed targets. Any scanned target would be listed here."""
-    num_pending_tasks = get_num_pending_tasks(KartonBackend(config=KartonConfig()))
+    num_pending_tasks = get_num_pending_tasks(KartonBackend(config=KartonConfig(), service_info=API_SERVICE_INFO))
     if tag:
         analyses = db.get_analyses_by_tag(tag)
     else:
@@ -151,22 +162,16 @@ def list_analysis(tag: Optional[str] = None) -> list[Dict[str, Any]]:
     return analyses
 
 
-@router.get("/analyses/reprioritize/{analysis_id}", dependencies=[Depends(verify_api_token)])
-def reprioritize_analysis(analysis_id: str, new_priority: TaskPriority) -> Dict[str, bool]:
-    """Enqueue a request to reprioritize a given analysis. The priority will be changed for all tasks of the analysis. Change might take some time to be reflected in the system."""
-    db.set_analysis_desired_priority(analysis_id, new_priority)
-    return {"ok": True}
-
-
 @router.get("/get-modules-that-can-be-disabled", dependencies=[Depends(verify_api_token)])
 def get_binds_that_can_be_disabled_endpoint() -> list[dict[str, str]]:
     """Returns the list of modules that can be disabled when adding a new scanning task."""
     return [
         {
             "identity": bind.identity,
-            "info": render_markdown(dedent(bind.info)),
+            "info": render_markdown(dedent(bind.info or "")),
         }
         for bind in get_binds_that_can_be_disabled()
+        if bind.identity not in OLD_MODULES
     ]
 
 
@@ -175,7 +180,7 @@ def num_queued_tasks(karton_names: Optional[list[str]] = None) -> int:
     """Return the number of queued tasks for all or only some kartons."""
     # We check the backend redis queue length directly to avoid the long runtimes of
     # KartonState.get_all_tasks()
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=API_SERVICE_INFO)
 
     if karton_names:
         sum_all = 0
@@ -189,8 +194,8 @@ def num_queued_tasks(karton_names: Optional[list[str]] = None) -> int:
 @router.get("/task-results", dependencies=[Depends(verify_api_token)])
 def get_task_results(
     only_interesting: bool = True,
-    page: int = 1,
-    page_size: int = 100,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(100, ge=1, le=1000),
     analysis_id: Optional[str] = None,
     search: Optional[str] = None,
 ) -> list[Dict[str, Any]]:
@@ -207,7 +212,7 @@ def get_task_results(
 
 @router.post("/stop-and-delete-analysis", dependencies=[Depends(verify_api_token)])
 def stop_and_delete_analysis(analysis_id: str) -> Dict[str, bool]:
-    backend = KartonBackend(config=KartonConfig())
+    backend = KartonBackend(config=KartonConfig(), service_info=API_SERVICE_INFO)
 
     for task in backend.get_all_tasks():
         if task.root_uid == analysis_id:
@@ -353,13 +358,21 @@ async def post_export(
     skip_suspicious_reports: bool = Body(False),
 ) -> Dict[str, Any]:
     """Create a new export. An export is a request to create human-readable messages that may be sent to scanned entities."""
+    try:
+        export_language = Language(language)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported language: {language}. Supported languages: {', '.join(supported.value for supported in Language)}",
+        )
+
     await asyncio.to_thread(
         db.create_report_generation_task,
         skip_previously_exported=skip_previously_exported,
         tag=tag,
         comment=comment,
         custom_template_arguments=custom_template_arguments,
-        language=Language(language),
+        language=export_language,
         skip_hooks=skip_hooks,
         include_only_results_since=include_only_results_since,
         skip_suspicious_reports=skip_suspicious_reports,

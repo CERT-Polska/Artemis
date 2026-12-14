@@ -17,9 +17,6 @@ import urllib.parse
 from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar
 
 import timeout_decorator
-from karton.core import Karton, Task
-from karton.core.backend import KartonMetrics
-from karton.core.task import TaskState as KartonTaskState
 from multiprocessing_logging import install_mp_handler
 from publicsuffixlist import PublicSuffixList
 from redis import Redis, TimeoutError
@@ -54,6 +51,9 @@ from artemis.task_utils import (
 )
 from artemis.utils import throttle_request
 from artemis.widely_used_ip_ranges import is_widely_used_ip
+from karton.core import Karton, Task
+from karton.core.backend import KartonMetrics
+from karton.core.task import TaskState as KartonTaskState
 
 REDIS = Redis.from_url(Config.Data.REDIS_CONN_STR)
 PUBLIC_SUFFIX_LIST = PublicSuffixList()
@@ -236,7 +236,7 @@ class ArtemisBase(Karton):
         """
         if Config.Modules.PlaceholderPageContent.ENABLE_PLACEHOLDER_PAGE_DETECTOR:
             placeholder_page = PlaceholderPageDetector()
-            if placeholder_page.is_placeholder(domain):
+            if placeholder_page.is_placeholder(domain, logger=self.log):
                 return False
 
         return self.check_domain_exists(domain)
@@ -455,7 +455,7 @@ class ArtemisBase(Karton):
 
             queue_id = int(REDIS.get(f"queue_id-{self.identity}") or 0)
 
-            for i, queue in list(enumerate(self.backend.get_queue_names(self.identity)))[queue_id:]:
+            for i, queue in list(enumerate(self.backend.get_queue_names(self.identity)))[queue_id:]:  # type: ignore
                 if i > queue_id:
                     REDIS.set(f"queue_position-{self.identity}", 0)
 
@@ -464,7 +464,7 @@ class ArtemisBase(Karton):
                 if self.lock_target:
                     REDIS.set(f"queue_id-{self.identity}", i)
                 for i_from_queue_position, item in enumerate(
-                    self.backend.redis.lrange(queue, original_queue_position, -1)
+                    self.backend.redis.lrange(queue, original_queue_position, -1)  # type: ignore
                 ):
                     i = i_from_queue_position + original_queue_position
 
@@ -474,7 +474,7 @@ class ArtemisBase(Karton):
                     task = self.backend.get_task(item)
 
                     if task is None:
-                        self.backend.redis.lrem(queue, 1, item)
+                        self.backend.redis.lrem(queue, 1, item)  # type: ignore
                         continue
 
                     task_batch_group_key = self.get_batch_group_key(task)
@@ -512,7 +512,7 @@ class ArtemisBase(Karton):
                                     len(tasks),
                                     num_tasks,
                                 )
-                                self.backend.redis.lrem(queue, 1, item)
+                                self.backend.redis.lrem(queue, 1, item)  # type: ignore
                                 if len(tasks) >= num_tasks:
                                     break
                         except (TimeoutError, FailedToAcquireLockException):
@@ -528,7 +528,7 @@ class ArtemisBase(Karton):
                         locks.append(None)
                         if len(tasks) == 1:
                             selected_batch_group_key = task_batch_group_key
-                        self.backend.redis.lrem(queue, 1, item)
+                        self.backend.redis.lrem(queue, 1, item)  # type: ignore
                         if len(tasks) >= num_tasks:
                             break
                 if len(tasks) > 0:
@@ -968,6 +968,7 @@ class ArtemisBase(Karton):
                 "http": Config.Miscellaneous.EGRESS_PROXY_URL,
                 "https": Config.Miscellaneous.EGRESS_PROXY_URL,
             }
+        kwargs.setdefault("logger", self.log)
         return getattr(http_requests, method)(*args, **kwargs)  # type: ignore
 
     def throttle_request(self, f: Callable[[], Any]) -> Any:

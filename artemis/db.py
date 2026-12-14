@@ -627,7 +627,7 @@ class DB:
         return result
 
     def task_to_dict(self, task: Task) -> Dict[str, Any]:
-        return task.to_dict()
+        return dict(task.to_dict())
 
     def take_single_report_generation_task(self) -> Optional[ReportGenerationTask]:
         with self.session() as session:

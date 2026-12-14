@@ -6,12 +6,11 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Callable, List, Optional, Set
 
 import idna
 import yaml
-from karton.core import Consumer, Task
-from karton.core.config import Config as KartonConfig
+from karton.core import Task
 from karton.core.task import TaskPriority
 from publicsuffixlist import PublicSuffixList
 
@@ -48,9 +47,6 @@ class SubdomainEnumeration(ArtemisBase):
     def __init__(self, db: Optional[DB] = None, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
         super().__init__(db, *args, **kwargs)
 
-        # before we migrate the tasks, let's create binds to make sure the new tasks will hit the queue of this module
-        self.backend.register_bind(self._bind)
-
         self._ensure_subfinder_provider_config()
 
         subdomains_to_brute_force_set = set()
@@ -61,42 +57,6 @@ class SubdomainEnumeration(ArtemisBase):
                     if not line.startswith("#"):
                         subdomains_to_brute_force_set.add(line.strip())
         self._subdomains_to_brute_force = list(subdomains_to_brute_force_set)
-
-        with self.lock:
-            old_modules = ["crtsh", "gau"]
-
-            if len({bind.identity for bind in self.backend.get_binds()} & set(old_modules)) > 0:
-                for old_task in self.backend.iter_all_tasks(parse_resources=False):
-                    if old_task.receiver in old_modules and old_task.payload.get("source", None) != "migration":
-                        self.log.info(f"Moving task from {old_task.receiver} to {self.identity}")
-                        new_task = Task(
-                            {"type": TaskType.DOMAIN.value},
-                            payload={
-                                "domain": old_task.payload["domain"],
-                                "source": "migration",
-                            },
-                        )
-
-                        self.add_task(old_task, new_task)
-                        self.backend.delete_task(old_task)
-
-                for old_module in old_modules:
-
-                    class KartonDummy(Consumer):
-                        """
-                        This karton has been replaced with subdomain_enumeration.
-                        """
-
-                        identity = old_module
-                        persistent = False
-                        filters: List[Dict[str, Any]] = []
-
-                        def process(self, task: Task) -> None:
-                            pass
-
-                    karton = KartonDummy(config=KartonConfig())
-                    karton._shutdown = True
-                    karton.loop()
 
     def _should_filter_subdomain(self, domain: str) -> bool:
         """Some subdomain sources return domains in the form of somethingwww.example.com - some text

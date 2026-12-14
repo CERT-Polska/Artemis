@@ -121,7 +121,7 @@ class AdminPanelLoginBruter(ArtemisBase):
 
     def _is_login_path(self, url: str) -> bool:
         try:
-            response = http_requests.get(url)
+            response = http_requests.get(url, logger=self.log)
             if not response:
                 return False
             _abort_if_rate_limited(response)
@@ -216,6 +216,7 @@ class AdminPanelLoginBruter(ArtemisBase):
                     login_url,
                     session=session,
                     headers={"Authorization": f"Basic {token}"},
+                    logger=self.log,
                 )
             )
         except requests.RequestException as e:
@@ -302,7 +303,9 @@ class AdminPanelLoginBruter(ArtemisBase):
         login_mechanism_found = False
 
         try:
-            response = self.throttle_request(lambda: http_requests.request("get", login_url, session=session))
+            response = self.throttle_request(
+                lambda: http_requests.request("get", login_url, session=session, logger=self.log)
+            )
             _abort_if_rate_limited(response)
             if self._is_basic_auth_challenge(response):
                 if detected_logins is not None:
@@ -373,6 +376,7 @@ class AdminPanelLoginBruter(ArtemisBase):
                             form_url,
                             data=form_data,
                             session=session,
+                            logger=self.log,
                         )
                     )
                 except requests.RequestException as e:

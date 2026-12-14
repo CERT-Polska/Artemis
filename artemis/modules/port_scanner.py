@@ -114,7 +114,6 @@ def _tls_handshake_attempt(ip: str, port: int, domain: str, timeout: float) -> T
     assert is_ip_address(ip)
 
     if Config.SSRF.SSRF_PROTECTION_ENABLED and ip_bad(ip):
-        self.log.info("Skipping _tls_handshake_attempt of %s due to SSRF protection", ip)
         return TlsCheckResult.UNKNOWN, "SSRF detected"
 
     try:

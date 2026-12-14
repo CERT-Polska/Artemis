@@ -30,9 +30,6 @@ if "POSTGRES_CONN_STR" not in os.environ:
 # purpose: a client-side override would desync the client from the proxy ACLs.
 PROXY_HOST = "proxy"
 PROXY_PORT = 3128
-# SOCKSv5 listener of the same proxy, for clients without HTTP proxy support
-# (e.g. ssh ProxyCommand in git clones over ssh://).
-PROXY_SOCKS_PORT = 1080
 
 
 class Config:
@@ -337,7 +334,8 @@ class Config:
             str,
             "http:// URL of the egress proxy used for outbound HTTP(S) requests of this service (the proxy the "
             "service reaches through the egress-proxy network, docker-compose.yaml). Empty means direct "
-            "connections. Set it only on containers that have no direct egress (currently: autoreporter).",
+            "connections. Set it only on containers that have no direct egress (currently: autoreporter "
+            "and karton-vcs).",
         ] = get_config("EGRESS_PROXY_URL", default="")
 
         LOG_LEVEL: Annotated[

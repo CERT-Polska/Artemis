@@ -14,6 +14,10 @@ class CachedGetThroughEgressProxyTest(unittest.TestCase):
     which has no route to the internet except through the egress proxy - so whether a request
     succeeds shows whether the proxy was used."""
 
+    def setUp(self) -> None:
+        # otherwise the response from a preceding test would short-circuit the request
+        cached_get.cache_clear()
+
     def test_cached_get_without_proxy_url_fails(self) -> None:
         with mock.patch.object(Config.Miscellaneous, "EGRESS_PROXY_URL", ""):
             with self.assertRaises(requests.exceptions.RequestException):

@@ -16,6 +16,9 @@ from artemis.sandboxing import SandboxProfile, run_sandboxed
 logger = utils.build_logger(__name__)
 URL_RE = re.compile(r"(?:%[0-9A-Fa-f]{2}" r"|[-A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=])+")
 
+# git proxies only http/https remotes by itself. The other transports are tunneled through the
+# egress proxy (whose ACL whitelists their ports for the container running the clones):
+# ssh:// and git:// via netcat's HTTP CONNECT.
 SVN_CHECKOUT_COMMAND = (
     "svn co --depth empty "
     '--config-option servers:global:http-proxy-host="$HTTP_PROXY_HOST" '
@@ -25,14 +28,12 @@ SVN_CHECKOUT_COMMAND = (
 GIT_CLONE_COMMAND = (
     'git -c http.proxy="http://$HTTP_PROXY_HOST:$HTTP_PROXY_PORT" '
     '-c https.proxy="http://$HTTP_PROXY_HOST:$HTTP_PROXY_PORT" '
+    '-c core.gitProxy="nc -X connect -x $HTTP_PROXY_HOST:$HTTP_PROXY_PORT" '
     'clone --depth 1 --filter=blob:none --no-checkout -- "$REMOTE_URL" "$SANDBOX_TMP"'
 )
-# git doesn't apply http.proxy to ssh:// remotes, so the SSH transport is tunneled through the
-# SOCKS listener of the egress proxy (the HTTP proxy allows CONNECT only to web ports).
-# netcat-openbsd is used as nc - the busybox one has no proxy support.
 GIT_SSH_COMMAND = (
     "ssh -o PasswordAuthentication=no -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no "
-    '-o ProxyCommand="nc -X 5 -x $HTTP_PROXY_HOST:$HTTP_PROXY_SOCKS_PORT %h %p"'
+    '-o ProxyCommand="nc -X connect -x $HTTP_PROXY_HOST:$HTTP_PROXY_PORT %h %p"'
 )
 
 
@@ -94,6 +95,11 @@ class VCSReporter(Reporter):
 
         if not remote_url:
             return []
+
+        if remote_url.startswith("svn://"):
+            # svn (ra_svn) has no proxy support, so it can't be fetched through the egress proxy -
+            # unlike the git path, failing the clone would wrongly report a public repo as exposed.
+            raise NotImplementedError(f"svn:// remote urls are not supported: {remote_url}")
 
         if remote_url.startswith("http://") or remote_url.startswith("https://"):
             parsed_remote_url = urllib.parse.urlparse(remote_url)
@@ -215,7 +221,6 @@ class VCSReporter(Reporter):
                         "REMOTE_URL": remote_url,
                         "HTTP_PROXY_HOST": config.PROXY_HOST,
                         "HTTP_PROXY_PORT": str(config.PROXY_PORT),
-                        "HTTP_PROXY_SOCKS_PORT": str(config.PROXY_SOCKS_PORT),
                         "GIT_SSH_COMMAND": GIT_SSH_COMMAND,
                         "GIT_TERMINAL_PROMPT": "0",
                     },

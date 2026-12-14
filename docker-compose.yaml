@@ -24,8 +24,8 @@ networks:
   egress-proxy:
     internal: true
     # Outside the Docker default address pools, so it can't collide with auto-assigned networks.
-    # The subnet is pinned because the proxy ACL grants port 22 by client source IP
-    # (SSH_EGRESS_CLIENT_IP).
+    # The subnet is pinned because the proxy ACL grants the VCS clone ports (22/9418) by
+    # client source IP (VCS_EGRESS_CLIENT_IP).
     ipam:
       config:
         - subnet: 10.228.0.0/24
@@ -77,16 +77,16 @@ services:
     environment:
       SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
       # Must match the ipv4_address autoreporter gets on egress-proxy (same default below).
-      SSH_EGRESS_CLIENT_IP: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
+      VCS_EGRESS_CLIENT_IP: "${VCS_EGRESS_CLIENT_IP:-10.228.0.10}"
     volumes:
       - proxy-config:/etc/3proxy
       - ./docker/render_3proxy_config.sh:/usr/local/bin/render_3proxy_config.sh:ro
       - ./artemis/blocked_networks.txt:/blocked_networks.txt:ro
     network_mode: none
 
-  # 3proxy (not squid) serves both HTTP proxy and SOCKSv5 from one config, with the same
-  # destination ACL applied to both - clients without HTTP proxy support (ssh, e.g. git clones
-  # over ssh://) go through the SOCKS listener (see GIT_SSH_COMMAND in the VCS reporter).
+  # 3proxy (not squid) is the single egress chokepoint: an HTTP(S) proxy for artemis.http_requests
+  # (EGRESS_PROXY_URL), and an HTTP CONNECT tunnel for the VCS reporter's clone transports that
+  # git can't configure itself (ssh://, git:// - see the vcs reporter).
   proxy:
     <<: *logging
     image: 3proxy/3proxy:1.0.5
@@ -116,9 +116,9 @@ services:
     <<: [*logging, *artemis-build-or-image]
     networks:
       backend:
-      # Static IP: the proxy allows port 22 (git clones over ssh://) only to this source.
+      # Static IP: the proxy allows the VCS clone ports (ssh/git) only to this source.
       egress-proxy:
-        ipv4_address: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
+        ipv4_address: "${VCS_EGRESS_CLIENT_IP:-10.228.0.10}"
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always

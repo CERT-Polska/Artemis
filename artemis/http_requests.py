@@ -167,14 +167,6 @@ def request(
                     hooks={"response": _skip_redirect_body} if allow_redirects else None,
                 )
 
-            if logger is not None:
-                logger.info(
-                    "HTTP_REQUEST method=%s status=%s url=%r",
-                    method_name.upper(),
-                    response.status_code,
-                    log_url.geturl(),
-                )
-
             # Handling situations where the response is very long, which is not handled by requests timeout
             result = b""
             # Sometimes the returned chunks are significantly shorter than max_size, therefore we iterate until
@@ -184,6 +176,14 @@ def request(
 
                 if len(result) >= max_size:
                     break
+
+            if logger is not None:
+                logger.info(
+                    "HTTP_REQUEST method=%s status=%s url=%r",
+                    method_name.upper(),
+                    response.status_code,
+                    log_url.geturl(),
+                )
 
             return HTTPResponse(
                 status_code=response.status_code,

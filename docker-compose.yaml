@@ -22,7 +22,7 @@ services:
   redis:
     <<: *logging
     # Valkey (BSD-licensed Redis fork) - the service keeps the "redis" name so that hostnames and volumes stay unchanged
-    image: valkey/valkey:9.1.4
+    image: valkey/valkey:9.2.2
     command: valkey-server --io-threads 4
     # Valkey saves the dataset on shutdown, which for a large task queue may take longer
     # than the default 10s after which Docker kills the container.

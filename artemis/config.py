@@ -30,7 +30,8 @@ class Config:
     class SSRF:
         SSRF_PROTECTION_ENABLED: Annotated[
             bool,
-            "Whether to block HTTP requests and Nuclei scans targeting local or private networks (SSRF protection). "
+            "Whether to block HTTP requests, Nuclei scans, and port scans targeting local or private networks "
+            "(SSRF protection). "
             "Set to False only when scanning local networks intentionally.",
         ] = get_config("SSRF_PROTECTION_ENABLED", default=True, cast=bool)
         SSRF_ADDITIONAL_BLOCKED_NETWORKS: Annotated[

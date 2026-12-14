@@ -1,14 +1,19 @@
+import ipaddress
 import os
 import socket
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from artemis import http_requests
+from karton.core import Task
+
+from artemis import http_requests, ssrf
+from artemis.binds import TaskType
 from artemis.config import DEFAULTS, Config
 from artemis.modules.nuclei import build_common_nuclei_command
+from artemis.modules.port_scanner import PortScanner
 from artemis.ssrf import SSRFDetected, ssrf_fence
 
 
@@ -113,3 +118,89 @@ class TestNucleiSSRFProtectionFlag(unittest.TestCase):
             os.environ.pop("RUNNING_TESTS", None)
             command = build_common_nuclei_command()
         self.assertNotIn("-restrict-local-network-access", command)
+
+
+class TestPortScannerSSRFProtection(unittest.TestCase):
+    @patch.object(Config.Modules.PortScanner, "ADD_PORTS_FROM_SHODAN_INTERNETDB", True)
+    @patch("artemis.modules.port_scanner.requests.get")
+    @patch("artemis.modules.port_scanner.subprocess.Popen")
+    def test_rejects_non_ip_targets_even_with_protection_disabled(self, popen: MagicMock, get: MagicMock) -> None:
+        invalid_targets = ["example.com", "8.8.8.8/32", "8.8.8.8?query=1", "2001:4860::1%eth0,127.0.0.1"]
+        for enabled in (True, False):
+            with (
+                self.subTest(protection_enabled=enabled),
+                patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", enabled),
+            ):
+                scanner = MagicMock()
+                self.assertEqual(PortScanner._scan(scanner, invalid_targets), {})
+                scanner.cache.get.assert_not_called()
+                popen.assert_not_called()
+                get.assert_not_called()
+
+    @patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", True)
+    @patch.object(Config.Modules.PortScanner, "ADD_PORTS_FROM_SHODAN_INTERNETDB", True)
+    @patch("artemis.modules.port_scanner.ssrf_fence")
+    @patch("artemis.modules.port_scanner.requests.get")
+    @patch("artemis.modules.port_scanner.subprocess.Popen")
+    def test_queries_shodan_for_validated_targets_without_fence(
+        self, popen: MagicMock, get: MagicMock, fence: MagicMock
+    ) -> None:
+        scanner = MagicMock(requests_per_second_for_current_tasks=0)
+        scanner.cache.get.return_value = None
+        popen.return_value.communicate.return_value = (b"", b"")
+        popen.return_value.returncode = 0
+        get.return_value.__enter__.return_value.json.return_value = {"ports": []}
+
+        PortScanner._scan(scanner, ["example.com", "2001:4860::8888"])
+
+        get.assert_called_once_with("https://internetdb.shodan.io/2001:4860::8888", allow_redirects=False, timeout=5)
+        fence.assert_not_called()
+
+    @patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", True)
+    @patch("artemis.modules.port_scanner.subprocess.Popen")
+    def test_blocks_local_targets_before_cache_or_network_access(self, popen: MagicMock) -> None:
+        scanner = MagicMock()
+        scanner._scan.side_effect = lambda targets: PortScanner._scan(scanner, targets)
+        tasks = [
+            Task({"type": TaskType.IP}, payload={TaskType.IP: ip})
+            for ip in ("127.0.0.1", "::ffff:192.168.1.1", "fe80::1")
+        ]
+        tasks.append(Task({"type": TaskType.DOMAIN}, payload={TaskType.DOMAIN: "internal.example"}))
+
+        with patch("artemis.modules.port_scanner.lookup", return_value={"10.0.0.1", "::1"}):
+            PortScanner.run_multiple(scanner, tasks)
+
+        scanner.cache.get.assert_not_called()
+        popen.assert_not_called()
+        scanner.tls_handshake.assert_not_called()
+        scanner.add_task.assert_not_called()
+
+    @patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", True)
+    @patch.object(Config.Modules.PortScanner, "ADD_PORTS_FROM_SHODAN_INTERNETDB", False)
+    @patch("artemis.modules.port_scanner.subprocess.Popen")
+    @patch("artemis.modules.port_scanner.check_output_log_on_error", return_value=b"")
+    def test_scans_only_allowed_targets_in_mixed_batch(self, fingerprint: MagicMock, popen: MagicMock) -> None:
+        scanner = MagicMock(requests_per_second_for_current_tasks=0)
+        scanner.cache.get.return_value = None
+        scanner.throttle_request.side_effect = lambda request: request()
+        popen.return_value.communicate.return_value = (b"127.0.0.1:80\n8.8.8.8:443\n", b"")
+        popen.return_value.returncode = 0
+
+        blocked_network = ipaddress.ip_network("9.9.9.0/24")
+        with patch.object(ssrf, "_BAD_NETS", ssrf._BAD_NETS + (blocked_network,)):
+            PortScanner._scan(scanner, ["127.0.0.1", "9.9.9.9", "8.8.8.8"])
+
+        scanner.cache.get.assert_called_once_with("8.8.8.8")
+        command = popen.call_args.args[0]
+        self.assertEqual(command[command.index("-host") + 1], "8.8.8.8")
+        fingerprint.assert_called_once_with(["fingerprintx", "--json"], scanner.log, input=b"8.8.8.8:443")
+
+    @patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", False)
+    def test_allows_cached_local_target_with_protection_disabled(self) -> None:
+        scanner = MagicMock()
+        scanner.cache.get.return_value = b'{"80": {"service": "http", "ssl": false, "version": "N/A"}}'
+
+        result = PortScanner._scan(scanner, ["127.0.0.1"])
+
+        scanner.cache.get.assert_called_once_with("127.0.0.1")
+        self.assertIn("80", result["127.0.0.1"])

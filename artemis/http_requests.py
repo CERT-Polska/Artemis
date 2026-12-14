@@ -142,36 +142,36 @@ def request(
         else:
             LOGGER.debug("%s %s", method_name, url)
 
-        with ssrf_fence():
-            if (
-                Config.SSRF.SSRF_PROTECTION_ENABLED
-                and url_parsed.hostname
-                and is_ip_address(url_parsed.hostname)
-                and ip_bad(url_parsed.hostname)
-            ):
-                raise SSRFDetected()
-
-            response = getattr(session, method_name)(
-                url,
-                allow_redirects=allow_redirects,
-                data=data,
-                cookies=cookies,
-                verify=False,
-                stream=True,
-                timeout=timeout if timeout is not None else Config.Limits.REQUEST_TIMEOUT_SECONDS,
-                headers=headers,
-                # With allow_redirects=False the 3xx response is the result, so its body must stay readable.
-                hooks={"response": _skip_redirect_body} if allow_redirects else None,
-            )
-
         try:
+            with ssrf_fence():
+                if (
+                    Config.SSRF.SSRF_PROTECTION_ENABLED
+                    and url_parsed.hostname
+                    and is_ip_address(url_parsed.hostname)
+                    and ip_bad(url_parsed.hostname)
+                ):
+                    raise SSRFDetected()
+
+                response = getattr(session, method_name)(
+                    url,
+                    allow_redirects=allow_redirects,
+                    data=data,
+                    cookies=cookies,
+                    verify=False,
+                    stream=True,
+                    timeout=timeout if timeout is not None else Config.Limits.REQUEST_TIMEOUT_SECONDS,
+                    headers=headers,
+                    # With allow_redirects=False the 3xx response is the result, so its body must stay readable.
+                    hooks={"response": _skip_redirect_body} if allow_redirects else None,
+                )
+
+            log_url = url_parsed._replace(netloc=url_parsed.netloc.rsplit("@", 1)[-1], query="", fragment="")
             if logger is not None:
-                log_url = url_parsed._replace(netloc=url_parsed.netloc.rsplit("@", 1)[-1], query="", fragment="")
                 logger.info(
-                    "HTTP_STATUS status=%d method=%s url=%r",
-                    response.status_code,
+                    "HTTP_REQUEST method=%s url=%r status=%s",
                     method_name.upper(),
                     log_url.geturl(),
+                    response.status_code,
                 )
 
             # Handling situations where the response is very long, which is not handled by requests timeout
@@ -192,6 +192,15 @@ def request(
                 url=response.url,
                 headers=response.headers,
             )
+        except Exception as e:
+            if logger is not None:
+                logger.info(
+                    "HTTP_REQUEST method=%s url=%r exception=%s",
+                    method_name.upper(),
+                    log_url.geturl(),
+                    repr(e),
+                )
+            raise
         finally:
             response.close()
 

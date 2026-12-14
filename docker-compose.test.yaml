@@ -63,30 +63,31 @@ services:
       test-grafana:
         condition: service_healthy
 
-  # Keep in line with the `proxy` service in docker-compose.yaml (duplicated because scripts/test-unit
-  # starts the test stack from this file alone). Differences: no logging/restart plumbing, and
-  # env_file: env.test - RUNNING_TESTS makes the entrypoint skip 224.0.0.0/3 in the ACL, like
+  # Keep in line with the `proxy`/`proxy-config` services in docker-compose.yaml (duplicated because
+  # scripts/test-unit starts the test stack from this file alone). Differences: no logging/restart
+  # plumbing, and env_file: env.test - RUNNING_TESTS makes the rendered ACL skip 224.0.0.0/3, like
   # ssrf.py does in-process.
-  proxy:
-    image: ubuntu/squid:7.2-26.04_stable
+  proxy-config:
+    image: busybox:1.37.0-musl
+    entrypoint: ["/bin/sh", "/usr/local/bin/render_3proxy_config.sh"]
     env_file: env.test
-    entrypoint:
-      - /usr/bin/sh
-      - -e
-      - -c
-      - |
-        : > /var/spool/squid/extra_nets
-        if [ -z "$${RUNNING_TESTS}" ]; then echo "224.0.0.0/3" >> /var/spool/squid/extra_nets; fi
-        IFS=,
-        for net in $${SSRF_ADDITIONAL_BLOCKED_NETWORKS}; do echo "$$net" >> /var/spool/squid/extra_nets; done
-        exec /usr/local/bin/entrypoint.sh -NYC -f /etc/squid/squid.conf
     environment:
       SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
+      # Must match the ipv4_address test-egress-isolated gets on egress-proxy (same default below).
+      SSH_EGRESS_CLIENT_IP: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
     volumes:
-      - ./docker/squid.conf:/etc/squid/squid.conf:ro
-      - ./artemis/blocked_networks.txt:/etc/squid/bad_nets:ro
-    dns_opt:
-      - ndots:0
+      - proxy-config:/etc/3proxy
+      - ./docker/render_3proxy_config.sh:/usr/local/bin/render_3proxy_config.sh:ro
+      - ./artemis/blocked_networks.txt:/blocked_networks.txt:ro
+    network_mode: none
+
+  proxy:
+    image: 3proxy/3proxy:1.0.5
+    depends_on:
+      proxy-config:
+        condition: service_completed_successfully
+    volumes:
+      - proxy-config:/etc/3proxy:ro
     networks: [egress-proxy, egress]
 
   # Attached to the internal egress-proxy network only, so it has no route to the internet
@@ -104,7 +105,11 @@ services:
     profiles: [egress-isolated]
     volumes:
       - ./test/:/opt/test/
-    networks: [egress-proxy]
+    networks:
+      # Static IP: it runs the VCS reporter's clone commands, so the proxy allows it port 22 -
+      # the same IP autoreporter gets in production.
+      egress-proxy:
+        ipv4_address: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
 
   # backend is declared in docker-compose.yaml (internal, so no egress). We dual-home the
   # test infra on [default, backend] the same way prod dual-homes redis/postgres, so that
@@ -526,6 +531,7 @@ services:
 
 volumes:
   data-test:
+  proxy-config:
 
 networks:
   # A reserved, but non-private IP range, as (some) modules are not allowed to connect to local
@@ -542,4 +548,8 @@ networks:
     internal: true
   egress-proxy:
     internal: true
+    # Same as in docker-compose.yaml - the proxy ACL grants port 22 by client source IP.
+    ipam:
+      config:
+        - subnet: 10.228.0.0/24
   egress:

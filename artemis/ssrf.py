@@ -14,7 +14,7 @@ class SSRFDetected(Exception):
 
 
 def _blocked_networks() -> list[str]:
-    # blocked_networks.txt is shared with the egress proxy container, which mounts it as a squid ACL file.
+    # blocked_networks.txt is shared with the egress proxy container, which mounts it as its ACL file.
     return (
         Path(__file__).with_name("blocked_networks.txt").read_text().split()
         + Config.SSRF.SSRF_ADDITIONAL_BLOCKED_NETWORKS

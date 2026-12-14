@@ -27,6 +27,13 @@ GIT_CLONE_COMMAND = (
     '-c https.proxy="http://$HTTP_PROXY_HOST:$HTTP_PROXY_PORT" '
     'clone --depth 1 --filter=blob:none --no-checkout -- "$REMOTE_URL" "$SANDBOX_TMP"'
 )
+# git doesn't apply http.proxy to ssh:// remotes, so the SSH transport is tunneled through the
+# SOCKS listener of the egress proxy (the HTTP proxy allows CONNECT only to web ports).
+# netcat-openbsd is used as nc - the busybox one has no proxy support.
+GIT_SSH_COMMAND = (
+    "ssh -o PasswordAuthentication=no -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no "
+    '-o ProxyCommand="nc -X 5 -x $HTTP_PROXY_HOST:$HTTP_PROXY_SOCKS_PORT %h %p"'
+)
 
 
 class VCSReporter(Reporter):
@@ -206,10 +213,10 @@ class VCSReporter(Reporter):
                     timeout=30,
                     env={
                         "REMOTE_URL": remote_url,
-                        # TODO: ssh cloning probably doesn't work with the proxy for now - add a test for it and verify the behaviour.
                         "HTTP_PROXY_HOST": config.PROXY_HOST,
                         "HTTP_PROXY_PORT": str(config.PROXY_PORT),
-                        "GIT_SSH_COMMAND": "ssh -o PasswordAuthentication=no -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no",
+                        "HTTP_PROXY_SOCKS_PORT": str(config.PROXY_SOCKS_PORT),
+                        "GIT_SSH_COMMAND": GIT_SSH_COMMAND,
                         "GIT_TERMINAL_PROMPT": "0",
                     },
                 )

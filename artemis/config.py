@@ -26,8 +26,13 @@ if "POSTGRES_CONN_STR" not in os.environ:
     )
 
 
+# The egress proxy (the `proxy` service in docker-compose.yaml). Not env-configurable on
+# purpose: a client-side override would desync the client from the proxy ACLs.
 PROXY_HOST = "proxy"
 PROXY_PORT = 3128
+# SOCKSv5 listener of the same proxy, for clients without HTTP proxy support
+# (e.g. ssh ProxyCommand in git clones over ssh://).
+PROXY_SOCKS_PORT = 1080
 
 
 class Config:

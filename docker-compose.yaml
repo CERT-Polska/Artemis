@@ -23,6 +23,12 @@ networks:
   egress:
   egress-proxy:
     internal: true
+    # Outside the Docker default address pools, so it can't collide with auto-assigned networks.
+    # The subnet is pinned because the proxy ACL grants port 22 by client source IP
+    # (SSH_EGRESS_CLIENT_IP).
+    ipam:
+      config:
+        - subnet: 10.228.0.0/24
   backend:
     internal: true
 
@@ -60,26 +66,35 @@ services:
       retries: 10
       start_period: 10s
 
-  proxy:
-    <<: *logging
-    image: ubuntu/squid:7.2-26.04_stable
+  # Renders /etc/3proxy/3proxy.cfg into the shared volume (see egress.txt). One-shot, on no network,
+  # because the `proxy` image is distroless (no shell - docker exec into it gets nothing) and the
+  # config ACL includes SSRF_ADDITIONAL_BLOCKED_NETWORKS, unknown at build time. `auth iponly` in
+  # the rendered config is what makes 3proxy apply ACLs at all (with `auth none` IP-based ACLs
+  # are ignored).
+  proxy-config:
+    image: busybox:1.37.0-musl
+    entrypoint: ["/bin/sh", "/usr/local/bin/render_3proxy_config.sh"]
     environment:
       SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
-    entrypoint:
-      - /usr/bin/sh
-      - -e
-      - -c
-      - |
-        : > /var/spool/squid/extra_nets
-        if [ -z "$${RUNNING_TESTS}" ]; then echo "224.0.0.0/3" >> /var/spool/squid/extra_nets; fi
-        IFS=,
-        for net in $${SSRF_ADDITIONAL_BLOCKED_NETWORKS}; do echo "$$net" >> /var/spool/squid/extra_nets; done
-        exec /usr/local/bin/entrypoint.sh -NYC -f /etc/squid/squid.conf
+      # Must match the ipv4_address autoreporter gets on egress-proxy (same default below).
+      SSH_EGRESS_CLIENT_IP: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
     volumes:
-      - ./docker/squid.conf:/etc/squid/squid.conf:ro
-      - ./artemis/blocked_networks.txt:/etc/squid/bad_nets:ro
-    dns_opt:
-      - ndots:0
+      - proxy-config:/etc/3proxy
+      - ./docker/render_3proxy_config.sh:/usr/local/bin/render_3proxy_config.sh:ro
+      - ./artemis/blocked_networks.txt:/blocked_networks.txt:ro
+    network_mode: none
+
+  # 3proxy (not squid) serves both HTTP proxy and SOCKSv5 from one config, with the same
+  # destination ACL applied to both - clients without HTTP proxy support (ssh, e.g. git clones
+  # over ssh://) go through the SOCKS listener (see GIT_SSH_COMMAND in the VCS reporter).
+  proxy:
+    <<: *logging
+    image: 3proxy/3proxy:1.0.5
+    depends_on:
+      proxy-config:
+        condition: service_completed_successfully
+    volumes:
+      - proxy-config:/etc/3proxy:ro
     networks: [egress-proxy, egress]
     restart: always
 
@@ -99,7 +114,11 @@ services:
 
   autoreporter:
     <<: [*logging, *artemis-build-or-image]
-    networks: [backend, egress-proxy]
+    networks:
+      backend:
+      # Static IP: the proxy allows port 22 (git clones over ssh://) only to this source.
+      egress-proxy:
+        ipv4_address: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always
@@ -498,3 +517,4 @@ volumes:
   data-redis:
   data-web:
   cpe-nvd-data:
+  proxy-config:

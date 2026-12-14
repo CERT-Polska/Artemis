@@ -4,6 +4,7 @@ import unittest
 from artemis import config
 from artemis.reporting.modules.vcs.reporter import (
     GIT_CLONE_COMMAND,
+    GIT_SSH_COMMAND,
     SVN_CHECKOUT_COMMAND,
 )
 from artemis.sandboxing import SandboxProfile, run_sandboxed
@@ -49,3 +50,39 @@ class VCSCloneThroughProxyTest(unittest.TestCase):
     def test_svn_checkout_with_proxy_config_options_succeeds(self) -> None:
         output = self._clone(SVN_CHECKOUT_COMMAND, {"REMOTE_URL": SVN_REMOTE_URL, **self._proxy_env()})
         self.assertIn(b"Checked out revision", output)
+
+    def test_ssh_transport_goes_through_socks_proxy(self) -> None:
+        """git has no proxy support for ssh:// remotes - the reporter tunnels them through the SOCKS
+        listener (GIT_SSH_COMMAND). A publickey denial means the SSH handshake succeeded through the
+        proxy; run directly, not via run_sandboxed, which drops the stderr the assertion reads."""
+        result = subprocess.run(
+            ["sh", "-c", f"{GIT_SSH_COMMAND} -T git@github.com"],
+            env={
+                "PATH": "/usr/bin:/bin",
+                "HTTP_PROXY_HOST": config.PROXY_HOST,
+                "HTTP_PROXY_PORT": str(config.PROXY_PORT),
+                "HTTP_PROXY_SOCKS_PORT": str(config.PROXY_SOCKS_PORT),
+            },
+            capture_output=True,
+            timeout=60,
+        )
+        self.assertIn(b"Permission denied (publickey)", result.stderr)
+
+    def test_ssh_transport_without_proxy_fails(self) -> None:
+        result = subprocess.run(
+            [
+                "ssh",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "StrictHostKeyChecking=no",
+                "-o",
+                "ConnectTimeout=10",
+                "-T",
+                "git@github.com",
+            ],
+            env={"PATH": "/usr/bin:/bin"},
+            capture_output=True,
+            timeout=60,
+        )
+        self.assertNotIn(b"Permission denied (publickey)", result.stderr)

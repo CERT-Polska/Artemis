@@ -19,6 +19,21 @@ services:
 
   autoreporter:
     env_file: env.test
+    # autoreporter is on internal networks only (docker-compose.yaml), but the e2e scanned targets
+    # are the fixtures on the default network - it needs the attachment to resolve their names
+    # (asset.py resolves the domain of every asset, see test_exporting). The egress-proxy
+    # ipv4_address is kept from docker-compose.yaml (the proxy ACL grants it port 22 by source IP).
+    networks:
+      backend:
+      egress-proxy:
+        ipv4_address: "${SSH_EGRESS_CLIENT_IP:-10.228.0.10}"
+      default:
+
+  # Same reason: in e2e the proxied services scan fixtures on the default network, so the proxy
+  # (which resolves destinations itself) needs to be able to reach them. RUNNING_TESTS (env.test)
+  # keeps the fixtures' subnet out of the proxy ACL.
+  proxy:
+    networks: [egress-proxy, egress, default]
 
   karton-bruter:
     <<: *artemis-build

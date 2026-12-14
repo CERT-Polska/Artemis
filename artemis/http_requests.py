@@ -197,8 +197,8 @@ def request(
             if logger is not None:
                 logger.info(
                     "HTTP_REQUEST method=%s exc_class=%s url=%r exception=%s",
-                    e.__class__.__name__,
                     method_name.upper(),
+                    e.__class__.__name__,
                     log_url.geturl(),
                     repr(e),
                 )

@@ -17,6 +17,9 @@ import urllib.parse
 from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar
 
 import timeout_decorator
+from karton.core import Karton, Task
+from karton.core.backend import KartonMetrics
+from karton.core.task import TaskState as KartonTaskState
 from multiprocessing_logging import install_mp_handler
 from publicsuffixlist import PublicSuffixList
 from redis import Redis, TimeoutError
@@ -51,9 +54,6 @@ from artemis.task_utils import (
 )
 from artemis.utils import throttle_request
 from artemis.widely_used_ip_ranges import is_widely_used_ip
-from karton.core import Karton, Task
-from karton.core.backend import KartonMetrics
-from karton.core.task import TaskState as KartonTaskState
 
 REDIS = Redis.from_url(Config.Data.REDIS_CONN_STR)
 PUBLIC_SUFFIX_LIST = PublicSuffixList()

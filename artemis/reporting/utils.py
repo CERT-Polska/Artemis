@@ -3,10 +3,11 @@ import urllib.parse
 from socket import getservbyname, getservbyport
 from typing import Any, Dict
 
+from karton.core import Task
+
 from artemis import http_requests, task_utils
 from artemis.config import Config
 from artemis.domains import is_subdomain
-from karton.core import Task
 
 
 def get_target_url(task_result: Dict[str, Any]) -> str:

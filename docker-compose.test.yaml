@@ -7,7 +7,7 @@ services:
     env_file: env.test
     command: python -m unittest discover test.e2e
     # env.test points at test-redis/postgres-test, which are on `backend` only.
-    networks: [default, backend, test]
+    networks: [default, backend]
     volumes:
       # We don't copy the test code into the image so that we don't pollute production image
       # with test data.
@@ -58,7 +58,7 @@ services:
       - ./test/:/opt/test/
       - data-test:/data/
       - ./docker/karton-test.ini:/etc/karton/karton.ini
-    networks: [default, backend, test]
+    networks: [default, backend]
     depends_on:
       test-grafana:
         condition: service_healthy
@@ -87,13 +87,11 @@ services:
       POSTGRES_DB: artemis
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-    networks: [test]
 
   sql-injection-test-mysql:
     image: mysql:5.6
     environment:
       MYSQL_ROOT_PASSWORD: root
-    networks: [test]
 
   test-dast-vuln-app:
     build:
@@ -102,7 +100,7 @@ services:
     volumes:
       - ./test/data/dast_vuln_app/:/app/
     networks:
-      test:
+      default:
         aliases:
           - test-dast-vuln-app.local
 
@@ -113,7 +111,7 @@ services:
     volumes:
       - ./test/data/redirect_reflect_app/:/app/
     networks:
-      test:
+      default:
         aliases:
           - test-redirect-reflect-app.local
 
@@ -123,14 +121,13 @@ services:
       dockerfile: test/data/flask_vulnerable_api/Dockerfile
     volumes:
       - ./test/data/flask_vulnerable_api/:/app/
-    networks: [test]
 
   test-service-with-exposed-apache-config:
     image: php:7.4-apache
     volumes:
       - ./test/data/exposed_apache_config/:/var/www/html/
     networks:
-      test:
+      default:
         aliases:
           - test-service-with-exposed-apache-config.local
 
@@ -138,74 +135,62 @@ services:
     image: php:7.4-apache
     volumes:
       - ./test/data/bruteable_files/:/var/www/html/
-    networks: [test]
 
   test-service-with-bruteable-files-sql-dumps-replica1:
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
-    networks: [test]
 
   test-service-with-bruteable-files-sql-dumps-replica2:
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
-    networks: [test]
 
   test-service-with-bruteable-files-sql-dumps-replica3:
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
-    networks: [test]
 
   test-service-with-bruteable-files-sql-dumps-replica4:
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
-    networks: [test]
 
   test-service-with-bruteable-files-sql-dumps-replica5:
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
-    networks: [test]
 
   test-robots-service:
     image: nginx:latest
     volumes:
       - ./test/data/robots/default.conf:/etc/nginx/conf.d/default.conf
       - ./test/data/robots/:/usr/share/nginx/html/
-    networks: [test]
 
   test-php-easy-admin-password:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_easy_admin_password/:/var/www/html/
-    networks: [test]
 
   test-php-redirect-login:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_redirect_login/:/var/www/html
-    networks: [test]
 
   test-php-root-toor-login:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_root_toor_login/:/var/www/html/
-    networks: [test]
 
   test-php-admin-zabbix-login:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_admin_zabbix_login/:/var/www/html/
-    networks: [test]
 
   test-php-email-login:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_email_login/:/var/www/html/
-    networks: [test]
 
   test-php-autocomplete-login:
     image: php:8.0-apache
@@ -217,7 +202,7 @@ services:
     volumes:
       - ./test/data/mock_CVE-2020-28976/:/var/www/html/
     networks:
-      test:
+      default:
         aliases:
           - test-php-mock-CVE-2020-28976.local
 
@@ -226,7 +211,7 @@ services:
     volumes:
       - ./test/data/mock_nvd/:/var/www/html/
     networks:
-      test:
+      default:
         aliases:
           - test-mock-nvd.local
 
@@ -234,20 +219,18 @@ services:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_rate_limited/:/var/www/html/
-    networks: [test]
 
   test-php-rate-limited-discovery:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_rate_limited_discovery/:/var/www/html/
-    networks: [test]
 
   test-php-xss-but-not-on-homepage:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_xss_but_not_on_homepage/:/var/www/html/
     networks:
-      test:
+      default:
         aliases:
           - test-php-xss-but-not-on-homepage.local
 
@@ -256,7 +239,7 @@ services:
     volumes:
       - ./test/data/php_xss_requiring_second_param/:/var/www/html/
     networks:
-      test:
+      default:
         aliases:
           - test-php-xss-requiring-second-param.local
 
@@ -265,7 +248,7 @@ services:
     volumes:
       - ./test/data/php_open_redirect_in_site_param/:/var/www/html/
     networks:
-      test:
+      default:
         aliases:
           - test-php-open-redirect-in-site-param.local
 
@@ -274,7 +257,7 @@ services:
     volumes:
       - ./test/data/static_redirect_to_example_com/default.conf:/etc/nginx/conf.d/default.conf
     networks:
-      test:
+      default:
         aliases:
           - test-static-redirect-to-example-com.local
 
@@ -284,7 +267,7 @@ services:
       - ./test/data/php_trailing_slash_open_redirect/:/var/www/html/
       - ./test/data/php_trailing_slash_open_redirect/front-controller.conf:/etc/apache2/conf-enabled/front-controller.conf
     networks:
-      test:
+      default:
         aliases:
           - test-php-trailing-slash-open-redirect.local
 
@@ -294,35 +277,29 @@ services:
       - FTP_USER_NAME=admin
       - FTP_USER_PASS=12345
       - FTP_USER_HOME=/dev/shm
-    networks: [test]
 
   test-old-joomla:
     image: joomla:4.0.5-php8.0-apache # this is an old image on purpose
     environment:
       JOOMLA_DB_HOST: test-old-joomla-mysql
       JOOMLA_DB_PASSWORD: example
-    networks: [test]
 
   test-old-joomla-mysql:
     image: mysql:5.6
     environment:
       MYSQL_ROOT_PASSWORD: example
-    networks: [test]
 
   test-smtp-server:
     hostname: test-smtp-server.artemis
     image: bytemark/smtp
-    networks: [test]
 
   test-nginx:
     image: nginx:latest
-    networks: [test]
 
   test-service-with-exposed-git:
     image: nginx:latest
     volumes:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
-    networks: [test]
 
   test-service-with-exposed-vcs:
     image: nginx:latest
@@ -331,12 +308,10 @@ services:
       - ./test/data/svn/.svn/:/usr/share/nginx/html/.svn/
 
   # Serves an exposed .git folder for test/reporting/test_vcs_positive_path.py.
-    networks: [test]
   test-service-with-github-remote-vcs:
     image: nginx:latest
     volumes:
       - ./test/data/git_github_remote/git/:/usr/share/nginx/html/.git/
-    networks: [test]
 
   test-old-wordpress:
     image: wordpress:5.9.3-apache
@@ -345,26 +320,22 @@ services:
       WORDPRESS_DB_USER: root
       WORDPRESS_DB_PASSWORD: example
       WORDPRESS_DB_NAME: example
-    networks: [test]
 
   test-old-wordpress-mysql:
     image: mysql:5.6
     environment:
       MYSQL_ROOT_PASSWORD: example
-    networks: [test]
 
   test-wordpress-with-plugins:
     image: nginx:latest
     volumes:
       - ./test/data/wordpress_with_plugins/:/usr/share/nginx/html/
-    networks: [test]
 
   test-service-with-directory-index:
     image: nginx:latest
     volumes:
       - ./test/data/directory_index/default.conf:/etc/nginx/conf.d/default.conf
       - ./test/data/directory_index/:/usr/share/nginx/html/
-    networks: [test]
 
   test-wordpress-easy-password:
     image: wordpress:6.3.2-apache
@@ -373,25 +344,21 @@ services:
       WORDPRESS_DB_USER: root
       WORDPRESS_DB_PASSWORD: example
       WORDPRESS_DB_NAME: example
-    networks: [test]
 
   test-wordpress-easy-password-mysql:
     image: mysql:5.6
     environment:
       MYSQL_ROOT_PASSWORD: example
-    networks: [test]
 
   test-mysql-with-easy-password:
     image: mysql:5.6
     environment:
       MYSQL_ROOT_PASSWORD: root
-    networks: [test]
 
   test-ssh-with-bad-key:
     build:
       context: test/data/ssh_bad_keys
       dockerfile: Dockerfile
-    networks: [test]
 
   test-ssh-with-easy-password:
     image: lscr.io/linuxserver/openssh-server:latest
@@ -399,58 +366,50 @@ services:
       PASSWORD_ACCESS: "true"
       USER_PASSWORD: password
       USER_NAME: user
-    networks: [test]
 
   test-postgresql-with-easy-password:
     image: postgres
     environment:
       POSTGRES_USER: example
       POSTGRES_PASSWORD: example
-    networks: [test]
 
   test-phpmyadmin-easy-password-subdirectory-nginx:
     image: nginx
     volumes:
       - ./test/data/phpmyadmin_subdirectory_proxy/default.conf:/etc/nginx/conf.d/default.conf
-    networks: [test]
 
   test-phpmyadmin-easy-password-subdirectory:
     image: phpmyadmin
     environment:
       - PMA_ABSOLUTE_URI=http://test-phpmyadmin-easy-password-subdirectory-nginx/phpmyadmin/
       - PMA_HOST=test-phpmyadmin-easy-password-mysql
-    networks: [test]
 
   test-phpmyadmin-easy-password:
     image: phpmyadmin
     environment:
       - PMA_HOST=test-phpmyadmin-easy-password-mysql
-    networks: [test]
 
   test-phpmyadmin-easy-password-mysql:
     image: mariadb:10.3
     environment:
       MYSQL_ROOT_PASSWORD: root
-    networks: [test]
 
   test-service-with-bruteable-files-sql-dumps:
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
-    networks: [test]
 
   test-service-with-bruteable-files-htpasswd:
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/htpasswd/:/var/www/html/
-    networks: [test]
 
   test-apache-with-lfi-and-rce:
     image: php:7.4-apache
     volumes:
       - ./test/data/lfi-rce/:/var/www/html/
     networks:
-      test:
+      default:
         aliases:
           - test-apache-with-lfi-and-rce.local
 
@@ -459,7 +418,7 @@ services:
     volumes:
       - ./test/data/command_injection/:/var/www/html/
     networks:
-      test:
+      default:
         aliases:
           - test-apache-with-command-injection.local
 
@@ -468,7 +427,6 @@ services:
       context: test/data/orm_injection
       dockerfile: Dockerfile
     restart: on-failure
-    networks: [test]
 
   test-apache-with-sql-injection-postgres:
     build:
@@ -477,7 +435,7 @@ services:
     volumes:
       - ./test/data/sql_injection_postgres/:/var/www/html/
     networks:
-      test:
+      default:
         aliases:
           - test-apache-with-sql-injection-postgres.local
 
@@ -488,7 +446,7 @@ services:
     volumes:
       - ./test/data/sql_injection_mysql/:/var/www/html/
     networks:
-      test:
+      default:
         aliases:
           - test-apache-with-sql-injection-mysql.local
 
@@ -497,7 +455,7 @@ services:
       context: test/images/nginx-with-sni-tls
       dockerfile: Dockerfile
     networks:
-      test:
+      default:
         aliases:
           # A name this nginx doesn't serve over TLS, like a domain without a certificate on a shared hosting server
           - test-nginx-with-sni-tls-other-name
@@ -515,26 +473,22 @@ services:
       timeout: 10s
       retries: 12
       start_period: 60s
-    networks: [test]
   test-nginx-basic-auth:
     image: nginx:latest
     volumes:
       - ./test/data/admin_panel_login_bruter_basic_auth/default.conf:/etc/nginx/conf.d/default.conf
       - ./test/data/admin_panel_login_bruter_basic_auth/.htpasswd:/etc/nginx/.htpasswd
-    networks: [test]
 
 volumes:
   data-test:
 
 networks:
-  # The scanned targets (fixtures) live here. The subnet is a reserved, but non-private IP range,
-  # as (some) modules are not allowed to connect to local networks.
-  test:
+  default:
     driver: bridge
     ipam:
       driver: default
       config:
-        - subnet: 240.0.0.0/24
+        - subnet: 240.0.0.0/24  # use a reserved, but non-private IP range, as (some) modules are not allowed to connect to local networks
   # Declared so that the stack is self-contained when run without docker-compose.yaml (where the
   # same network is declared).
   backend:

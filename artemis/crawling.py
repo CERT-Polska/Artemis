@@ -25,7 +25,7 @@ _CRAWL_CACHE = RedisCache(_REDIS, "crawl_pipeline", duration=Config.Modules.Craw
 
 @functools.lru_cache(maxsize=81920)
 def _fetch_injectable_parameters(url: str) -> Tuple[str, ...]:
-    response = http_requests.get(url)
+    response = http_requests.get(url, logger=logger)
     if not response:
         return ()
 

@@ -33,7 +33,7 @@ class RemovedDomainExistingVhost(ArtemisBase):
             time.sleep(
                 Config.Modules.RemovedDomainExistingVhost.REMOVED_DOMAIN_EXISTING_VHOST_PASSIVEDNS_SLEEP_BETWEEN_REQUESTS_SECONDS
             )
-            response = http_requests.get(url + domain)
+            response = http_requests.get(url + domain, logger=self.log)
             self.log.info(
                 "Response for '%s': status code=%s, first bytes: %s",
                 domain,
@@ -59,8 +59,7 @@ class RemovedDomainExistingVhost(ArtemisBase):
 
         return result
 
-    @staticmethod
-    def _request_with_patched_ip(url: str, patch_domain: str, patch_ip_to: str) -> http_requests.HTTPResponse:
+    def _request_with_patched_ip(self, url: str, patch_domain: str, patch_ip_to: str) -> http_requests.HTTPResponse:
         def patched_create_connection(address, *args, **kwargs):  # type: ignore
             host, port = address
             if host == patch_domain:
@@ -70,7 +69,7 @@ class RemovedDomainExistingVhost(ArtemisBase):
         connection.create_connection = patched_create_connection
 
         try:
-            return http_requests.get(url)
+            return http_requests.get(url, logger=self.log)
         finally:
             connection.create_connection = _orig_create_connection
 

@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 
 import requests
@@ -20,20 +21,20 @@ class PlaceholderPageDetector:
         self.placeholder_content = PLACEHOLDER_PAGE_CONTENT
 
     @staticmethod
-    def check_response(domain: str) -> Any:
+    def check_response(domain: str, *, logger: logging.Logger | None = None) -> Any:
         url = "http://" + domain
         try:
-            response = http_requests.get(url)
+            response = http_requests.get(url, logger=logger)
         except requests.RequestException:
             url = "https://" + domain
             try:
-                response = http_requests.get(url)
+                response = http_requests.get(url, logger=logger)
             except requests.RequestException:
                 return False
         return response
 
-    def is_placeholder(self, domain: str) -> bool:
-        response = self.check_response(domain)
+    def is_placeholder(self, domain: str, *, logger: logging.Logger | None = None) -> bool:
+        response = self.check_response(domain, logger=logger)
         if response:
             html_content = response.content
             for keywords in self.placeholder_content:

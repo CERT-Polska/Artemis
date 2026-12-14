@@ -153,6 +153,7 @@ class NTLMRecon(ArtemisBase):
                 url,
                 allow_redirects=False,
                 requests_per_second=self.requests_per_second_for_current_tasks,
+                logger=self.log,
             )
         except Exception:
             return None
@@ -169,6 +170,7 @@ class NTLMRecon(ArtemisBase):
                 allow_redirects=False,
                 headers={"Authorization": NTLM_NEGOTIATE_HEADER},
                 requests_per_second=self.requests_per_second_for_current_tasks,
+                logger=self.log,
             )
         except Exception:
             return {"url": url, "data": {}, "decoded": False}

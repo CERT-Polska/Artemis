@@ -236,7 +236,7 @@ class ArtemisBase(Karton):
         """
         if Config.Modules.PlaceholderPageContent.ENABLE_PLACEHOLDER_PAGE_DETECTOR:
             placeholder_page = PlaceholderPageDetector()
-            if placeholder_page.is_placeholder(domain):
+            if placeholder_page.is_placeholder(domain, logger=self.log):
                 return False
 
         return self.check_domain_exists(domain)
@@ -963,6 +963,7 @@ class ArtemisBase(Karton):
 
     def _http_request(self, method: str, *args, **kwargs) -> http_requests.HTTPResponse:  # type: ignore
         kwargs["requests_per_second"] = self.requests_per_second_for_current_tasks
+        kwargs.setdefault("logger", self.log)
         return getattr(http_requests, method)(*args, **kwargs)  # type: ignore
 
     def throttle_request(self, f: Callable[[], Any]) -> Any:

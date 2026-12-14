@@ -266,6 +266,7 @@ class CveLookup(ArtemisBase):
                     requests_per_second=Config.Modules.CveLookup.CVE_LOOKUP_NVD_REQUESTS_PER_SECOND,
                     max_size=NVD_RESPONSE_MAX_BYTES,
                     timeout=NVD_REQUEST_TIMEOUT_SECONDS,
+                    logger=self.log,
                 )
             except Exception as e:
                 self.log.warning(f"NVD request failed for cpe={cpe} at startIndex={start_index}: {e}")

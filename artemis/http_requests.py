@@ -2,6 +2,7 @@ import copy
 import dataclasses
 import functools
 import json
+import logging
 import os
 import ssl
 import urllib.parse
@@ -106,6 +107,8 @@ def request(
     max_size: int = Config.Miscellaneous.CONTENT_PREFIX_SIZE,
     requests_per_second: float = Config.Limits.REQUESTS_PER_SECOND,
     timeout: Optional[float] = None,
+    *,
+    logger: Optional[logging.Logger] = None,
     **kwargs: Any,
 ) -> HTTPResponse:
     if "RUNNING_TESTS" in os.environ:
@@ -162,6 +165,15 @@ def request(
             )
 
         try:
+            if logger is not None:
+                log_url = url_parsed._replace(netloc=url_parsed.netloc.rsplit("@", 1)[-1], query="", fragment="")
+                logger.info(
+                    "HTTP_STATUS status=%d method=%s url=%r",
+                    response.status_code,
+                    method_name.upper(),
+                    log_url.geturl(),
+                )
+
             # Handling situations where the response is very long, which is not handled by requests timeout
             result = b""
             # Sometimes the returned chunks are significantly shorter than max_size, therefore we iterate until

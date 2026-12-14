@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import ipaddress
 import json
+import logging
 import re
 import subprocess
 from typing import List
@@ -22,11 +23,11 @@ class RIPEAccessException(Exception):
     pass
 
 
-def get_ip_prefixes_for_asn(asn: str) -> List[str]:
+def get_ip_prefixes_for_asn(asn: str, *, logger: logging.Logger | None = None) -> List[str]:
     url = f"https://stat.ripe.net/data/announced-prefixes/data.json?resource={asn.upper()}"
 
     try:
-        response = http_requests.get(url)
+        response = http_requests.get(url, logger=logger)
         if response.status_code == 200:
             data = response.json()
             prefixes = [item["prefix"] for item in data["data"]["prefixes"]]
@@ -221,7 +222,7 @@ class Classifier(ArtemisBase):
 
         if re.fullmatch(ASN_REGEX, data):
             ips = []
-            for prefix in get_ip_prefixes_for_asn(data):
+            for prefix in get_ip_prefixes_for_asn(data, logger=self.log):
                 self.log.info(f"Converted {data} to IP prefixes, processing {prefix}")
                 if ":" in prefix:
                     self.log.error(

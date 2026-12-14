@@ -534,16 +534,15 @@ volumes:
   proxy-config:
 
 networks:
-  # A reserved, but non-private IP range, as (some) modules are not allowed to connect to local
-  # networks. Declared on `default` so that every fixture lands there implicitly; the prod compose
-  # doesn't declare `default`, so this survives the -f docker-compose.test.yaml -f docker-compose.yaml
-  # merge in the e2e tests (scripts/test-e2e) - there the whole stack shares this one subnet.
   default:
+    driver: bridge
     ipam:
+      driver: default
       config:
-        - subnet: 240.0.0.0/24
-  # Declared so that the stack is self-contained when run without docker-compose.yaml (where the
-  # same networks are declared).
+        - subnet: 240.0.0.0/24  # use a reserved, but non-private IP range, as (some) modules are not allowed to connect to local networks
+  # Declared because scripts/test-unit runs the stack from this file alone - services here
+  # reference `backend`, and compose rejects references to undeclared networks. internal: true
+  # matches docker-compose.yaml, so the merge in the e2e tests (scripts/test-e2e) is trivial.
   backend:
     internal: true
   egress-proxy:

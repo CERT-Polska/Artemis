@@ -3,9 +3,7 @@ on:
   pull_request:
     branches: [ '**' ]
     paths:
-      - 'docker/go.mod'
-      - 'docker/go.sum'
-      - 'docker/Dockerfile'
+      - 'docker/**'
       - 'artemis/modules/utils/wappalyzer/**'
       - 'scripts/govulncheck.py'
       - '.github/govulncheck-ignore.txt'
@@ -25,8 +23,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
-      - name: Free disk space
-        run: sudo rm -rf /usr/lib/jvm /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /usr/local/lib/android/sdk
       - name: Set up Go
         uses: actions/setup-go@v7.1.0
         with:

@@ -6,6 +6,8 @@ services:
     entrypoint: ""
     env_file: env.test
     command: python -m unittest discover test.e2e
+    # env.test points at test-redis/postgres-test, which are on `backend` only.
+    networks: [default, backend]
     volumes:
       # We don't copy the test code into the image so that we don't pollute production image
       # with test data.
@@ -54,10 +56,13 @@ services:
       # with test data.
       - ./test/:/opt/test/
       - data-test:/data/
+    networks: [default, backend]
     depends_on:
       test-grafana:
         condition: service_healthy
 
+  # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
+  # in docker-compose.yaml), so the test runners join `backend` to reach them.
   test-redis:
     # The same image and settings as the production redis service (docker-compose.yaml), so that they can't drift
     # apart: Dependabot only updates docker-compose.yaml. Its data volume is dropped, as tests need a fresh database.
@@ -65,11 +70,13 @@ services:
       file: docker-compose.yaml
       service: redis
     volumes: !reset []
+    networks: [backend]
 
   postgres-test:
     image: postgres
     restart: always
     shm_size: 256mb
+    networks: [backend]
     environment:
       POSTGRES_DB: artemis
       POSTGRES_USER: postgres
@@ -485,3 +492,8 @@ networks:
       driver: default
       config:
         - subnet: 240.0.0.0/24  # use a reserved, but non-private IP range, as (some) modules are not allowed to connect to local networks
+  # Declared because scripts/test-unit runs the stack from this file alone - services here
+  # reference `backend`, and compose rejects references to undeclared networks. internal: true
+  # matches docker-compose.yaml, so the merge in the e2e tests (scripts/test-e2e) is trivial.
+  backend:
+    internal: true

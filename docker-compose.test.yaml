@@ -58,30 +58,20 @@ services:
       - ./test/:/opt/test/
       - data-test:/data/
       - ./docker/karton-test.ini:/etc/karton/karton.ini
-      - vcs-checkout:/run/artemis-vcs:ro
     networks: [default, backend]
     depends_on:
       test-grafana:
         condition: service_healthy
-      vcs-checkout:
-        condition: service_healthy
-
-  vcs-checkout:
-    extends:
-      file: docker-compose.yaml
-      service: vcs-checkout
-    image: !reset null
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-    networks: !override [default]
-    volumes: !override
-      - vcs-checkout:/run/artemis-vcs
 
   # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
   # in docker-compose.yaml), so the test runners join `backend` to reach them.
   test-redis:
-    image: valkey/valkey:9.1.4
+    # The same image and settings as the production redis service (docker-compose.yaml), so that they can't drift
+    # apart: Dependabot only updates docker-compose.yaml. Its data volume is dropped, as tests need a fresh database.
+    extends:
+      file: docker-compose.yaml
+      service: redis
+    volumes: !reset []
     networks: [backend]
 
   postgres-test:
@@ -496,7 +486,6 @@ services:
       - ./test/data/admin_panel_login_bruter_basic_auth/.htpasswd:/etc/nginx/.htpasswd
 
 volumes:
-  vcs-checkout:
   data-test:
 
 networks:

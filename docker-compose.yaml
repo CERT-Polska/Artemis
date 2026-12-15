@@ -24,10 +24,6 @@ x-logging:
 networks:
   backend:
     internal: true
-  vcs-egress:
-    driver_opts:
-      com.docker.network.bridge.name: artemis-vcs
-      com.docker.network.bridge.enable_icc: "false"
 
 services:
   redis:
@@ -80,9 +76,6 @@ services:
   autoreporter:
     <<: [*logging, *artemis-build-or-image]
     networks: [default, backend]
-    depends_on:
-      vcs-checkout:
-        condition: service_healthy
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always
@@ -92,28 +85,6 @@ services:
       - ./output/autoreporter/:/opt/output/autoreporter
       - "${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"
       - cpe-nvd-data:/data/cpe-nvd
-      - vcs-checkout:/run/artemis-vcs:ro
-
-  vcs-checkout:
-    <<: [*logging, *artemis-build-or-image]
-    entrypoint: [python3, -m, artemis.vcs_checkout]
-    networks: [vcs-egress]
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    restart: always
-    volumes:
-      - vcs-checkout:/run/artemis-vcs
-      - type: bind
-        source: /run/artemis-vcs-egress/resolv.conf
-        target: /etc/resolv.conf
-        read_only: true
-        bind:
-          create_host_path: false
-    healthcheck:
-      test: [CMD, test, -S, /run/artemis-vcs/worker.sock]
-      interval: 2s
-      timeout: 1s
-      retries: 5
 
   cleanup:
     <<: [*logging, *artemis-build-or-image]
@@ -535,7 +506,6 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
 volumes:
-  vcs-checkout:
   data-nuclei-templates:
   data-nuclei-config:
   data-postgres:

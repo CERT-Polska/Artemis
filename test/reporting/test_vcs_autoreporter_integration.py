@@ -1,6 +1,7 @@
 from pathlib import Path
 from test.base import BaseReportingTest
 
+from artemis.http_requests import get
 from artemis.modules.vcs import VCSScanner
 from artemis.reporting.base.language import Language
 from artemis.reporting.base.reporters import reports_from_task_result
@@ -17,7 +18,12 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
                 "test/data/svn/.svn/wc.db missing (gitignored fixture) - create it first: python3 test/data/svn/generate_wc_db.py"
             )
 
-        data = self.obtain_http_task_result("vcs", "test-service-with-exposed-vcs")
+        host = "test-service-with-exposed-vcs"
+        self.assertEqual(get(f"http://{host}/repo.git/info/refs?service=git-upload-pack").status_code, 403)
+        self.assertEqual(get(f"http://{host}/repo").status_code, 403)
+
+        data = self.obtain_http_task_result("vcs", host)
+        self.assertEqual(data["result"], {"git": True, "svn": True, "hg": False})
         reports = reports_from_task_result(data, Language.en_US)  # type: ignore
 
         self.assertEqual(len(reports), 2)

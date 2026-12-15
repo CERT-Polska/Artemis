@@ -23,7 +23,8 @@ To start Artemis:
   Keep Docker Engine's default ``iptables`` firewall backend. The setup script installs an Artemis-owned
   nftables table for the ``artemis-vcs`` bridge. Its ``input`` chain blocks access to the Docker host and
   its ``forward`` chain filters traffic routed through the host. Docker continues to manage bridge
-  networking and NAT. The setup works without enabling Docker's experimental nftables backend.
+  networking and NAT. The worker uses the specified DNS resolver and connects to public repositories
+  on the standard HTTP, HTTPS, SSH, Git and SVN ports (80, 443, 22, 9418 and 3690).
   See `Docker's firewall backend documentation <https://docs.docker.com/engine/network/packet-filtering-firewalls/#firewall-backend>`_.
 
 - execute the following command in your terminal in the ``Artemis`` directory:

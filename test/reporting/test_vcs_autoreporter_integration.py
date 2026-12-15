@@ -6,10 +6,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from test.base import BaseReportingTest
 
+from artemis.http_requests import get
 from artemis.modules.vcs import VCSScanner
 from artemis.reporting.base.language import Language
 from artemis.reporting.base.reporters import reports_from_task_result
 from artemis.vcs_checkout import checkout_is_public
+from artemis.vcs_checkout_worker import CheckoutFailed, checkout_via_worker
 
 LOCAL_SERVER_TIMEOUT_SECONDS = 10
 
@@ -18,17 +20,20 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
     # The reason for ignoring mypy error is https://github.com/CERT-Polska/karton/issues/201
     karton_class = VCSScanner  # type: ignore
 
-    # A sandbox network problem (e.g. broken DNS) will also leave the repo not reported.
     def test_vcs_autoreporter(self) -> None:
         if not (Path(__file__).parent.parent / "data/svn/.svn/wc.db").is_file():
             self.fail(
                 "test/data/svn/.svn/wc.db missing (gitignored fixture) - create it first: python3 test/data/svn/generate_wc_db.py"
             )
 
-        data = self.obtain_http_task_result("vcs", "test-service-with-exposed-vcs")
+        host = "test-service-with-exposed-vcs"
+        self.assertEqual(get(f"http://{host}/repo.git/info/refs?service=git-upload-pack").status_code, 403)
+        self.assertEqual(get(f"http://{host}/repo").status_code, 403)
+
+        data = self.obtain_http_task_result("vcs", host)
+        self.assertEqual(data["result"], {"git": True, "svn": True, "hg": False})
         reports = reports_from_task_result(data, Language.en_US)  # type: ignore
 
-        # The remotes are not fetchable, so both repos get reported as non-public.
         self.assertEqual(len(reports), 2)
         self.assertEqual(set(report.report_type for report in reports), {"exposed_version_control_folder"})
         self.assertEqual(reports[0].target, "http://test-service-with-exposed-vcs:80/.svn/wc.db")
@@ -39,13 +44,13 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
         self.assertIn("http://test-service-with-exposed-vcs:80/.svn/wc.db", message)
 
     def test_public_repo_checkout(self) -> None:
-        self.assertTrue(checkout_is_public("git", "https://github.com/github-samples/.github"))
+        self.assertTrue(checkout_via_worker("git", "https://github.com/github-samples/.github"))
 
     def test_checkout_connection_failure_propagates(self) -> None:
-        with self.assertRaises(subprocess.CalledProcessError):
-            checkout_is_public("git", "http://test-service-with-exposed-vcs:1/repo.git")
-        with self.assertRaises(subprocess.CalledProcessError):
-            checkout_is_public("svn", "http://test-service-with-exposed-vcs:1/repo")
+        with self.assertRaises(CheckoutFailed):
+            checkout_via_worker("git", "http://test-service-with-exposed-vcs:1/repo.git")
+        with self.assertRaises(CheckoutFailed):
+            checkout_via_worker("svn", "http://test-service-with-exposed-vcs:1/repo")
 
 
 class VCSTransportIntegrationTest(unittest.TestCase):

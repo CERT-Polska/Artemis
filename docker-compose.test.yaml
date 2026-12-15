@@ -326,6 +326,7 @@ services:
     volumes:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
       - ./test/data/svn/.svn/:/usr/share/nginx/html/.svn/
+      - ./test/data/git/deny-repository.conf:/etc/nginx/conf.d/default.conf:ro
 
   # Serves an exposed .git folder for test/reporting/test_vcs_positive_path.py.
   test-service-with-github-remote-vcs:

@@ -96,11 +96,7 @@ services:
 
   vcs-checkout:
     <<: [*logging, *artemis-build-or-image]
-    entrypoint: [python3, -m, artemis.reporting.modules.vcs.reporter]
-    environment:
-      POSTGRES_CONN_STR: ""
-      REDIS_CONN_STR: ""
-      DB_CONN_STR: ""
+    entrypoint: [python3, -m, artemis.vcs_checkout_worker]
     networks: [vcs-egress]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

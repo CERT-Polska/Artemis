@@ -16,16 +16,26 @@ class TestIpUtils(unittest.TestCase):
             "10.0.0.0/33",
             "10.0.0.0/abc",
             "abc-10.0.0.3",
-            "::1/128",
-            "::1-::3",
             "10.0.0.1",
         ]
-        ips = ["10.0.0.0", "10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4", "9.255.255.255", "::1", "abc"]
+        ips = ["10.0.0.0", "10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4", "9.255.255.255"]
         for ip_range in ranges:
             expected = to_ip_range(ip_range) or []
             for ip in ips:
                 with self.subTest(ip_range=ip_range, ip=ip):
                     self.assertEqual(is_ip_in_range(ip, ip_range), ip in expected)
+
+    def test_is_ip_in_range_rejects_unsupported_inputs(self) -> None:
+        cases = [
+            ("abc", "10.0.0.0/30"),
+            ("::1", "10.0.0.0/30"),
+            ("10.0.0.1", "::1/128"),
+            ("10.0.0.1", "::1-::3"),
+        ]
+        for ip, ip_range in cases:
+            with self.subTest(ip=ip, ip_range=ip_range):
+                with self.assertRaises(NotImplementedError):
+                    is_ip_in_range(ip, ip_range)
 
     def test_is_ip_in_range_large_range(self) -> None:
         self.assertTrue(is_ip_in_range("10.255.255.255", "10.0.0.0/8"))

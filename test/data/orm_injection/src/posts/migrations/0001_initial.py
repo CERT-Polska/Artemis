@@ -1,5 +1,3 @@
-from typing import ClassVar
-
 import django.db.models.deletion
 from django.db import migrations, models
 
@@ -8,7 +6,7 @@ class Migration(migrations.Migration):
 
     initial = True
 
-    dependencies: ClassVar[list[tuple[str, str]]] = []
+    dependencies = []
 
     operations = [
         migrations.CreateModel(

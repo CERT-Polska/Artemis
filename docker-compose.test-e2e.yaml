@@ -18,7 +18,6 @@ services:
       BLOCKLIST_FILE: /opt/test/e2e/data/blocklist_modules_test.yml
     volumes:
       - data-web:/data
-      - ./docker/karton-test.ini:/etc/karton/karton.ini
       - ./test/e2e/data/blocklist_modules_test.yml:/opt/test/e2e/data/blocklist_modules_test.yml:ro
 
   autoreporter:
@@ -35,22 +34,18 @@ services:
     environment:
       REQUESTS_PER_SECOND: 20
       NUM_WORKERS_PER_CONTAINER_BRUTER: 5
-    volumes: ["./docker/karton-test.ini:/etc/karton/karton.ini"]
 
   karton-classifier:
     <<: *artemis-build
     env_file: env.test
-    volumes: ["./docker/karton-test.ini:/etc/karton/karton.ini"]
 
   karton-ftp_bruter:
     <<: *artemis-build
     env_file: env.test
-    volumes: ["./docker/karton-test.ini:/etc/karton/karton.ini"]
 
   karton-mail_dns_scanner:
     <<: *artemis-build
     env_file: env.test
-    volumes: ["./docker/karton-test.ini:/etc/karton/karton.ini"]
 
   karton-port_scanner:
     <<: *artemis-build
@@ -58,17 +53,14 @@ services:
     environment:
         SCANNING_PACKETS_PER_SECOND: 5
         CUSTOM_PORT_SCANNER_PORTS: 21,80,6379
-    volumes: ["./docker/karton-test.ini:/etc/karton/karton.ini"]
 
   karton-sql_injection_detector:
     <<: *artemis-build
     env_file: env.test
     environment:
       SQL_INJECTION_STOP_ON_FIRST_MATCH: "false"
-    volumes: ["./docker/karton-test.ini:/etc/karton/karton.ini"]
 
   karton-system:
     env_file: env.test
-    volumes: ["./docker/karton-test.ini:/etc/karton/karton.ini"]
   cpe-nvd-service:
     scale: 0

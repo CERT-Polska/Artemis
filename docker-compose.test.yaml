@@ -13,7 +13,6 @@ services:
       # with test data.
       - ./test/:/opt/test/
       - ./docs/:/opt/docs/
-      - ./docker/karton-test.ini:/etc/karton/karton.ini
       - data-test:/data/
 
   test:
@@ -57,7 +56,6 @@ services:
       # with test data.
       - ./test/:/opt/test/
       - data-test:/data/
-      - ./docker/karton-test.ini:/etc/karton/karton.ini
       - vcs-checkout:/run/artemis-vcs:ro
     networks: [default, backend]
     depends_on:

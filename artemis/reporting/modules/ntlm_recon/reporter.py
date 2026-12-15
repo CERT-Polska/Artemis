@@ -8,6 +8,7 @@ from artemis.reporting.base.report import Report
 from artemis.reporting.base.report_type import ReportType
 from artemis.reporting.base.reporter import Reporter
 from artemis.reporting.base.templating import ReportEmailTemplateFragment
+from artemis.reporting.utils import get_top_level_target
 
 
 class NTLMReconReporter(Reporter):
@@ -30,7 +31,7 @@ class NTLMReconReporter(Reporter):
         ]:
             reports.append(
                 Report(
-                    top_level_target=task_result["target_string"],
+                    top_level_target=get_top_level_target(task_result),
                     target=endpoint["url"],
                     report_type=NTLMReconReporter.EXPOSED_NTLM_ENDPOINT,
                     timestamp=task_result["created_at"],

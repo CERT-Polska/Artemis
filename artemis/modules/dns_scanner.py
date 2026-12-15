@@ -14,13 +14,11 @@ from artemis.binds import TaskStatus, TaskType
 from artemis.module_base import ArtemisBase
 from artemis.task_utils import has_ip_range, is_in_ip_range
 
-KNOWN_BAD_NAMESERVERS = ["fns1.42.pl", "fns2.42.pl"]
-
 
 @load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.LOW)
 class DnsScanner(ArtemisBase):
     """
-    Check for zone transfer and some known bad nameservers.
+    Check for zone transfer and nameservers that don't exist.
     """
 
     identity = "dns_scanner"
@@ -46,9 +44,6 @@ class DnsScanner(ArtemisBase):
         result["nameservers_skipped_outside_ip_range"] = []
 
         for nameserver in nameservers:
-            if nameserver in KNOWN_BAD_NAMESERVERS:
-                findings.add(f"{nameserver} in known bad nameservers")
-
             nameserver_ip: Optional[str]
             try:
                 nameserver_ip = str(dns.resolver.resolve(nameserver, "A")[0])

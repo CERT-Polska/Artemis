@@ -51,6 +51,24 @@ class TestWebTechnologyIdentification(unittest.TestCase):
             self.assertEqual(apache.cpe, "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*")
 
     @patch("artemis.web_technology_identification.subprocess.check_output")
+    @patch("artemis.web_technology_identification.shutil.which", return_value="/usr/local/bin/wappalyzer")
+    def test_additional_technologies(self, _which: MagicMock, mock_check_output: MagicMock) -> None:
+        targets = ["http://server", "http://server-with-dotnet"]
+        mock_check_output.return_value = json.dumps(
+            {
+                targets[0]: [{"name": "Microsoft ASP.NET:4.8"}, {"name": "Windows Server"}],
+                targets[1]: [{"name": "Microsoft ASP.NET"}, {"name": ".NET:8.0"}],
+            }
+        ).encode("utf-8")
+
+        results = run_tech_detection(targets, logger=logging.Logger("test_logger"))
+
+        self.assertCountEqual(
+            to_tag_strings(results[targets[0]]), ["Microsoft ASP.NET:4.8", "Windows Server", ".NET", "Windows"]
+        )
+        self.assertCountEqual(to_tag_strings(results[targets[1]]), ["Microsoft ASP.NET", ".NET:8.0"])
+
+    @patch("artemis.web_technology_identification.subprocess.check_output")
     @patch("artemis.web_technology_identification.subprocess.run")
     @patch("artemis.web_technology_identification.shutil.which", return_value="/usr/local/bin/wappalyzer")
     def test_no_go_toolchain_at_runtime(

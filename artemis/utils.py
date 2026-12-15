@@ -109,7 +109,7 @@ def perform_whois(domain: str, logger: logging.Logger) -> Optional[Domain]:
     try:
         domain_data = whois_query(domain=domain)
     except WhoisQuotaExceeded:
-        logger.exception("WhoisQuotaExceeded for query for %s")
+        logger.exception("WhoisQuotaExceeded for query for %s", domain)
         raise
     logger.info("Successful whois query for %s expiry=%s", domain, domain_data.expiration_date if domain_data else None)
     return domain_data

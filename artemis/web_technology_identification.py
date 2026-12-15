@@ -22,6 +22,11 @@ NAME_MAPPING = {
     "Digest": "Digest Auth",
 }
 
+ADDITIONAL_TECHNOLOGIES = {
+    "Microsoft ASP.NET": ".NET",
+    "Windows Server": "Windows",
+}
+
 CPE_MAPPING = {
     "Sentry": "cpe:2.3:a:sentry:sentry:*:*:*:*:*:*:*:*",
     "PixelYourSite": "cpe:2.3:a:pixelyoursite:pixelyoursite:*:*:*:*:*:wordpress:*:*",
@@ -101,7 +106,14 @@ def run_tech_detection(urls: List[str], logger: logging.Logger) -> Dict[str, Lis
         parsed: Dict[str, List[Technology]] = {url: [] for url in urls}
         for url, items in raw.items():
             if isinstance(items, list):
-                parsed[url] = [_parse_tech(item) for item in items if isinstance(item, dict)]
+                technologies = [_parse_tech(item) for item in items if isinstance(item, dict)]
+                detected_names = {technology.name for technology in technologies}
+                technologies.extend(
+                    Technology(name=additional_name)
+                    for detected_name, additional_name in ADDITIONAL_TECHNOLOGIES.items()
+                    if detected_name in detected_names and additional_name not in detected_names
+                )
+                parsed[url] = technologies
         return parsed
     except (subprocess.CalledProcessError, json.JSONDecodeError) as e:
         # Returning an empty result here would be indistinguishable from "we checked and found nothing",

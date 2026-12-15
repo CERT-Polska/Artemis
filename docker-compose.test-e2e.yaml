@@ -23,6 +23,11 @@ services:
   autoreporter:
     env_file: env.test
 
+  vcs-checkout:
+    networks: !override [default]
+    volumes: !override
+      - vcs-checkout:/run/artemis-vcs
+
   karton-bruter:
     <<: *artemis-build
     env_file: env.test

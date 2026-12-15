@@ -58,10 +58,25 @@ services:
       # with test data.
       - ./test/:/opt/test/
       - data-test:/data/
+      - vcs-checkout:/run/artemis-vcs:ro
     networks: [default, backend]
     depends_on:
       test-grafana:
         condition: service_healthy
+      vcs-checkout:
+        condition: service_healthy
+
+  vcs-checkout:
+    extends:
+      file: docker-compose.yaml
+      service: vcs-checkout
+    image: !reset null
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    networks: !override [default]
+    volumes: !override
+      - vcs-checkout:/run/artemis-vcs
 
   # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
   # in docker-compose.yaml), so the test runners join `backend` to reach them.
@@ -486,6 +501,7 @@ services:
       - ./test/data/admin_panel_login_bruter_basic_auth/.htpasswd:/etc/nginx/.htpasswd
 
 volumes:
+  vcs-checkout:
   data-test:
 
 networks:

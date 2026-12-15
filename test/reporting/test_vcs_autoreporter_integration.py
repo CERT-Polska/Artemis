@@ -11,6 +11,7 @@ from artemis.modules.vcs import VCSScanner
 from artemis.reporting.base.language import Language
 from artemis.reporting.base.reporters import reports_from_task_result
 from artemis.vcs_checkout import checkout_is_public
+from artemis.vcs_checkout_worker import CheckoutFailed, checkout_via_worker
 
 LOCAL_SERVER_TIMEOUT_SECONDS = 10
 
@@ -43,13 +44,13 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
         self.assertIn("http://test-service-with-exposed-vcs:80/.svn/wc.db", message)
 
     def test_public_repo_checkout(self) -> None:
-        self.assertTrue(checkout_is_public("git", "https://github.com/github-samples/.github"))
+        self.assertTrue(checkout_via_worker("git", "https://github.com/github-samples/.github"))
 
     def test_checkout_connection_failure_propagates(self) -> None:
-        with self.assertRaises(subprocess.CalledProcessError):
-            checkout_is_public("git", "http://test-service-with-exposed-vcs:1/repo.git")
-        with self.assertRaises(subprocess.CalledProcessError):
-            checkout_is_public("svn", "http://test-service-with-exposed-vcs:1/repo")
+        with self.assertRaises(CheckoutFailed):
+            checkout_via_worker("git", "http://test-service-with-exposed-vcs:1/repo.git")
+        with self.assertRaises(CheckoutFailed):
+            checkout_via_worker("svn", "http://test-service-with-exposed-vcs:1/repo")
 
 
 class VCSTransportIntegrationTest(unittest.TestCase):

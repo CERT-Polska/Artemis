@@ -16,6 +16,17 @@ To start Artemis:
 - clone the ``https://github.com/CERT-Polska/Artemis/`` repository,
 - copy the ``.env.example`` file to ``.env``,
 - set ``FRONTEND_USERNAME`` and ``FRONTEND_PASSWORD`` in ``.env`` (these credentials will be required when logging in at ``localhost:5000``),
+- before starting Artemis and after each reboot, run ``sudo ./scripts/setup-vcs-egress <public-dns-ipv4>``
+  on the Linux Docker host with ``nftables`` installed. Pass ``--block CIDR`` for each subnet in
+  ``SSRF_ADDITIONAL_BLOCKED_NETWORKS``,
+
+  Keep Docker Engine's default ``iptables`` firewall backend. The setup script installs an Artemis-owned
+  nftables table for the ``artemis-vcs`` bridge. Its ``input`` chain blocks access to the Docker host and
+  its ``forward`` chain filters traffic routed through the host. Docker continues to manage bridge
+  networking and NAT. The worker uses the specified DNS resolver and connects to public repositories
+  on the standard HTTP, HTTPS, SSH, Git and SVN ports (80, 443, 22, 9418 and 3690).
+  See `Docker's firewall backend documentation <https://docs.docker.com/engine/network/packet-filtering-firewalls/#firewall-backend>`_.
+
 - execute the following command in your terminal in the ``Artemis`` directory:
 
   .. code-block:: console

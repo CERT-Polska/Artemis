@@ -11,7 +11,8 @@ from artemis.reporting.base.reporter import Reporter
 from artemis.reporting.base.templating import ReportEmailTemplateFragment
 from artemis.reporting.utils import cached_get, get_target_url, get_top_level_target
 from artemis.sandboxing import SandboxProfile, run_sandboxed
-from artemis.vcs_checkout import checkout_is_public, has_credentials, parse_remote
+from artemis.vcs_checkout import has_credentials, parse_remote
+from artemis.vcs_checkout_worker import checkout_via_worker
 
 logger = utils.build_logger(__name__)
 
@@ -139,7 +140,7 @@ def _reports_for_remote(task_result: dict[str, Any], target: str, system: str, u
 
     if has_credentials(remote):
         report_type = VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS
-    elif checkout_is_public(system, url):
+    elif checkout_via_worker(system, url):
         return []
     else:
         report_type = VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER

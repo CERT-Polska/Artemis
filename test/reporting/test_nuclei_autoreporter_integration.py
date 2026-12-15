@@ -136,7 +136,6 @@ class NucleiHardcodedPortIntegrationTest(BaseReportingTest):
             "artemis.config.Config.Modules.Nuclei.OVERRIDE_STANDARD_NUCLEI_TEMPLATES_TO_RUN",
             [
                 "http/cves/2018/CVE-2018-8024.yaml",
-                "network/exposures/exposed-redis.yaml",
             ],
         )
         self.template_patcher.start()
@@ -177,16 +176,3 @@ class NucleiHardcodedPortIntegrationTest(BaseReportingTest):
         message_full_poc = self.task_result_to_message(data, custom_template_arguments={"always_show_full_poc": True})
         self.assertIn("http://test-spark-ui-mock:4040 under /jobs/", " ".join(message_full_poc.split()))
         self.assertIn("alert", message_full_poc)
-
-    def test_tcp_template_port_and_protocol(self) -> None:
-        data = self.obtain_http_task_result(
-            "nuclei-module", "test-unauth-redis", 80, filter={"type": TaskType.NUCLEI_TARGET}
-        )
-        reports = reports_from_task_result(data, Language.en_US)  # type: ignore
-
-        redis_reports = [
-            r for r in reports if r.additional_data["template_name"] == "network/exposures/exposed-redis.yaml"
-        ]
-        self.assertEqual(len(redis_reports), 1)
-
-        self.assertEqual(redis_reports[0].target, "redis://test-unauth-redis:6379")

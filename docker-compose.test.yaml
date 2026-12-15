@@ -58,10 +58,25 @@ services:
       - ./test/:/opt/test/
       - data-test:/data/
       - ./docker/karton-test.ini:/etc/karton/karton.ini
+      - vcs-checkout:/run/artemis-vcs:ro
     networks: [default, backend]
     depends_on:
       test-grafana:
         condition: service_healthy
+      vcs-checkout:
+        condition: service_healthy
+
+  vcs-checkout:
+    extends:
+      file: docker-compose.yaml
+      service: vcs-checkout
+    image: !reset null
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    networks: !override [default]
+    volumes: !override
+      - vcs-checkout:/run/artemis-vcs
 
   # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
   # in docker-compose.yaml), so the test runners join `backend` to reach them.
@@ -311,6 +326,7 @@ services:
     volumes:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
       - ./test/data/svn/.svn/:/usr/share/nginx/html/.svn/
+      - ./test/data/git/deny-repository.conf:/etc/nginx/conf.d/default.conf:ro
 
   # Serves an exposed .git folder for test/reporting/test_vcs_positive_path.py.
   test-service-with-github-remote-vcs:
@@ -485,6 +501,7 @@ services:
       - ./test/data/admin_panel_login_bruter_basic_auth/.htpasswd:/etc/nginx/.htpasswd
 
 volumes:
+  vcs-checkout:
   data-test:
 
 networks:

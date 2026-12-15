@@ -1,5 +1,4 @@
 import os
-import re
 import tempfile
 import urllib.parse
 from typing import Any, Dict, List
@@ -12,9 +11,9 @@ from artemis.reporting.base.reporter import Reporter
 from artemis.reporting.base.templating import ReportEmailTemplateFragment
 from artemis.reporting.utils import cached_get, get_target_url, get_top_level_target
 from artemis.sandboxing import SandboxProfile, run_sandboxed
+from artemis.vcs_checkout import checkout_is_public, has_credentials, parse_remote
 
 logger = utils.build_logger(__name__)
-URL_RE = re.compile(r"(?:%[0-9A-Fa-f]{2}" r"|[-A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=])+")
 
 
 class VCSReporter(Reporter):
@@ -76,48 +75,32 @@ class VCSReporter(Reporter):
         if not remote_url:
             return []
 
-        if remote_url.startswith("http://") or remote_url.startswith("https://"):
-            parsed_remote_url = urllib.parse.urlparse(remote_url)
-            if parsed_remote_url.password:
-                return [
-                    Report(
-                        top_level_target=get_top_level_target(task_result),
-                        target=db_url,
-                        report_type=VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS,
-                        additional_data={
-                            "username": parsed_remote_url.username,
-                            "password_prefix": parsed_remote_url.password[:3],
-                        },
-                        timestamp=task_result["created_at"],
-                    )
-                ]
-
-        logger.info("Successfully obtained remote url: %s", remote_url)
-
         try:
-            if URL_RE.fullmatch(remote_url) is not None:
-                # remote_url is attacker-controlled - pass it by env, don't interpolate into the shell script.
-                run_sandboxed(
-                    ["sh", "-c", 'svn co --depth empty -- "$REMOTE_URL" "$SANDBOX_TMP"'],
-                    profile=SandboxProfile.INTERNET,
-                    timeout=30,
-                    env={"REMOTE_URL": remote_url},
-                )
-                logger.info("Successfully cloned %s, that means it's a public repo - not reporting", remote_url)
-                return []
-            else:
-                logger.error("Invalid repo path: %s", remote_url)
-        except Exception as e:
-            logger.info("Failed to clone, that means it may be a private repo - reporting (error=%s)", repr(e))
+            parsed_remote_url = parse_remote("svn", remote_url)
+        except ValueError:
+            logger.warning("Invalid or unsupported repository remote in %s", db_url)
+            return []
+
+        if has_credentials(parsed_remote_url):
             return [
                 Report(
                     top_level_target=get_top_level_target(task_result),
                     target=db_url,
-                    report_type=VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER,
+                    report_type=VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS,
                     timestamp=task_result["created_at"],
                 )
             ]
-        return []
+
+        if checkout_is_public("svn", remote_url):
+            return []
+        return [
+            Report(
+                top_level_target=get_top_level_target(task_result),
+                target=db_url,
+                report_type=VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER,
+                timestamp=task_result["created_at"],
+            )
+        ]
 
     @staticmethod
     def _create_reports_git(task_result: Dict[str, Any], language: Language) -> List[Report]:
@@ -150,18 +133,19 @@ class VCSReporter(Reporter):
             except Exception:
                 remote_url = None
 
-        if remote_url and (remote_url.startswith("http://") or remote_url.startswith("https://")):
-            parsed_remote_url = urllib.parse.urlparse(remote_url)
-            if parsed_remote_url.password:
+        if remote_url:
+            try:
+                parsed_remote_url = parse_remote("git", remote_url)
+            except ValueError:
+                logger.warning("Invalid or unsupported repository remote in %s", config_url)
+                return []
+
+            if has_credentials(parsed_remote_url):
                 return [
                     Report(
                         top_level_target=get_top_level_target(task_result),
                         target=config_url,
                         report_type=VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS,
-                        additional_data={
-                            "username": parsed_remote_url.username,
-                            "password_prefix": parsed_remote_url.password[:3],
-                        },
                         timestamp=task_result["created_at"],
                     )
                 ]
@@ -177,35 +161,9 @@ class VCSReporter(Reporter):
             logger.info("No remote url, reporting")
             return [report]
 
-        logger.info("Successfully obtained remote url: %s", remote_url)
-
-        try:
-            # TODO: sandbox needed for that? it's the internet profile anyway
-            # remote_url is attacker-controlled - pass it by env, don't interpolate into the shell script.
-            if URL_RE.fullmatch(remote_url) is not None:
-                run_sandboxed(
-                    [
-                        "sh",
-                        "-c",
-                        'git clone --depth 1 --filter=blob:none --no-checkout -- "$REMOTE_URL" "$SANDBOX_TMP"',
-                    ],
-                    profile=SandboxProfile.INTERNET,
-                    timeout=30,
-                    env={
-                        "REMOTE_URL": remote_url,
-                        "GIT_SSH_COMMAND": "ssh -o PasswordAuthentication=no -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no",
-                        "GIT_TERMINAL_PROMPT": "0",
-                    },
-                )
-                logger.info("Successfully cloned %s, that means it's a public repo - not reporting", remote_url)
-                return []
-            else:
-                logger.error("Invalid repo path: %s", remote_url)
-        except Exception as e:
-            logger.info("Failed to clone, that means it may be a private repo - reporting (error=%s)", repr(e))
-            return [report]
-
-        return []
+        if checkout_is_public("git", remote_url):
+            return []
+        return [report]
 
     @staticmethod
     def get_email_template_fragments() -> List[ReportEmailTemplateFragment]:

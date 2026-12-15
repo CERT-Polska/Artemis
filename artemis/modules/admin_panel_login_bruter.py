@@ -462,7 +462,7 @@ class AdminPanelLoginBruter(ArtemisBase):
             for path in login_paths:
                 self.log.info("Checking login path: %s", path)
                 num_rechecked_credentials = 0
-                credentials = list(itertools.product(COMMON_USERNAMES + usernames, get_passwords(task)))
+                credentials = list(itertools.product(list(set(COMMON_USERNAMES + usernames)), get_passwords(task)))
                 credentials += COMMON_CREDENTIAL_PAIRS
                 random.shuffle(credentials)
                 for username, password in credentials:

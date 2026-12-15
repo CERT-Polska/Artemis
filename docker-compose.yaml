@@ -163,9 +163,6 @@ services:
     dns_opt:
       - ndots:0
     volumes:
-      - type: bind
-        source: ./docker/karton.ini
-        target: /etc/karton/karton.ini
       - ${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/
       - ./docker/wait-for-dependencies.sh:/wait-for-dependencies.sh:ro
       - ./docker/wait-for-it.sh:/wait-for-it.sh:ro
@@ -403,9 +400,6 @@ services:
     dns_opt:
       - ndots:0
     volumes:
-      - type: bind
-        source: ./docker/karton.ini
-        target: /etc/karton/karton.ini
       - ${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/
       - ./docker/wait-for-dependencies.sh:/wait-for-dependencies.sh:ro
       - ./docker/wait-for-it.sh:/wait-for-it.sh:ro

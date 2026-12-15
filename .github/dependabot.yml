@@ -41,6 +41,8 @@ updates:
   # Python packages in root
   - package-ecosystem: "pip"
     directory: "/"
+    exclude-paths:
+      - "docs/**"
     schedule:
       interval: "daily"
     open-pull-requests-limit: 10

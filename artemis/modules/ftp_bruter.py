@@ -54,7 +54,7 @@ class FTPBruter(ArtemisBase):
         result = FTPBruterResult()
 
         usernames = scanned_assets_api.get_assets(
-            current_task.priority, "usernames", task_utils.get_target_url(current_task)
+            current_task.priority, "get_usernames", task_utils.get_target_url(current_task)
         )
         passwords = [password for _, password in BRUTE_CREDENTIALS]
         try:

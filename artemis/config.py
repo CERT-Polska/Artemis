@@ -662,10 +662,9 @@ class Config:
                         # We have a separate module checking for a larger number of directory indexes.
                         "http/exposures/configs/configuration-listing.yaml",
                         "http/misconfiguration/sound4-directory-listing.yaml",
-                        # The two following templates caused panic: runtime
+                        # The following template caused panic: runtime
                         # error: integer divide by zero in github.com/projectdiscovery/retryabledns
                         "dns/azure-takeover-detection.yaml",
-                        "dns/elasticbeanstalk-takeover.yaml",
                         # This one caused multiple FPs
                         "http/cves/2021/CVE-2021-43798.yaml",
                         # A significant source of false positives

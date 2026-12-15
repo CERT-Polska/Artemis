@@ -22,11 +22,14 @@ class TestDomainUtils(unittest.TestCase):
         self.assertEqual(to_ascii_domain("Example.COM"), "example.com")
         self.assertEqual(to_ascii_domain("bücher.example.com"), "xn--bcher-kva.example.com")
         self.assertEqual(to_ascii_domain("BÜCHER.example.com"), "xn--bcher-kva.example.com")
+        self.assertEqual(to_ascii_domain("xn--bcher-kva.example.com"), "xn--bcher-kva.example.com")
 
-    def test_to_ascii_domain_keeps_underscore_labels(self) -> None:
-        # is_domain() accepts such names, but idna.encode() raises InvalidCodepoint on them.
+    def test_is_domain_accepts_underscore_labels(self) -> None:
         self.assertTrue(is_domain("_dmarc.example.com"))
         self.assertTrue(is_domain("my_host.example.com"))
+
+    def test_to_ascii_domain_keeps_underscore_labels(self) -> None:
+        # idna.encode() raises InvalidCodepoint on such names, although is_domain() accepts them.
         self.assertEqual(to_ascii_domain("_dmarc.example.com"), "_dmarc.example.com")
         self.assertEqual(to_ascii_domain("my_host.example.com"), "my_host.example.com")
         self.assertEqual(to_ascii_domain("_sip._tcp.bücher.example.com"), "_sip._tcp.xn--bcher-kva.example.com")

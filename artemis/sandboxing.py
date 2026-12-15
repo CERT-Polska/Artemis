@@ -114,6 +114,8 @@ def run_sandboxed(
     timeout: int = 60,
     env: Optional[Dict[str, str]] = None,
     additional_readonly_paths: Optional[List[str]] = None,
+    *,
+    capture_stderr: bool = False,
 ) -> bytes:
     """The sandboxed command reaches the writable scratch dir through the SANDBOX_TMP env set by the profile."""
     # TODO: ensure that calling .decode() is safe in Python.
@@ -125,12 +127,12 @@ def run_sandboxed(
             command += ["--env", f"{key}={value}"]
         for path in additional_readonly_paths or []:
             command += ["--ro", path]
-        # TODO: the discarded stderr makes every sandbox failure opaque - perhaps we want to pass stderr to caller
         return subprocess.check_output(
             command + ["--"] + args,
             # Not sure where we want to pass env by --env, and where by actual env;
             # but it makes sense to strip the env that gets to landrun at all.
             env={"PATH": SANDBOX_PATH},
-            stderr=subprocess.DEVNULL,
+            cwd=scratch_dir if profile is SandboxProfile.INTERNET else None,
+            stderr=subprocess.PIPE if capture_stderr else subprocess.DEVNULL,
             timeout=timeout,
         )

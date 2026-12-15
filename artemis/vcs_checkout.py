@@ -66,11 +66,11 @@ def _checkout(system: str, url: str) -> bool:
 
     env = {"LC_ALL": "C"}
     if system == "git":
-        args = ["git", "clone", "--depth", "1", "--filter=blob:none", "--no-checkout", "--", url]
+        args = ["git", "clone", "--depth", "1", "--filter=blob:none", "--no-checkout"]
         env.update(
             GIT_SSH_COMMAND=SSH_COMMAND,
             GIT_TERMINAL_PROMPT="0",
-            GIT_ALLOW_PROTOCOL="http:https:git:ssh",
+            GIT_ALLOW_PROTOCOL=":".join(sorted(SCHEMES["git"])),
             GIT_CONFIG_NOSYSTEM="1",
             GIT_CONFIG_GLOBAL="/dev/null",
         )
@@ -84,18 +84,14 @@ def _checkout(system: str, url: str) -> bool:
             "--no-auth-cache",
             "--depth",
             "empty",
-            "--",
-            url,
         ]
         env["SVN_SSH"] = SSH_COMMAND
     try:
         run_sandboxed(
-            args,
+            [*args, "--", url],
             profile=SandboxProfile.INTERNET,
             timeout=CHECKOUT_TIMEOUT_SECONDS,
             env=env,
-            capture_stderr=True,
-            use_scratch_dir=True,
         )
     except subprocess.CalledProcessError as error:
         if _remote_rejected(system, remote, error.stderr or b""):

@@ -54,7 +54,12 @@ done
 # Both addresses serve the same repository on the same port before filtering.
 svn_info 11.0.0.2 > /dev/null
 svn_info 10.77.0.2 > /dev/null
-python3 scripts/setup-vcs-egress 1.1.1.1 --print-rules | nft -f -
+python3 - <<'PY' | nft -f -
+from ipaddress import IPv4Address
+from runpy import run_path
+
+print(run_path("scripts/setup-vcs-egress")["rules"](IPv4Address("1.1.1.1"), []), end="")
+PY
 svn_info 11.0.0.2 > /dev/null
 if svn_info 10.77.0.2 > "$scratch/blocked.log" 2>&1; then
     echo "The VCS firewall allowed a checkout from a blocked network" >&2

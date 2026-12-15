@@ -23,6 +23,14 @@ msgid ""
 " login credentials:"
 msgstr ""
 
+#: artemis/reporting/modules/vcs/template_exposed_version_control_folder_with_credentials.jinja2:10
+msgid "username"
+msgstr ""
+
+#: artemis/reporting/modules/vcs/template_exposed_version_control_folder_with_credentials.jinja2:10
+msgid "password"
+msgstr ""
+
 #: artemis/reporting/modules/vcs/template_exposed_version_control_folder_with_credentials.jinja2:17
 msgid ""
 "Making a code repository public may allow an attacker to learn the inner "

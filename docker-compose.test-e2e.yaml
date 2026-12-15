@@ -8,10 +8,6 @@ x-artemis-build:
 # -f docker-compose.test.yaml -f docker-compose.yaml -f docker-compose.test-e2e.yaml),
 # so services here inherit their `networks` from those files.
 
-networks:
-  vcs-egress: !override
-    internal: true
-
 services:
   web:
     env_file: env.test

@@ -8,11 +8,6 @@ exists() {
 
 . scripts/check_docker_compose
 
-if [ ! -r /run/artemis-vcs-egress/resolv.conf ]; then
-    echo "Set up the VCS egress firewall first: sudo ./scripts/setup-vcs-egress <public-dns-ipv4>" >&2
-    exit 1
-fi
-
 if ! python3 -c 'from artemis.sandboxing import assert_supported_landlock_abi, get_landlock_abi; assert_supported_landlock_abi(get_landlock_abi())'; then
     exit 1
 fi

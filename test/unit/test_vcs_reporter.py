@@ -113,8 +113,6 @@ class TestVCSCheckout(unittest.TestCase):
                     self.assertEqual(args[0][0], system)
                     self.assertEqual(args[0][-2:], ["--", remote])
                     self.assertEqual(kwargs["profile"], SandboxProfile.INTERNET)
-                    self.assertTrue(kwargs["capture_stderr"])
-                    self.assertTrue(kwargs["use_scratch_dir"])
                     self.assertNotIn("proxy", repr((args, kwargs)).lower())
 
     def test_only_upstream_access_denial_is_classified_as_private(self) -> None:

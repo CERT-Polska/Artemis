@@ -35,6 +35,14 @@ msgstr ""
 "Pod następującymi adresami znajdują się publicznie dostępne dane systemu "
 "kontroli wersji wraz z informacjami umożliwiającymi logowanie:"
 
+#: artemis/reporting/modules/vcs/template_exposed_version_control_folder_with_credentials.jinja2:10
+msgid "username"
+msgstr "nazwa użytkownika"
+
+#: artemis/reporting/modules/vcs/template_exposed_version_control_folder_with_credentials.jinja2:10
+msgid "password"
+msgstr "hasło"
+
 #: artemis/reporting/modules/vcs/template_exposed_version_control_folder_with_credentials.jinja2:17
 msgid ""
 "Making a code repository public may allow an attacker to learn the inner "

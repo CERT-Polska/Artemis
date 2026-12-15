@@ -114,9 +114,6 @@ def run_sandboxed(
     timeout: int = 60,
     env: Optional[Dict[str, str]] = None,
     additional_readonly_paths: Optional[List[str]] = None,
-    *,
-    capture_stderr: bool = False,
-    use_scratch_dir: bool = False,
 ) -> bytes:
     """The sandboxed command reaches the writable scratch dir through the SANDBOX_TMP env set by the profile."""
     # TODO: ensure that calling .decode() is safe in Python.
@@ -133,7 +130,7 @@ def run_sandboxed(
             # Not sure where we want to pass env by --env, and where by actual env;
             # but it makes sense to strip the env that gets to landrun at all.
             env={"PATH": SANDBOX_PATH},
-            cwd=scratch_dir if use_scratch_dir else None,
-            stderr=subprocess.PIPE if capture_stderr else subprocess.DEVNULL,
+            cwd=scratch_dir if profile is SandboxProfile.INTERNET else None,
+            stderr=subprocess.PIPE if profile is SandboxProfile.INTERNET else subprocess.DEVNULL,
             timeout=timeout,
         )

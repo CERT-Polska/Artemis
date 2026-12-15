@@ -14,6 +14,15 @@ from artemis.sandboxing import (
 
 
 class TestSandbox(unittest.TestCase):
+    def test_internet_profile_starts_in_scratch_and_captures_errors(self) -> None:
+        with self.assertRaises(subprocess.CalledProcessError) as raised:
+            run_sandboxed(
+                ["sh", "-c", 'test "$PWD" = "$SANDBOX_TMP" || exit 2; printf failure >&2; exit 1'],
+                profile=SandboxProfile.INTERNET,
+            )
+        self.assertEqual(raised.exception.returncode, 1)
+        self.assertTrue(raised.exception.stderr.endswith(b"failure"), raised.exception.stderr)
+
     def test_checks_pass_under_every_profile(self) -> None:
         """
         Each profile's subset of the checks must pass inside the sandbox of that profile.

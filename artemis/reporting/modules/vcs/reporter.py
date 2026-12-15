@@ -29,8 +29,19 @@ class VCSReporter(Reporter):
         if not task_result["status"] == "INTERESTING":
             return []
 
+        # A host can legitimately expose both .svn/wc.db and .git/HEAD (mid-migration mirrors, dual
+        # repos, honeypots). The DataLoader processes every task_result on every export, so an
+        # AssertionError here would crash every future export until the row is hand-deleted from
+        # the DB. Log and report both sides instead.
         reports_svn = VCSReporter._create_reports_svn(task_result, language) if task_result["result"].get("svn") else []
         reports_git = VCSReporter._create_reports_git(task_result, language) if task_result["result"].get("git") else []
+
+        if reports_svn and reports_git:
+            logger.warning(
+                "Both SVN and Git repositories detected for the same target (%s); reporting both.",
+                get_target_url(task_result),
+            )
+
         return reports_svn + reports_git
 
     @staticmethod

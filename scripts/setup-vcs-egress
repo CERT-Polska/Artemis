@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 import argparse
 import ipaddress
-import json
-import os
 import subprocess
 from pathlib import Path
 
-NETWORK = "artemis-vcs-egress"
 BRIDGE = "artemis-vcs"
 TABLE = "inet artemis_vcs_egress"
 RUNTIME_DIR = Path("/run/artemis-vcs-egress")
 PORTS = "22, 80, 443, 3690, 9418"
-DOCKER = ["docker", "--host", "unix:///var/run/docker.sock"]
+BLOCKLIST = Path(__file__).resolve().parents[1] / "artemis" / "blocked_networks.txt"
 
 
-def rules(dns: ipaddress.IPv4Address, blocked: list[ipaddress.IPv4Network | ipaddress.IPv6Network]) -> str:
+def rules(dns: ipaddress.IPv4Address, extra: list[ipaddress.IPv4Network | ipaddress.IPv6Network]) -> str:
+    blocked = [ipaddress.ip_network(value) for value in BLOCKLIST.read_text().split() + ["224.0.0.0/3"]] + extra
+    if not dns.is_global or any(dns in network for network in blocked):
+        raise ValueError("The VCS DNS resolver must be a public address outside the blocked networks")
+
     ruleset = [
         f"add table {TABLE}",
         f"flush table {TABLE}",
@@ -38,35 +39,13 @@ def rules(dns: ipaddress.IPv4Address, blocked: list[ipaddress.IPv4Network | ipad
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Provision the firewalled VCS bridge on the local Docker host.")
+    parser = argparse.ArgumentParser(description="Install firewall rules for VCS checkouts on the Docker host.")
     parser.add_argument("dns", type=ipaddress.IPv4Address, help="Approved public IPv4 DNS resolver for clone requests")
     parser.add_argument(
         "--block", action="append", type=ipaddress.ip_network, default=[], help="Additional blocked CIDR"
     )
-    parser.add_argument("--print-rules", action="store_true", help="Print the nftables rules without applying them")
     args = parser.parse_args()
-    blocklist = Path(__file__).resolve().parents[1] / "artemis" / "blocked_networks.txt"
-    blocked = [ipaddress.ip_network(value) for value in blocklist.read_text().split() + ["224.0.0.0/3"]] + args.block
-    if not args.dns.is_global or any(args.dns in network for network in blocked):
-        parser.error("The VCS DNS resolver must be a public address outside the blocked networks")
-    if args.print_rules:
-        print(rules(args.dns, blocked), end="")
-        return
-
-    if os.geteuid() != 0:
-        parser.error("Run this command as root on the Docker host")
-    options = {"com.docker.network.bridge.name": BRIDGE, "com.docker.network.bridge.enable_icc": "false"}
-    subprocess.run(["nft", "-f", "-"], input=rules(args.dns, blocked), text=True, check=True)
-    networks = subprocess.check_output([*DOCKER, "network", "ls", "--format", "{{.Name}}"], text=True).splitlines()
-    if NETWORK not in networks:
-        command = [*DOCKER, "network", "create", "--driver", "bridge"]
-        for key, value in options.items():
-            command.extend(["--opt", f"{key}={value}"])
-        subprocess.run([*command, NETWORK], check=True)
-    (network,) = json.loads(subprocess.check_output([*DOCKER, "network", "inspect", NETWORK], text=True))
-    if network["Driver"] != "bridge" or network["Internal"] or options.items() - network["Options"].items():
-        parser.error(f"Docker network {NETWORK} does not match the VCS firewall configuration")
-
+    subprocess.run(["nft", "-f", "-"], input=rules(args.dns, args.block), text=True, check=True)
     RUNTIME_DIR.mkdir(mode=0o755, exist_ok=True)
     (RUNTIME_DIR / "resolv.conf").write_text(f"nameserver {args.dns}\n")
 

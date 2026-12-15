@@ -67,18 +67,16 @@ services:
         condition: service_healthy
 
   vcs-checkout:
+    extends:
+      file: docker-compose.yaml
+      service: vcs-checkout
+    image: !reset null
     build:
       context: .
       dockerfile: docker/Dockerfile
-    entrypoint: [python3, -m, artemis.vcs_checkout]
-    networks: [default]
-    volumes:
+    networks: !override [default]
+    volumes: !override
       - vcs-checkout:/run/artemis-vcs
-    healthcheck:
-      test: [CMD, test, -S, /run/artemis-vcs/worker.sock]
-      interval: 2s
-      timeout: 1s
-      retries: 5
 
   # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
   # in docker-compose.yaml), so the test runners join `backend` to reach them.

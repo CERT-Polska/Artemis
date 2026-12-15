@@ -25,8 +25,9 @@ networks:
   backend:
     internal: true
   vcs-egress:
-    external: true
-    name: artemis-vcs-egress
+    driver_opts:
+      com.docker.network.bridge.name: artemis-vcs
+      com.docker.network.bridge.enable_icc: "false"
 
 services:
   redis:

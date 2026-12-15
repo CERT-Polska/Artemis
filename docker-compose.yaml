@@ -18,19 +18,15 @@ x-logging:
         max-size: "20m"
         max-file: "1"
 
-# What egress each service needs, and why the networks look this way: egress.txt
+# redis, postgres and s3mock are attached to the internal `backend` network only, so they have no
+# route to the internet. Every service that talks to them joins `backend` as well (and keeps
+# `default` for its own egress).
 networks:
-  egress:
-  egress-proxy:
-    internal: true
-    # Outside the Docker default address pools, so it can't collide with auto-assigned networks.
-    # The subnet is pinned because the proxy ACL grants the VCS clone ports (22/9418) by
-    # client source IP (VCS_EGRESS_CLIENT_IP).
-    ipam:
-      config:
-        - subnet: 10.228.0.0/24
   backend:
     internal: true
+  vcs-egress:
+    external: true
+    name: artemis-vcs-egress
 
 services:
   redis:
@@ -47,8 +43,8 @@ services:
       - data-redis:/data
 
   s3mock:
-    networks: [backend]
     image: adobe/s3mock:latest
+    networks: [backend]
     environment:
       - COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=bucket
       - AWS_ACCESS_KEY_ID=access
@@ -66,43 +62,11 @@ services:
       retries: 10
       start_period: 10s
 
-  # Renders /etc/3proxy/3proxy.cfg into the shared volume (see egress.txt). One-shot, on no network,
-  # because the `proxy` image is distroless (no shell - docker exec into it gets nothing) and the
-  # config ACL includes SSRF_ADDITIONAL_BLOCKED_NETWORKS, unknown at build time. `auth iponly` in
-  # the rendered config is what makes 3proxy apply ACLs at all (with `auth none` IP-based ACLs
-  # are ignored).
-  proxy-config:
-    image: busybox:1.37.0-musl
-    entrypoint: ["/bin/sh", "/usr/local/bin/render_3proxy_config.sh"]
-    environment:
-      SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
-      # Must match the ipv4_address autoreporter gets on egress-proxy (same default below).
-      VCS_EGRESS_CLIENT_IP: "${VCS_EGRESS_CLIENT_IP}"
-    volumes:
-      - proxy-config:/etc/3proxy
-      - ./docker/render_3proxy_config.sh:/usr/local/bin/render_3proxy_config.sh:ro
-      - ./artemis/blocked_networks.txt:/blocked_networks.txt:ro
-    network_mode: none
-
-  # 3proxy (not squid) is the single egress chokepoint: an HTTP(S) proxy for artemis.http_requests
-  # (EGRESS_PROXY_URL), and an HTTP CONNECT tunnel for the VCS reporter's clone transports that
-  # git can't configure itself (ssh://, git:// - see the vcs reporter).
-  proxy:
-    <<: *logging
-    image: 3proxy/3proxy:1.0.5
-    depends_on:
-      proxy-config:
-        condition: service_completed_successfully
-    volumes:
-      - proxy-config:/etc/3proxy:ro
-    networks: [egress-proxy, egress]
-    restart: always
-
   postgres:
     <<: *logging
+    networks: [backend]
     command: -c 'max_connections=2000'
     image: postgres:16
-    networks: [backend]
     restart: always
     shm_size: 256mb
     environment:
@@ -114,24 +78,41 @@ services:
 
   autoreporter:
     <<: [*logging, *artemis-build-or-image]
-    networks:
-      backend:
-      # Static IP: the proxy allows the VCS clone ports (ssh/git) only to this source.
-      egress-proxy:
-        ipv4_address: "${VCS_EGRESS_CLIENT_IP}"
+    networks: [default, backend]
+    depends_on:
+      vcs-checkout:
+        condition: service_healthy
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always
     environment:
-      # EGRESS_PROXY_URL instead of http_proxy/https_proxy: those (either case) would be picked up
-      # by curl-based tools (git included), silently proxying places of the code not meant
-      # to be proxied.
-      EGRESS_PROXY_URL: "http://proxy:3128"
-      CPE_NVD_DIR: /data/cpe-nvd
+      - CPE_NVD_DIR=/data/cpe-nvd
     volumes:
       - ./output/autoreporter/:/opt/output/autoreporter
       - "${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"
       - cpe-nvd-data:/data/cpe-nvd
+      - vcs-checkout:/run/artemis-vcs:ro
+
+  vcs-checkout:
+    <<: [*logging, *artemis-build-or-image]
+    entrypoint: [python3, -m, artemis.vcs_checkout]
+    networks: [vcs-egress]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: always
+    volumes:
+      - vcs-checkout:/run/artemis-vcs
+      - type: bind
+        source: /run/artemis-vcs-egress/resolv.conf
+        target: /etc/resolv.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: [CMD, test, -S, /run/artemis-vcs/worker.sock]
+      interval: 2s
+      timeout: 1s
+      retries: 5
 
   cleanup:
     <<: [*logging, *artemis-build-or-image]
@@ -170,12 +151,10 @@ services:
 
   web:
     <<: [*logging, *artemis-build-or-image]
+    networks: [default, backend]
     env_file: .env
     ports: ["5000:5000"]
     restart: always
-    # backend (internal, so no egress) is needed to reach autoreporter - api.py proxies
-    # /api/build-html-message to http://autoreporter:5000/.
-    networks: [default, backend]
     volumes:
       - data-web:/data
       - ./output/autoreporter/:/opt/output/autoreporter
@@ -223,7 +202,7 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-dashboard:
-    <<: *logging
+    <<: [*logging]
     networks: [default, backend]
     command: ["/wait-for-dependencies.sh", "karton-dashboard", "run", "--host", "0.0.0.0"]
     env_file: .env
@@ -495,7 +474,7 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-system:
-    <<: *logging
+    <<: [*logging]
     networks: [default, backend]
     entrypoint: ["/wait-for-dependencies.sh"]
     command: ["karton-system", "--setup-bucket", "--gc-interval", "14400"]
@@ -516,9 +495,7 @@ services:
 
   karton-vcs:
     <<: [*logging, *artemis-build-or-image]
-    networks: [backend, egress-proxy]
-    environment:
-      EGRESS_PROXY_URL: "http://proxy:3128"
+    networks: [default, backend]
     command: "python3 -m artemis.modules.vcs"
     env_file: .env
     restart: always
@@ -557,10 +534,10 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
 volumes:
+  vcs-checkout:
   data-nuclei-templates:
   data-nuclei-config:
   data-postgres:
   data-redis:
   data-web:
   cpe-nvd-data:
-  proxy-config:

@@ -4,9 +4,9 @@ import os
 import socket
 import threading
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Iterator
 
-from artemis.config import PROXY_HOST, Config
+from artemis.config import Config
 
 
 class SSRFDetected(Exception):
@@ -14,7 +14,6 @@ class SSRFDetected(Exception):
 
 
 def _blocked_networks() -> list[str]:
-    # blocked_networks.txt is shared with the egress proxy container, which mounts it as its ACL file.
     return (
         Path(__file__).with_name("blocked_networks.txt").read_text().split()
         + Config.SSRF.SSRF_ADDITIONAL_BLOCKED_NETWORKS
@@ -39,12 +38,7 @@ _fence = threading.local()
 _getaddrinfo = socket.getaddrinfo
 
 
-def _fenced_getaddrinfo(
-    host: Optional[str], port: int, family: int = 0, type: int = 0, proto: int = 0, flags: int = 0
-) -> Any:
-    # Egress proxy is not SSRF.
-    if host and host.lower() == PROXY_HOST:
-        return _getaddrinfo(host, port, family, type, proto, flags)
+def _fenced_getaddrinfo(host: str, port: int, family: int = 0, type: int = 0, proto: int = 0, flags: int = 0) -> Any:
     if Config.SSRF.SSRF_PROTECTION_ENABLED and getattr(_fence, "on", False) and isinstance(host, str):
         infos = _getaddrinfo(host, port, family, type, proto, flags)
         if not infos or any(ip_bad(i[4][0]) for i in infos):  # type: ignore

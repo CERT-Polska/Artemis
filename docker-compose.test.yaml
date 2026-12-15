@@ -1,11 +1,8 @@
-x-artemis-build: &artemis-build
-  build:
-    context: .
-    dockerfile: docker/Dockerfile
-
 services:
   test-e2e:
-    <<: *artemis-build
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
     entrypoint: ""
     env_file: env.test
     command: python -m unittest discover test.e2e
@@ -61,91 +58,37 @@ services:
       - ./test/:/opt/test/
       - data-test:/data/
       - ./docker/karton-test.ini:/etc/karton/karton.ini
-    # Most fixtures are not proxied yet, so they are in the `default` network, but the vcs
-    # positive-path test clones through the egress proxy, so it needs the `egress-proxy` network.
-    networks: [default, backend, egress-proxy]
+      - vcs-checkout:/run/artemis-vcs:ro
+    networks: [default, backend]
     depends_on:
       test-grafana:
         condition: service_healthy
+      vcs-checkout:
+        condition: service_healthy
 
-  # Keep in line with the `proxy`/`proxy-config` services in docker-compose.yaml (duplicated because
-  # scripts/test-unit starts the test stack from this file alone). Differences: no logging/restart
-  # plumbing, and env_file: env.test - RUNNING_TESTS makes the rendered ACL skip 224.0.0.0/3, like
-  # ssrf.py does in-process.
-  proxy-config:
-    image: busybox:1.37.0-musl
-    entrypoint: ["/bin/sh", "/usr/local/bin/render_3proxy_config.sh"]
-    env_file: env.test
-    environment:
-      SSRF_ADDITIONAL_BLOCKED_NETWORKS: "${SSRF_ADDITIONAL_BLOCKED_NETWORKS:-}"
-      # Must match the ipv4_address test-egress-isolated gets on egress-proxy (same default below).
-      VCS_EGRESS_CLIENT_IP: "${VCS_EGRESS_CLIENT_IP}"
-    volumes:
-      - proxy-config:/etc/3proxy
-      - ./docker/render_3proxy_config.sh:/usr/local/bin/render_3proxy_config.sh:ro
-      - ./artemis/blocked_networks.txt:/blocked_networks.txt:ro
-    network_mode: none
-
-  proxy:
-    image: 3proxy/3proxy:1.0.5
-    depends_on:
-      proxy-config:
-        condition: service_completed_successfully
-    volumes:
-      - proxy-config:/etc/3proxy:ro
-    networks: [egress-proxy, egress]
-
-  # A real git server, attached to the proxy's outbound network, so that the egress-isolated
-  # runner can exercise the direct git:// transport end to end (the reporter tunnels it through
-  # the proxy - see core.gitProxy in the vcs reporter).
-  test-git-daemon:
+  vcs-checkout:
     build:
-      context: test/images/vcs-server
-      dockerfile: Dockerfile
-    entrypoint: ""
-    command:
-      [
-        "sh",
-        "-c",
-        "git init --bare /srv/repo && git -C /srv/repo config uploadpack.allowFilter true && git init /tmp/seed && git -C /tmp/seed commit --allow-empty -m seed && git -C /tmp/seed push -q /srv/repo master && exec git daemon --foreground --export-all --base-path=/srv",
-      ]
-    networks: [egress]
-
-  # An sshd fixture for the ssh:// transport egress tests: git has no proxy support for ssh://
-  # remotes, so GIT_SSH_COMMAND tunnels them through the proxy (whose ACL allows port 22 for the
-  # egress client IP). No keys are installed, so a successful handshake ends in the publickey
-  # denial the tests assert on.
-  test-sshd:
-    build:
-      context: test/images/vcs-server
-      dockerfile: Dockerfile
-    entrypoint: ""
-    command: ["sh", "-c", "adduser -D git && ssh-keygen -A && exec /usr/sbin/sshd -D -e"]
-    networks: [egress]
-
-  # Attached to the internal egress-proxy network only, so it has no route to the internet
-  # except through the proxy - the egress the autoreporter has. The profile keeps it out of
-  # `up`; scripts/test-unit starts it with `compose run`, which activates the profile.
-  test-egress-isolated:
-    <<: *artemis-build
-    entrypoint: ""
-    command: python -m unittest discover -t . -s test.egress_isolated
-    env_file: env.test
-    environment:
-      EGRESS_PROXY_URL: "http://proxy:3128"
-    profiles: [egress-isolated]
+      context: .
+      dockerfile: docker/Dockerfile
+    entrypoint: [python3, -m, artemis.vcs_checkout]
+    networks: [default]
     volumes:
-      - ./test/:/opt/test/
-    networks:
-      # Static IP: it runs the VCS reporter's clone commands, so the proxy allows it the VCS
-      # clone ports - the same IP autoreporter gets in production.
-      egress-proxy:
-        ipv4_address: "${VCS_EGRESS_CLIENT_IP}"
+      - vcs-checkout:/run/artemis-vcs
+    healthcheck:
+      test: [CMD, test, -S, /run/artemis-vcs/worker.sock]
+      interval: 2s
+      timeout: 1s
+      retries: 5
 
   # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
   # in docker-compose.yaml), so the test runners join `backend` to reach them.
   test-redis:
-    image: valkey/valkey:9.1.4
+    # The same image and settings as the production redis service (docker-compose.yaml), so that they can't drift
+    # apart: Dependabot only updates docker-compose.yaml. Its data volume is dropped, as tests need a fresh database.
+    extends:
+      file: docker-compose.yaml
+      service: redis
+    volumes: !reset []
     networks: [backend]
 
   postgres-test:
@@ -385,6 +328,7 @@ services:
     volumes:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
       - ./test/data/svn/.svn/:/usr/share/nginx/html/.svn/
+      - ./test/data/git/deny-repository.conf:/etc/nginx/conf.d/default.conf:ro
 
   # Serves an exposed .git folder for test/reporting/test_vcs_positive_path.py.
   test-service-with-github-remote-vcs:
@@ -559,8 +503,8 @@ services:
       - ./test/data/admin_panel_login_bruter_basic_auth/.htpasswd:/etc/nginx/.htpasswd
 
 volumes:
+  vcs-checkout:
   data-test:
-  proxy-config:
 
 networks:
   default:
@@ -574,10 +518,3 @@ networks:
   # matches docker-compose.yaml, so the merge in the e2e tests (scripts/test-e2e) is trivial.
   backend:
     internal: true
-  egress-proxy:
-    internal: true
-    # Same as in docker-compose.yaml - the proxy ACL grants the VCS clone ports by client source IP.
-    ipam:
-      config:
-        - subnet: 10.228.0.0/24
-  egress:

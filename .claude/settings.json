@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker compose -f docker-compose.test.yaml run --rm -e PYTHONPATH=/opt test python -c *)"
+    ]
+  }
+}

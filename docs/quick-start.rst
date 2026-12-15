@@ -16,6 +16,12 @@ To start Artemis:
 - clone the ``https://github.com/CERT-Polska/Artemis/`` repository,
 - copy the ``.env.example`` file to ``.env``,
 - set ``FRONTEND_USERNAME`` and ``FRONTEND_PASSWORD`` in ``.env`` (these credentials will be required when logging in at ``localhost:5000``),
+- on the Linux Docker host, provision the VCS checkout network as root with
+  ``sudo ./scripts/setup-vcs-egress <public-dns-ipv4>``. The host needs ``nftables``.
+  Repeat this after reboot before starting Artemis. Pass ``--block CIDR`` for each deployment subnet
+  listed in ``SSRF_ADDITIONAL_BLOCKED_NETWORKS``. The checkout service requires the configured network
+  and resolver file before it can start. Keep unrelated containers off this dedicated network.
+  The worker can use native Git and SVN on their standard TCP ports (22, 80, 443, 3690, and 9418),
 - execute the following command in your terminal in the ``Artemis`` directory:
 
   .. code-block:: console
@@ -25,7 +31,12 @@ To start Artemis:
 
 After that you should be able to access the Artemis dashboard at ``localhost:5000``.
 
-The above command will automatically create a ``.env`` file with default settings if it doesn't exist. You can edit this file later to configure various settings, including customizing the user-agent by setting the ``CUSTOM_USER_AGENT`` variable, as well as other relevant parameters.
+The start command automatically creates a ``.env`` file with default settings if it doesn't exist. You can edit this file later to configure various settings, including customizing the user-agent by setting the ``CUSTOM_USER_AGENT`` variable, as well as other relevant parameters.
+
+To verify the VCS firewall manually, run ``sudo bash test/host/test_vcs_egress.sh`` on Linux
+with ``iproute2``, ``nftables`` and Subversion installed. The test uses disposable network
+namespaces and checks that firewall rules block a private SVN address while leaving the same
+repository reachable at an allowed address on the same TCP port.
 
 We strongly recommend setting the ``CUSTOM_USER_AGENT`` and configuring rate-limiting for scanning (more information here: :doc:`user-guide/cooperation-with-scanned-entities`). For a complete list of configuration variables and their descriptions, please refer to the :doc:`user-guide/configuration` section in the documentation.
 

@@ -46,8 +46,8 @@ class DnsScanner(ArtemisBase):
         result["nameservers_skipped_outside_ip_range"] = []
 
         for nameserver in nameservers:
-            # dnspython names are absolute, e.g. "fns1.42.pl."
-            if nameserver.rstrip(".") in KNOWN_BAD_NAMESERVERS:
+            # dnspython names are absolute ("fns1.42.pl.") and keep the case they got
+            if nameserver.rstrip(".").lower() in KNOWN_BAD_NAMESERVERS:
                 findings.add(f"{nameserver} in known bad nameservers")
 
             nameserver_ip: Optional[str]

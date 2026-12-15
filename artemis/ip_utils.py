@@ -45,7 +45,7 @@ def to_ip_range(data: str) -> Optional[List[str]]:
 def is_ip_in_range(ip: str, data: str) -> bool:
     """Same as `ip in (to_ip_range(data) or [])`, without building the whole list."""
     if not is_ip_address(ip) or ":" in ip or ":" in data:
-         raise ValueError("Not a correct IP adress: %s or range: %s" % (ip, data))
+        raise ValueError("Not a correct IP adress: %s or range: %s" % (ip, data))
     address = ipaddress.IPv4Address(ip)
 
     if "-" in data:

@@ -12,7 +12,7 @@ from karton.core import Task
 from karton.core.task import TaskPriority
 from pydantic import BaseModel
 
-from artemis import http_requests, load_risk_class, scanned_assets_api
+from artemis import http_requests, load_risk_class, scanned_assets_api, task_utils
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
 from artemis.module_base import ArtemisBase
@@ -456,11 +456,13 @@ class AdminPanelLoginBruter(ArtemisBase):
         results: List[AdminPanelLoginBruterResult] = []
         credential_pairs = set()
         rate_limited = False
+        usernames = scanned_assets_api.get_assets(task.priority, "usernames", task_utils.get_target_url(task))
+
         try:
             for path in login_paths:
                 self.log.info("Checking login path: %s", path)
                 num_rechecked_credentials = 0
-                credentials = list(itertools.product(COMMON_USERNAMES, get_passwords(task)))
+                credentials = list(itertools.product(COMMON_USERNAMES + usernames, get_passwords(task)))
                 credentials += COMMON_CREDENTIAL_PAIRS
                 random.shuffle(credentials)
                 for username, password in credentials:

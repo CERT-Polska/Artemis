@@ -39,6 +39,7 @@ class WordPressBruter(ArtemisBase):
         usernames += scanned_assets_api.get_assets(
             current_task.priority, "usernames", task_utils.get_target_url(current_task)
         )
+        usernames = set(usernames)
 
         passwords = get_passwords(current_task)
 

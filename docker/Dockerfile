@@ -39,13 +39,14 @@ COPY --from=go-build /go/bin/ /usr/local/bin/
 COPY docker/wait-for-it.sh /wait-for-it.sh
 COPY requirements.txt requirements.txt
 ARG ADDITIONAL_REQUIREMENTS
+ARG ADDITIONAL_PACKAGES
 # We run a single RUN command to decrease layer size - e.g. the final `apk del .build-deps` will
 # remove some apk packages.
 # Whois here is important - if we wouldn't install it, we would default to busybox whois,
 # having different output making https://pypi.org/project/whoisdomain/ regexes fail.
 RUN apk upgrade --no-cache && \
     apk add --no-cache --virtual .build-deps gcc git libc-dev make libffi-dev libpcap-dev postgresql-dev && \
-    apk add --no-cache bash libpcap libpq git subversion whois coreutils openssh-client && \
+    apk add --no-cache bash libpcap libpq git openssh-client-default subversion whois coreutils $ADDITIONAL_PACKAGES && \
     git clone --depth 1 https://github.com/rfc-st/humble.git --branch master /humble && \
     git clone --depth 1 https://github.com/CERT-Polska/joomla-scanner.git --branch main /joomla-scanner && \
     git clone --depth 1 https://github.com/Ostorlab/KEV.git --branch main /known-exploited-vulnerabilities && \

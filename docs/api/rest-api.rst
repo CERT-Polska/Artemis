@@ -64,6 +64,7 @@ The ``ids`` field contains the analysis IDs for each submitted target. Save thes
 .. note::
 
    Providing both ``disabled_modules`` and ``enabled_modules`` will result in a ``400`` error.
+   So will unknown module names in either of them.
 
 Step 2: List analyses
 ^^^^^^^^^^^^^^^^^^^^^

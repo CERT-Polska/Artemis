@@ -125,12 +125,13 @@ def run_sandboxed(
             command += ["--env", f"{key}={value}"]
         for path in additional_readonly_paths or []:
             command += ["--ro", path]
+        # TODO: the discarded stderr makes every sandbox failure opaque - perhaps we want to pass stderr to caller
         return subprocess.check_output(
             command + ["--"] + args,
             # Not sure where we want to pass env by --env, and where by actual env;
             # but it makes sense to strip the env that gets to landrun at all.
             env={"PATH": SANDBOX_PATH},
             cwd=scratch_dir if profile is SandboxProfile.INTERNET else None,
-            stderr=subprocess.PIPE if profile is SandboxProfile.INTERNET else subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             timeout=timeout,
         )

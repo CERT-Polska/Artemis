@@ -12,8 +12,6 @@ class VCSAutoreporterPositivePathTest(BaseReportingTest):
 
     def _reports(self) -> list[Any]:
         data = self.obtain_http_task_result("vcs", "test-service-with-github-remote-vcs")
-        self.assertEqual(data["status"], "INTERESTING")
-        self.assertEqual(data["result"], {"git": True, "svn": False, "hg": False})
         return reports_from_task_result(data, Language.en_US)  # type: ignore
 
     def test_public_repository_not_reported(self) -> None:

@@ -75,7 +75,8 @@ class TestHTTPResponseEncoding(unittest.TestCase):
     def test_chardet_returning_unknown_encoding_falls_back_to_utf8(self) -> None:
         text = "zażółć"
         response = _make_response(text.encode("utf-8"), "utf8mb4")
-        with patch("artemis.http_requests.chardet.detect", return_value={"encoding": "ISO-8859-8-I"}):
+        # Not "ISO-8859-8-I": Python 3.14+ knows it as an alias of iso8859_8 (CPython gh-62824).
+        with patch("artemis.http_requests.chardet.detect", return_value={"encoding": "x-nonexistent-encoding"}):
             self.assertEqual(response.content, text)
 
     def test_empty_bytes_with_unknown_and_valid_encodings(self) -> None:

@@ -44,11 +44,11 @@ repos:
     - starlette==1.10.0
     - typer==0.29.3
     - types-beautifulsoup4==4.12.0.20250516
-    - types-Markdown==3.11.4.20261128
+    - types-Markdown==3.11.4.20261206
     - types-paramiko==2.7.2
     - types-psutil==7.2.2.20261122
     - types-psycopg2==2.9.21.20261122
-    - types-PyMySQL==1.2.4.20261122
+    - types-PyMySQL==1.2.4.20261204
     - types-pytz==2026.6.0.20261206
     - types-PyYAML==6.0.12.11
     - types-redis==4.6.0.20241004

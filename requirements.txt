@@ -34,9 +34,9 @@ defusedxml==0.7.1
 dkimpy==1.1.8
 dnspython==2.9.2
 expiringdict==1.2.2
-fastapi==0.165.2
+fastapi==0.167.0
 fastapi-csrf-protect==1.0.7
-filelock==4.3.3
+filelock==4.5.0
 flask==3.1.3
 freezegun==1.5.5
 frozenlist==1.8.0
@@ -49,7 +49,7 @@ httpcore2==2.18.1
 httpx==0.29.0
 httpx2==2.18.1
 hyperframe==6.1.0
-idna==3.21
+idna==3.22
 importlib-resources==7.1.0
 invoke==3.0.3
 ipwhois==1.3.0
@@ -79,12 +79,12 @@ packaging==26.4
 paramiko==5.1.0
 pathable==0.6.0
 pem==26.1.0
-platformdirs==4.14.9
+platformdirs==4.14.10
 prometheus-client==0.26.0
 propcache==0.5.4
 psutil==7.2.2
 psycopg2-binary==2.9.13
-publicsuffixlist==1.1.2.20261207
+publicsuffixlist==1.1.2.20261209
 py==1.11.0
 pycparser==3.12
 pydantic==2.14.3
@@ -142,7 +142,7 @@ werkzeug==3.1.9
 whoisdomain==1.20260326.1
 wrapt==1.17.3
 xlsxwriter==3.3.5
-xmltodict==1.1.0
+xmltodict==1.1.1
 yarl==1.25.1
 
 # The following packages are considered to be unsafe in a requirements file:

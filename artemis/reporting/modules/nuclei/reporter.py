@@ -152,7 +152,9 @@ def extract_request_target(host: str, request: str | None) -> tuple[str, str] | 
     if not parsed.hostname:
         return None
 
-    assert get_host_from_url(target) == host
+    if get_host_from_url(target) != host:
+        logger.error("Request URL host doesn't match %s, not extracting request URL: %s", host, target)
+        return None
     return parsed.path, parsed.query
 
 

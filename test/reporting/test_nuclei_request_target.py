@@ -15,5 +15,11 @@ class ExtractRequestTargetTest(TestCase):
         self.assertIsNone(extract_request_target("example.com", "MKCOL /x HTTP/1.1\r\n\r\n"))
         self.assertIsNone(extract_request_target("example.com", "GET /x RTSP/1.0\r\n\r\n"))
 
+    def test_absolute_url_to_other_host(self) -> None:
+        self.assertIsNone(extract_request_target("example.com", "GET http://other.example.org/x HTTP/1.1\r\n\r\n"))
+        self.assertEqual(
+            extract_request_target("example.com", "GET http://example.com/x?y=1 HTTP/1.1\r\n\r\n"), ("/x", "y=1")
+        )
+
     def test_get(self) -> None:
         self.assertEqual(extract_request_target("example.com", "GET /a?b=c HTTP/1.1\r\n\r\n"), ("/a", "b=c"))

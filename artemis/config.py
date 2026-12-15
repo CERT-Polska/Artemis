@@ -665,7 +665,7 @@ class Config:
                         # The two following templates caused panic: runtime
                         # error: integer divide by zero in github.com/projectdiscovery/retryabledns
                         "dns/azure-takeover-detection.yaml",
-                        "dns/elasticbeantalk-takeover.yaml",
+                        "dns/elasticbeanstalk-takeover.yaml",
                         # This one caused multiple FPs
                         "http/cves/2021/CVE-2021-43798.yaml",
                         # A significant source of false positives

@@ -9,7 +9,7 @@ on:
       - '.github/govulncheck-ignore.txt'
       - '.github/workflows/govulncheck.yml'
   schedule:
-    # Weekly: new vulnerabilities are published for dependencies that did not change.
+    # Daily: new vulnerabilities are published for dependencies that did not change.
     - cron: '17 6 * * 1'
   workflow_dispatch:
 

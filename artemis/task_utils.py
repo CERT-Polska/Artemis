@@ -6,7 +6,7 @@ from karton.core import Task
 from redis import Redis
 
 from artemis.binds import Service, TaskType
-from artemis.ip_utils import to_ip_range
+from artemis.ip_utils import host_for_url, to_ip_range
 
 # Hash of module identity to Unix consumption time, shared by workers and /health.
 # Use a separate key from the legacy global string timestamp for safe upgrades.
@@ -108,7 +108,7 @@ def get_target_url(task: Task) -> str:
     if task.get_payload("ssl"):
         protocol += "s"
 
-    return f"{protocol}://{target}:{port}"
+    return f"{protocol}://{host_for_url(target)}:{port}"
 
 
 ANALYSIS_NUM_FINISHED_TASKS_KEY_PREFIX = b"analysis-num-finished-tasks-"

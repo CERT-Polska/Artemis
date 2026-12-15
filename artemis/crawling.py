@@ -13,6 +13,7 @@ from redis import Redis
 
 from artemis import http_requests, scanned_assets_api, utils
 from artemis.config import Config
+from artemis.ip_utils import host_for_url
 from artemis.modules.data.static_extensions import STATIC_EXTENSIONS
 from artemis.redis_cache import RedisCache
 from artemis.resource_lock import FailedToAcquireLockException, ResourceLock
@@ -77,7 +78,8 @@ def add_injectable_params_and_common_params_from_wordlist(
 
 def _normalize_url(url: str) -> str:
     parsed = urlparse(url.strip())
-    host = (parsed.hostname or "").lower()
+    # hostname drops the brackets around an IPv6 address, so host_for_url adds them back.
+    host = host_for_url((parsed.hostname or "").lower())
     port = parsed.port
     if (parsed.scheme == "http" and port == 80) or (parsed.scheme == "https" and port == 443):
         port = None

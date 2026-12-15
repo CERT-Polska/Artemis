@@ -32,6 +32,15 @@ class TestNormalizeUrl(unittest.TestCase):
     def test_strips_surrounding_whitespace(self) -> None:
         self.assertEqual(_normalize_url("  https://example.com/  "), "https://example.com/")
 
+    def test_keeps_brackets_around_ipv6_host(self) -> None:
+        self.assertEqual(
+            _normalize_url("http://[2001:DB8::1]:8080/path?q=1"),
+            "http://[2001:db8::1]:8080/path",
+        )
+
+    def test_strips_default_port_from_ipv6_host(self) -> None:
+        self.assertEqual(_normalize_url("https://[::1]:443"), "https://[::1]/")
+
     def test_two_equivalent_urls_normalize_identically(self) -> None:
         a = _normalize_url("HTTP://Example.COM:80")
         b = _normalize_url("http://example.com/")

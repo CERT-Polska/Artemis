@@ -11,6 +11,19 @@ def is_ip_address(host: str) -> bool:
         return False
 
 
+def host_for_url(host: str) -> str:
+    """
+    Return host in the form a URL needs: an IPv6 address in square brackets (RFC 3986),
+    so that its colons aren't read as a port separator, and anything else unchanged.
+    """
+    try:
+        if isinstance(ipaddress.ip_address(host), ipaddress.IPv6Address):
+            return f"[{host}]"
+    except ValueError:
+        pass
+    return host
+
+
 def to_ip_range(data: str) -> Optional[List[str]]:
     if "-" in data:
         start_ip_str, end_ip_str = data.split("-", 1)

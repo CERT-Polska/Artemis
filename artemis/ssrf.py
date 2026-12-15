@@ -15,9 +15,9 @@ class SSRFDetected(Exception):
 
 _BAD_NETS = tuple(
     ipaddress.ip_network(n)
-    for n in Path(__file__).with_name("blocked_networks.txt").read_text().split()
-    + Config.SSRF.SSRF_ADDITIONAL_BLOCKED_NETWORKS
-    + ([] if "RUNNING_TESTS" in os.environ else ["224.0.0.0/3"])  # this is the net used in tests
+    for n in tuple(Path(__file__).with_name("blocked_networks.txt").read_text().split())
+    + tuple(Config.SSRF.SSRF_ADDITIONAL_BLOCKED_NETWORKS)
+    + (tuple([]) if "RUNNING_TESTS" in os.environ else ("224.0.0.0/3",))  # this is the net used in tests
 )
 
 

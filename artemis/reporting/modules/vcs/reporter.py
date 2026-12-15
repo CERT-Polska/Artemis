@@ -1,5 +1,4 @@
 import os
-import subprocess
 import tempfile
 import urllib.parse
 from typing import Any, Dict, List
@@ -45,26 +44,17 @@ class VCSReporter(Reporter):
         return reports_svn + reports_git
 
     @staticmethod
-    def _report_remote(task_result: dict[str, Any], target: str, system: str, remote_url: str) -> list[Report]:
-        report_type = VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER
-        if remote_url:
-            try:
-                remote = parse_remote(system, remote_url)
-            except ValueError:
-                logger.warning("Invalid or unsupported repository remote in %s", target)
-                return []
-            if has_credentials(remote):
-                report_type = VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS
-            elif checkout_is_public(system, remote_url):
-                return []
-        return [
-            Report(
-                top_level_target=get_top_level_target(task_result),
-                target=target,
-                report_type=report_type,
-                timestamp=task_result["created_at"],
-            )
-        ]
+    def _remote_report_type(system: str, remote_url: str, target: str) -> ReportType | None:
+        try:
+            remote = parse_remote(system, remote_url)
+        except ValueError:
+            logger.warning("Invalid or unsupported repository remote in %s", target)
+            return None
+        if has_credentials(remote):
+            return VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS
+        if checkout_is_public(system, remote_url):
+            return None
+        return VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER
 
     @staticmethod
     def _create_reports_svn(task_result: Dict[str, Any], language: Language) -> List[Report]:
@@ -98,7 +88,17 @@ class VCSReporter(Reporter):
         if not remote_url:
             return []
 
-        return VCSReporter._report_remote(task_result, db_url, "svn", remote_url)
+        report_type = VCSReporter._remote_report_type("svn", remote_url, db_url)
+        if report_type is None:
+            return []
+        return [
+            Report(
+                top_level_target=get_top_level_target(task_result),
+                target=db_url,
+                report_type=report_type,
+                timestamp=task_result["created_at"],
+            )
+        ]
 
     @staticmethod
     def _create_reports_git(task_result: Dict[str, Any], language: Language) -> List[Report]:
@@ -125,15 +125,28 @@ class VCSReporter(Reporter):
                         profile=SandboxProfile.NOTCP_VCS,
                         additional_readonly_paths=[f.name],
                     )
-                    .decode(errors="replace")
+                    .decode("ascii")
                     .strip()
                 )
-            except subprocess.CalledProcessError as error:
-                if error.returncode != 1:
-                    raise
-                remote_url = ""
+            except Exception:
+                remote_url = None
 
-        return VCSReporter._report_remote(task_result, config_url, "git", remote_url)
+        if remote_url:
+            report_type = VCSReporter._remote_report_type("git", remote_url, config_url)
+            if report_type is None:
+                return []
+        else:  # local repo - something we want to report
+            logger.info("No remote url, reporting")
+            report_type = VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER
+
+        return [
+            Report(
+                top_level_target=get_top_level_target(task_result),
+                target=config_url,
+                report_type=report_type,
+                timestamp=task_result["created_at"],
+            )
+        ]
 
     @staticmethod
     def get_email_template_fragments() -> List[ReportEmailTemplateFragment]:

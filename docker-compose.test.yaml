@@ -81,12 +81,7 @@ services:
   # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
   # in docker-compose.yaml), so the test runners join `backend` to reach them.
   test-redis:
-    # The same image and settings as the production redis service (docker-compose.yaml), so that they can't drift
-    # apart: Dependabot only updates docker-compose.yaml. Its data volume is dropped, as tests need a fresh database.
-    extends:
-      file: docker-compose.yaml
-      service: redis
-    volumes: !reset []
+    image: valkey/valkey:9.1.4
     networks: [backend]
 
   postgres-test:

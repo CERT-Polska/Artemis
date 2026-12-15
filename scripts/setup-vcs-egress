@@ -4,11 +4,9 @@ import ipaddress
 import subprocess
 from pathlib import Path
 
-BRIDGE = "artemis-vcs"
-TABLE = "inet artemis_vcs_egress"
 RUNTIME_DIR = Path("/run/artemis-vcs-egress")
-PORTS = "22, 80, 443, 3690, 9418"
 BLOCKLIST = Path(__file__).resolve().parents[1] / "artemis" / "blocked_networks.txt"
+RULESET = Path(__file__).resolve().with_name("vcs-egress.nft")
 
 
 def rules(dns: ipaddress.IPv4Address, extra: list[ipaddress.IPv4Network | ipaddress.IPv6Network]) -> str:
@@ -16,26 +14,13 @@ def rules(dns: ipaddress.IPv4Address, extra: list[ipaddress.IPv4Network | ipaddr
     if not dns.is_global or any(dns in network for network in blocked):
         raise ValueError("The VCS DNS resolver must be a public address outside the blocked networks")
 
-    ruleset = [
-        f"add table {TABLE}",
-        f"flush table {TABLE}",
-        f"add chain {TABLE} input {{ type filter hook input priority -10; policy accept; }}",
-        f'add rule {TABLE} input iifname "{BRIDGE}" drop',
-        f"add chain {TABLE} forward {{ type filter hook forward priority -10; policy accept; }}",
-        f"add chain {TABLE} egress",
-        f'add rule {TABLE} forward iifname "{BRIDGE}" jump egress',
-    ]
+    definitions = [f"define dns = {dns}"]
     ipv4 = ipaddress.collapse_addresses(network for network in blocked if isinstance(network, ipaddress.IPv4Network))
     ipv6 = ipaddress.collapse_addresses(network for network in blocked if isinstance(network, ipaddress.IPv6Network))
-    for family, networks in (("ip", ipv4), ("ip6", ipv6)):
+    for version, networks in ((4, ipv4), (6, ipv6)):
         ranges = ", ".join(map(str, networks))
-        ruleset.append(f"add rule {TABLE} egress {family} daddr {{ {ranges} }} reject")
-    ruleset += [
-        f"add rule {TABLE} egress ip daddr {dns} meta l4proto {{ udp, tcp }} th dport 53 accept",
-        f"add rule {TABLE} egress tcp dport {{ {PORTS} }} accept",
-        f"add rule {TABLE} egress reject",
-    ]
-    return "\n".join(ruleset) + "\n"
+        definitions.append(f"define blocked_ipv{version} = {{ {ranges} }}")
+    return "\n".join(definitions) + "\n\n" + RULESET.read_text()
 
 
 def main() -> None:

@@ -11,7 +11,7 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
     # The reason for ignoring mypy error is https://github.com/CERT-Polska/karton/issues/201
     karton_class = VCSScanner  # type: ignore
 
-    def test_git_and_svn_upstream_access_denials_are_both_reported(self) -> None:
+    def test_vcs_autoreporter(self) -> None:
         if not (Path(__file__).parent.parent / "data/svn/.svn/wc.db").is_file():
             self.fail(
                 "test/data/svn/.svn/wc.db missing (gitignored fixture) - create it first: python3 test/data/svn/generate_wc_db.py"

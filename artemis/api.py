@@ -100,11 +100,12 @@ def add(
 
     identities_that_can_be_disabled = set([bind.identity for bind in get_binds_that_can_be_disabled()])
 
-    if enabled_modules:
-        if len(set(enabled_modules) - identities_that_can_be_disabled) > 0:
+    for field, modules in (("enabled_modules", enabled_modules), ("disabled_modules", disabled_modules)):
+        invalid = set(modules or []) - identities_that_can_be_disabled
+        if invalid:
             raise HTTPException(
                 status_code=400,
-                detail=f"The following modules from enabled_modules either don't exist or must always be enabled: {','.join(set(enabled_modules) - identities_that_can_be_disabled)}",
+                detail=f"The following modules from {field} either don't exist or must always be enabled: {','.join(invalid)}",
             )
 
     if enabled_modules:

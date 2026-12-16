@@ -13,17 +13,19 @@ class SSHBadKeysAutoreporterIntegrationTest(BaseReportingTest):
     karton_class = SSHBadKeys  # type: ignore
 
     def test_bad_key_report(self) -> None:
-        message = self._run_task_and_get_message(socket.gethostbyname("test-ssh-with-bad-key"))
+        host = socket.gethostbyname("test-ssh-with-bad-key")
+        port = 22
+        message = self._run_task_and_get_message(host, port)
         self.assertIn(
             "The following addresses have SSH servers with known-bad host keys",
             message,
         )
-        self.assertIn(f"ssh://{socket.gethostbyname('test-ssh-with-bad-key')}", message)
+        self.assertIn(f"ssh://{host}", message)
 
-    def _run_task_and_get_message(self, host: str) -> str:
+    def _run_task_and_get_message(self, host: str, port: int) -> str:
         task = Task(
             {"type": TaskType.SERVICE, "service": Service.SSH},
-            payload={"host": host, "port": 22},
+            payload={"host": host, "port": port},
             payload_persistent={"original_domain": host},
         )
 
@@ -37,6 +39,7 @@ class SSHBadKeysAutoreporterIntegrationTest(BaseReportingTest):
             "payload": {
                 "last_domain": host,
                 "host": host,
+                "port": port,
             },
             "payload_persistent": {
                 "original_domain": host,

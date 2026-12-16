@@ -33,7 +33,12 @@ def recover_started_tasks(backend: KartonBackend) -> int:
 
         if backend.redis.transaction(requeue, key, value_from_callable=True):
             recovered += 1
-            print(f"Requeued task {candidate.uid}.", flush=True)
+            print(
+                f"Requeued task {candidate.uid} (analysis_id={candidate.root_uid}, "
+                f"receiver={candidate.headers['receiver']}, priority={candidate.priority.value}, "
+                f"seconds_since_update={started_at - candidate.last_update:.0f}).",
+                flush=True,
+            )
     return recovered
 
 

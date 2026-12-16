@@ -1,0 +1,62 @@
+import io
+import unittest
+from contextlib import redirect_stdout
+from copy import copy
+from unittest.mock import Mock, patch
+
+from karton.core.backend.direct import KARTON_TASK_NAMESPACE
+from karton.core.task import Task, TaskState
+
+from artemis.recover_started_tasks import recover_started_tasks
+
+
+class TestRecoverStartedTasks(unittest.TestCase):
+    def setUp(self) -> None:
+        self.task = Task(headers={"receiver": "worker"})
+        self.task.status = TaskState.STARTED
+        self.task.last_update = 90.0
+        self.backend = Mock()
+        self.backend.iter_all_tasks.return_value = [self.task]
+        self.pipe = Mock()
+        self.backend.redis.transaction.side_effect = lambda callback, key, value_from_callable: callback(self.pipe)
+
+    def test_requeues_interrupted_task_for_original_receiver(self) -> None:
+        self.pipe.get.return_value = self.task.serialize()
+
+        output = io.StringIO()
+        with redirect_stdout(output), patch("artemis.recover_started_tasks.time.time", return_value=100.0):
+            self.assertEqual(recover_started_tasks(self.backend), 1)
+
+        self.assertIn(
+            f"Requeued task {self.task.uid} (analysis_id={self.task.root_uid}, receiver=worker, "
+            f"priority={self.task.priority.value}, seconds_since_update=10).",
+            output.getvalue(),
+        )
+
+        key = f"{KARTON_TASK_NAMESPACE}:{self.task.uid}"
+        self.assertEqual(self.backend.redis.transaction.call_args.args[1], key)
+        self.pipe.get.assert_called_once_with(key)
+        self.pipe.multi.assert_called_once_with()
+        routed = self.backend.produce_routed_task.call_args.args[1]
+        self.assertEqual(routed.uid, self.task.uid)
+        self.backend.produce_routed_task.assert_called_once_with("worker", routed, pipe=self.pipe)
+        self.backend.set_task_status.assert_called_once_with(routed, TaskState.SPAWNED, pipe=self.pipe)
+
+    def test_skips_tasks_that_changed_during_scan(self) -> None:
+        finished = copy(self.task)
+        finished.status = TaskState.FINISHED
+        updated = copy(self.task)
+        updated.last_update = 101.0
+
+        for data in (None, finished.serialize(), updated.serialize()):
+            with self.subTest(data=data), patch("artemis.recover_started_tasks.time.time", return_value=100.0):
+                self.pipe.get.return_value = data
+                self.assertEqual(recover_started_tasks(self.backend), 0)
+                self.pipe.multi.assert_not_called()
+                self.backend.produce_routed_task.assert_not_called()
+                self.backend.set_task_status.assert_not_called()
+
+    def test_skips_already_queued_task(self) -> None:
+        self.task.status = TaskState.SPAWNED
+        self.assertEqual(recover_started_tasks(self.backend), 0)
+        self.backend.redis.transaction.assert_not_called()

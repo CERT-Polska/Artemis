@@ -19,6 +19,9 @@ If you want to modify/develop Artemis, read **[Development](#development)** firs
 
 To chat about Artemis, [join the Discord server](https://discord.gg/GfUW4mZmy9)!
 
+> [!IMPORTANT]
+> Artemis will not take part in GSoC 2027.
+
 ## Cooperation and conferences
 <div style="margin-bottom: 5px">
     <img alt="BlackHat" src="static/images/blackhat.png">

@@ -8,6 +8,7 @@ from karton.core.backend.direct import KARTON_TASK_NAMESPACE
 from karton.core.task import Task, TaskState
 
 from artemis.recover_started_tasks import recover_started_tasks
+from artemis.task_utils import should_process_task
 
 
 class TestRecoverStartedTasks(unittest.TestCase):
@@ -41,6 +42,21 @@ class TestRecoverStartedTasks(unittest.TestCase):
         self.assertEqual(routed.uid, self.task.uid)
         self.backend.produce_routed_task.assert_called_once_with("worker", routed, pipe=self.pipe)
         self.backend.set_task_status.assert_called_once_with(routed, TaskState.SPAWNED, pipe=self.pipe)
+
+    def test_recovery_allows_only_the_interrupted_task_through_deduplication(self) -> None:
+        self.pipe.get.return_value = self.task.serialize()
+        recover_started_tasks(self.backend)
+        routed = self.backend.produce_routed_task.call_args.args[1]
+        recovered = Task.unserialize(routed.serialize())
+        duplicate = Task(headers=self.task.headers, payload=recovered.payload)
+        db = Mock()
+        db.save_module_started_task.return_value = False
+
+        self.assertFalse(should_process_task(db, "worker", duplicate))
+        self.assertTrue(should_process_task(db, "worker", recovered))
+        self.assertEqual(recovered.payload, self.task.payload)
+        db.save_module_started_task.assert_called_with("worker", recovered)
+        self.assertFalse(should_process_task(db, "worker", recovered))
 
     def test_skips_tasks_that_changed_during_scan(self) -> None:
         finished = copy(self.task)

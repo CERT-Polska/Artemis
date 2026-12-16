@@ -51,6 +51,7 @@ from artemis.task_utils import (
     increase_analysis_num_finished_tasks,
     increase_analysis_num_in_progress_tasks,
     increment_interesting_tasks_number,
+    should_process_task,
 )
 from artemis.utils import throttle_request
 from artemis.widely_used_ip_ranges import is_widely_used_ip
@@ -686,7 +687,7 @@ class ArtemisBase(Karton):
         tasks_to_release_lock = []
         tasks_not_yet_started = []
         for task in tasks:
-            if self.db.save_module_started_task(self.identity, task):
+            if should_process_task(self.db, self.identity, task):
                 tasks_not_yet_started.append(task)
             else:
                 self.log.info("Task %s already started or processed by module %s, skipping", task.uid, self.identity)

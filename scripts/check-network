@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Run on the Linux host of an existing Artemis deployment. Exit 1 for policy violations, 2 for test errors.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Service names use their TCP ports below. Host and worker probes use TCP and UDP.
+# "other" checks a second port on each allowed backend, including the dashboard.
+policy() {
+    allow karton-logger     internet redis postgres s3mock karton-dashboard
+    deny  karton-logger     host web karton-system karton-identifier other
+    allow karton-identifier internet redis postgres s3mock karton-dashboard
+    deny  karton-identifier host web karton-system karton-logger other
+
+    allow karton-system     redis postgres s3mock
+    deny  karton-system     internet host web karton-dashboard karton-logger karton-identifier
+    allow karton-dashboard  redis postgres s3mock
+    deny  karton-dashboard  internet host web karton-system karton-logger karton-identifier
+
+    allow web               internet redis postgres s3mock karton-dashboard
+    deny  web               host
+    deny  redis             internet host
+    deny  postgres          internet host
+    deny  s3mock            internet host
+}
+
+error() { echo "ERROR $*" >&2; exit 2; }
+allow() { check ALLOW "$@"; }
+deny()  { check DENY "$@"; }
+
+image=alpine/socat@sha256:2443f596b9f49110a2c7de7d55cf64f5398caa1943b9552ff11469afab3137ed
+timeout_seconds=2
+# Use one ephemeral port for the wildcard host listener and for services without a public API.
+probe_port=$(shuf -i 49152-65535 -n 1)
+declare -A port=([redis]=6379 [postgres]=5432 [s3mock]=9090 [karton-dashboard]=5000 [web]=5000 [internet]=443)
+declare -A address=([internet]=1.1.1.1)
+declare -A probe=()
+failed=0
+
+cleanup() {
+    if (( ${#probe[@]} )); then docker rm -f "${probe[@]}" >/dev/null; fi
+}
+trap cleanup EXIT
+
+# Keep one helper per network namespace. The applications need no diagnostic tools.
+attach() {
+    local service=$1 namespace=$2 routes gateway
+    probe[$service]=$(docker run -d --rm --network "$namespace" --entrypoint sh "$image" -ec '
+        socat -T2 "UDP4-RECVFROM:$1,fork" PIPE &
+        exec socat -T2 "TCP4-LISTEN:$1,fork" PIPE
+    ' sh "$probe_port") || error "Cannot attach to $service"
+    [[ $service != host ]] || return 0
+    address[$service]=$(docker exec "${probe[$service]}" ip -o -4 address show scope global |
+        awk '{split($4, a, "/"); print a[1]}') || error "Cannot read $service addresses"
+    routes=$(docker exec "${probe[$service]}" ip -4 route) || error "Cannot read $service routes"
+    gateway=$(awk '$1 == "default" {print $3}' <<< "$routes")
+    [[ $routes == *"10.253.0.0/24 dev "* && ${address[$service]} == *10.253.0.* ]] ||
+        error "$service is missing the Artemis backend address or route"
+    case "$service" in
+        karton-logger|karton-identifier) [[ $gateway == "$worker_gateway" ]] || error "$service must use artemis-out" ;;
+        web) [[ -n $gateway && $gateway != "$worker_gateway" ]] || error "Unexpected web gateway: $gateway" ;;
+        *) [[ -z $gateway ]] || error "Unexpected default route on $service: $gateway" ;;
+    esac
+    if [[ -n $gateway ]]; then address[host]+=" $gateway"; fi
+}
+
+# A successful UDP send alone does not establish reachability. Require an echo.
+connect() {
+    local source=$1 ip=$2 number=$3 protocol=$4 result
+    local args=(-u /dev/null "TCP4:$ip:$number,connect-timeout=$timeout_seconds")
+    if [[ $protocol == udp ]]; then
+        args=(-t"$timeout_seconds" - "UDP4-DATAGRAM:$ip:$number,readbytes=1")
+    fi
+    if result=$(printf x | docker exec -i "${probe[$source]}" socat "${args[@]}" 2>&1); then
+        [[ $protocol == tcp || $result == x ]]
+    else
+        case "$result" in
+            *"Network unreachable"*|*"Operation timed out"*) return 1 ;;
+            *) error "$source -> $ip:$number/$protocol: $result" ;;
+        esac
+    fi
+}
+
+check() {
+    local expected=$1 source=$2 target ip number protocol actual status
+    shift 2
+    for target in "$@"; do
+        status=PASS
+        number=${port[$target]:-$probe_port}
+        for ip in ${address[$target]}; do
+            for protocol in tcp udp; do
+                [[ $protocol == tcp || $number == "$probe_port" ]] || continue
+                actual=DENY
+                if connect "$source" "$ip" "$number" "$protocol"; then actual=ALLOW; fi
+                if [[ $actual != "$expected" ]]; then
+                    status="FAIL ($ip:$number/$protocol was $actual)"
+                    failed=1
+                    break 2
+                fi
+            done
+        done
+        printf '%-5s %-18s -> %-18s %s\n' "$expected" "$source" "$target" "$status"
+    done
+}
+
+declare -A running
+services=$(docker compose -f docker-compose.yaml ps --status running --format '{{.Service}} {{.ID}}') ||
+    error "Cannot list the Artemis project"
+while read -r name id; do
+    if [[ -n $name ]]; then running[$name]=$id; fi
+done <<< "$services"
+
+required=(web redis postgres s3mock karton-dashboard karton-system karton-logger karton-identifier)
+for name in "${required[@]}"; do
+    [[ -n ${running[$name]:-} ]] || error "Start Artemis first. Missing running service: $name"
+done
+
+# Exercise the host's outward-facing address as well as both bridge gateways.
+address[host]=$(ip -4 route get "${address[internet]}" | awk '/src/ {for(i=1;i<=NF;i++) if ($i=="src") print $(i+1)}')
+worker_gateway=$(ip -o -4 address show dev artemis-out | cut -d/ -f1 | awk '{print $4}') || error "Missing artemis-out"
+[[ -n ${address[host]} && -n $worker_gateway ]] || error "Missing host or worker gateway address"
+for name in "${required[@]}"; do
+    attach "$name" "container:${running[$name]}"
+done
+attach host host
+address[host]=$(printf '%s\n' ${address[host]} | sort -u)
+address[other]="${address[redis]} ${address[postgres]} ${address[s3mock]} ${address[karton-dashboard]}"
+
+# A dead listener must never look like isolation.
+for name in "${!probe[@]}"; do
+    if [[ -n ${port[$name]:-} ]]; then
+        connect "$name" 127.0.0.1 "${port[$name]}" tcp || error "$name not ready"
+    fi
+    connect "$name" 127.0.0.1 "$probe_port" tcp || error "$name TCP listener unavailable"
+    connect "$name" 127.0.0.1 "$probe_port" udp || error "$name UDP listener unavailable"
+done
+connect host "${address[internet]}" "${port[internet]}" tcp || error "Internet control unavailable"
+policy
+exit "$failed"

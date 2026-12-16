@@ -78,7 +78,7 @@ def get_target_host(task: Task) -> str:
     raise ValueError(f"Unknown target found: {task_type}")
 
 
-def get_target_url(task: Task) -> str:
+def get_target_url(task: Task, require_http: bool = True) -> str:
     """
     Build or extract a complete URL from a Karton task.
 
@@ -99,12 +99,28 @@ def get_target_url(task: Task) -> str:
         assert isinstance(url, str)
         return url
 
-    if task.headers.get("service") != Service.HTTP and task.headers.get("type") != TaskType.NUCLEI_TARGET:
-        raise NotImplementedError
+    if require_http:
+        if task.headers.get("service") != Service.HTTP and task.headers.get("type") != TaskType.NUCLEI_TARGET:
+            raise NotImplementedError
+        protocol = "http"
+    else:
+        if task.headers.get("type") == TaskType.NUCLEI_TARGET:
+            protocol = "http"
+        elif task.headers.get("service") == Service.HTTP:
+            protocol = "http"
+        elif task.headers.get("service") == Service.FTP:
+            protocol = "ftp"
+        elif task.headers.get("service") == Service.SSH:
+            protocol = "ssh"
+        elif task.headers.get("service") == Service.MYSQL:
+            protocol = "mysql"
+        elif task.headers.get("service") == Service.POSTGRESQL:
+            protocol = "postgres"
+        else:
+            raise NotImplementedError
 
     target = get_target_host(task)
     port = task.get_payload("port")
-    protocol = "http"
     if task.get_payload("ssl"):
         protocol += "s"
 

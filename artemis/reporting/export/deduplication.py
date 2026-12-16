@@ -7,6 +7,7 @@ from typing import DefaultDict, List
 from artemis.config import Config
 from artemis.reporting.base.normal_form import NormalForm
 from artemis.reporting.base.report import Report
+from artemis.reporting.base.report_type import ReportType
 from artemis.reporting.severity import SEVERITY_MAP, Severity, get_severity
 
 
@@ -121,6 +122,14 @@ def _deduplicate_ip_vs_domains(previous_reports: List[Report], reports_to_send: 
     return filtered_reports
 
 
+def _is_unscored_cve(report: Report) -> bool:
+    if report.report_type == ReportType("technology_cve_found"):
+        return not report.additional_data.get("max_cvss")
+    if report.report_type == ReportType("wordpress_outdated_plugin_theme"):
+        return not any(cve.get("cvss") for cve in report.additional_data.get("cves") or [])
+    return False
+
+
 def _all_reports_are_old(previous_reports: List[Report], current_report: Report) -> bool:
     for processed_previous_report in previous_reports:
         assert processed_previous_report.report_type == current_report.report_type
@@ -129,6 +138,9 @@ def _all_reports_are_old(previous_reports: List[Report], current_report: Report)
             threshold_days = Config.Reporting.MIN_DAYS_BETWEEN_REMINDERS__SEVERITY_LOW
         else:
             severity = get_severity(current_report)
+            # get_severity gives LOW to CVEs with no CVSS score yet, keep those at the default
+            if severity == Severity.LOW and _is_unscored_cve(current_report):
+                severity = SEVERITY_MAP[current_report.report_type]
             if severity == Severity.LOW:
                 threshold_days = Config.Reporting.MIN_DAYS_BETWEEN_REMINDERS__SEVERITY_LOW
             elif severity == Severity.MEDIUM:

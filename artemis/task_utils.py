@@ -78,7 +78,7 @@ def get_target_host(task: Task) -> str:
     raise ValueError(f"Unknown target found: {task_type}")
 
 
-def get_target_url(task: Task, require_http: bool=True) -> str:
+def get_target_url(task: Task, require_http: bool = True) -> str:
     """
     Build or extract a complete URL from a Karton task.
 

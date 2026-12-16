@@ -74,10 +74,12 @@ class WordPressScanner(ArtemisBase):
         response = self.http_get(url)
         wp_version = None
         if match := re.search(
-            '<meta name="generator" content="WordPress ([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)', response.text
+            '<meta name="generator" content="WordPress ([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)"', response.text
         ):
             wp_version = match.group(1)
-        elif match := re.search("wp-includes/js/wp-embed.min.js\\?ver=([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)", response.text):
+        elif match := re.search(
+            "wp-includes/js/wp-embed.min.js\\?ver=([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)(?=[\"'&])", response.text
+        ):
             wp_version = match.group(1)
 
         if wp_version:

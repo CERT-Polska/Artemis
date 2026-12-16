@@ -128,20 +128,17 @@ def extract_request_target(host: str, request: str | None) -> tuple[str, str] | 
     if target.startswith("sip:"):
         return None
 
-    # NONEXISTENT is used in some 403 circumvention templates
-    assert method in [method.value for method in HTTPMethod] or method in [
-        "NONEXISTENT",
-        "DEBUG",
-    ], f"{method} is not a standard HTTP verb"
-    assert (
-        target.startswith("http://")
-        or target.startswith("https://")
-        or target.startswith("/")
-        or target.startswith("./")
-    ), f"{target} should start with proto or /"
-    assert protocol.startswith("HTTP/"), f"{protocol} should start with HTTP/"
-
     if target == "*":
+        return None
+
+    # no assert: this runs during export, one odd request would abort all of it
+    if not (
+        target.startswith(("http://", "https://", "/", "./"))
+        and protocol.startswith("HTTP/")
+        # NONEXISTENT is used in some 403 circumvention templates
+        and (method in [method.value for method in HTTPMethod] or method in ["NONEXISTENT", "DEBUG", "PROPFIND"])
+    ):
+        logger.error("Unexpected request line, not extracting request URL: %s", request.splitlines()[0])
         return None
 
     if target.startswith("/"):
@@ -155,7 +152,9 @@ def extract_request_target(host: str, request: str | None) -> tuple[str, str] | 
     if not parsed.hostname:
         return None
 
-    assert get_host_from_url(target) == host
+    if get_host_from_url(target) != host:
+        logger.error("Request URL host doesn't match %s, not extracting request URL: %s", host, target)
+        return None
     return parsed.path, parsed.query
 
 

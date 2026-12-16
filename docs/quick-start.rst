@@ -1,7 +1,8 @@
 Quick Start
 ===========
 
-Currently, only Docker Compose based deployment is supported.
+Artemis requires Docker Compose and Docker Engine 28 or newer for the isolated
+``backend`` bridge.
 
 Using Docker Compose
 --------------------
@@ -10,6 +11,36 @@ First, you need to prepare a machine. The recommended configuration for the scan
 - 16GB of RAM,
 - 2 cores,
 - 30GB of free disk space to store Docker images and scan results.
+
+Worker networking
+~~~~~~~~~~~~~~~~~
+
+Redis, PostgreSQL, S3Mock and the Karton dashboard have no published ports. Workers connect to
+these services by name on ``backend`` and use ``karton_egress`` for Internet access.
+
+Compose reserves the Linux bridge names ``artemis-db`` and ``artemis-out`` and the
+backend subnet ``10.253.0.0/24`` for one deployment per host. The fixed service
+addresses in ``x-backend-ips`` and bridge names let administrators write their
+own firewall rules. Artemis does not require or install a custom firewall.
+
+**Workers share the backend network.** Docker disables direct communication
+on ``karton_egress`` only. Workers can still reach one another and the dashboard
+on ``backend``. They may also reach host services and private networks through
+their egress interface. Deploy Artemis on a host with appropriate network
+restrictions for your environment.
+
+When upgrading, recreate the changed networks with ``./scripts/run_docker_compose down``
+during downtime before restarting. Keep the named volumes.
+
+**Development limitation:** PostgreSQL is unavailable on ``localhost:5432``
+because it only joins the isolated backend. To open a SQL shell, run
+
+.. code-block:: console
+
+   ./scripts/run_docker_compose --mode=development exec postgres psql -U postgres -d artemis
+
+Starting Artemis
+~~~~~~~~~~~~~~~~
 
 To start Artemis:
 

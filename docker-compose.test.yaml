@@ -70,7 +70,8 @@ services:
       file: docker-compose.yaml
       service: redis
     volumes: !reset []
-    networks: [backend]
+    # Without !override, test-redis inherits redis's static IP and conflicts with it in E2E tests.
+    networks: !override [backend]
 
   postgres-test:
     image: postgres
@@ -493,7 +494,6 @@ networks:
       config:
         - subnet: 240.0.0.0/24  # use a reserved, but non-private IP range, as (some) modules are not allowed to connect to local networks
   # Declared because scripts/test-unit runs the stack from this file alone - services here
-  # reference `backend`, and compose rejects references to undeclared networks. internal: true
-  # matches docker-compose.yaml, so the merge in the e2e tests (scripts/test-e2e) is trivial.
+  # reference `backend`, and compose rejects references to undeclared networks.
   backend:
     internal: true

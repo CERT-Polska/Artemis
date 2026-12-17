@@ -20,8 +20,8 @@ from artemis.modules.data.static_extensions import STATIC_EXTENSIONS
 from artemis.task_utils import get_target_url
 from artemis.utils import is_directory_index
 
-MAX_DIRS_PER_PATH = 4
-MAX_TESTS_PER_URL = 20
+MAX_DIRS_PER_PATH = 10
+MAX_TESTS_PER_URL = 500
 S3_BASE_DOMAIN = "s3.amazonaws.com"
 GCP_STORAGE_BASE_DOMAIN = "storage.googleapis.com"
 AWS_S3_PATH_STYLE_HOST_RE = re.compile(r"^s3(?:[.-][a-z0-9-]+)*(?:\.amazonaws\.com|\.amazonaws\.com\.cn)$")

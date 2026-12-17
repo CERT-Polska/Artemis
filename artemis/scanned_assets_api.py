@@ -21,7 +21,7 @@ def _get_regex_for_output_validation(endpoint: str) -> re.Pattern[str]:
         return re.compile(r"[a-z0-9-/._]+", re.IGNORECASE)
     elif endpoint == "get_admin_panel_urls":
         return re.compile(r"[a-z0-9-/._]+", re.IGNORECASE)
-    elif endpoint == "get_passwords":
+    elif endpoint in ("get_passwords", "get_usernames"):
         return re.compile(r"[a-z0-9-/._!@#$*+?]+", re.IGNORECASE)
     else:
         raise NotImplementedError()
@@ -37,7 +37,14 @@ def get_assets(priority: TaskPriority, endpoint: str, target: str, max_count: in
     if not base_url:
         return []
 
-    assert endpoint in ["get_subdomains", "get_files", "get_parameters", "get_admin_panel_urls", "get_passwords"]
+    assert endpoint in [
+        "get_subdomains",
+        "get_files",
+        "get_parameters",
+        "get_admin_panel_urls",
+        "get_passwords",
+        "get_usernames",
+    ]
 
     parameter = "domain" if endpoint == "get_subdomains" else "url"
     try:

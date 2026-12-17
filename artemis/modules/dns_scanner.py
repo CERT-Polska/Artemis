@@ -81,8 +81,9 @@ class DnsScanner(ArtemisBase):
                             topmost_transferable_zone_name = new_zone_name
                             result["zone"] = zone.to_text()
                             result["zone_size"] = len(zone.nodes)
-                except dns.xfr.TransferError:
-                    pass
+                except (dns.exception.DNSException, OSError, EOFError):
+                    # refused, but also TCP/53 closed, filtered or closed without a reply
+                    self.log.exception("Zone transfer from %s failed", nameserver_ip)
 
                 if topmost_transferable_zone_name:
                     result["topmost_transferable_zone_name"] = topmost_transferable_zone_name

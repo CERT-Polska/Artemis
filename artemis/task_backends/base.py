@@ -1,0 +1,2 @@
+class BaseTaskBackend:
+    pass

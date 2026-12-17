@@ -2,24 +2,37 @@
 
 import dataclasses
 import random
+import re
 import urllib.parse
-from typing import List, Optional, Tuple
+from typing import List, Optional, Set, Tuple
 
 from bs4 import BeautifulSoup
+from bs4.exceptions import ParserRejectedMarkup  # type: ignore
 from karton.core import Task
 
 from artemis import load_risk_class
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
+from artemis.crawling import crawl_and_filter
 from artemis.models import FoundURL
 from artemis.module_base import ArtemisBase
+from artemis.modules.data.static_extensions import STATIC_EXTENSIONS
 from artemis.task_utils import get_target_url
 from artemis.utils import is_directory_index
 
 MAX_DIRS_PER_PATH = 4
 MAX_TESTS_PER_URL = 20
 S3_BASE_DOMAIN = "s3.amazonaws.com"
+GCP_STORAGE_BASE_DOMAIN = "storage.googleapis.com"
 DEFAULT_PORTS = {"http": 80, "https": 443}
+AWS_S3_PATH_STYLE_HOST_RE = re.compile(r"^s3(?:[.-][a-z0-9-]+)*(?:\.amazonaws\.com|\.amazonaws\.com\.cn)$")
+AWS_S3_VIRTUAL_HOSTED_STYLE_HOST_RE = re.compile(
+    r"^.+\.s3(?:[.-][a-z0-9-]+)*(?:\.amazonaws\.com|\.amazonaws\.com\.cn)$"
+)
+GCP_STORAGE_REGIONAL_PATH_STYLE_HOST_RE = re.compile(r"^storage\.[a-z0-9-]+\.rep\.googleapis\.com$")
+GCP_STORAGE_REGIONAL_VIRTUAL_HOSTED_STYLE_HOST_RE = re.compile(
+    r"^.+\.storage\.[a-z0-9-]+\.rep\.googleapis\.com$"
+)
 
 
 def _get_origin(url_parsed: urllib.parse.ParseResult) -> Optional[Tuple[str, str, Optional[int]]]:
@@ -34,10 +47,67 @@ def _get_origin(url_parsed: urllib.parse.ParseResult) -> Optional[Tuple[str, str
     return url_parsed.scheme, url_parsed.hostname, port
 
 
+def _get_parent_paths(path: str) -> Set[str]:
+    path_candidates = set()
+    path = urllib.parse.urljoin(path or "/", ".")
+    for _ in range(MAX_DIRS_PER_PATH):
+        path_candidates.add(path)
+        path = urllib.parse.urljoin(path, "..")
+        if path == "" or path == "/":
+            break
+    return path_candidates
+
+
+def _is_supported_cloud_storage_port(url_parsed: urllib.parse.ParseResult) -> bool:
+    try:
+        return url_parsed.port in (None, 443)
+    except ValueError:
+        return False
+
+
+def _get_cloud_storage_path_candidates(url_parsed: urllib.parse.ParseResult) -> Set[str]:
+    if not _is_supported_cloud_storage_port(url_parsed):
+        return set()
+
+    host = url_parsed.hostname
+    if host is None:
+        return set()
+
+    is_path_style = (
+        AWS_S3_PATH_STYLE_HOST_RE.fullmatch(host) is not None
+        or host == GCP_STORAGE_BASE_DOMAIN
+        or GCP_STORAGE_REGIONAL_PATH_STYLE_HOST_RE.fullmatch(host) is not None
+    )
+    is_virtual_hosted_style = (
+        AWS_S3_VIRTUAL_HOSTED_STYLE_HOST_RE.fullmatch(host) is not None
+        or host.endswith("." + GCP_STORAGE_BASE_DOMAIN)
+        or GCP_STORAGE_REGIONAL_VIRTUAL_HOSTED_STYLE_HOST_RE.fullmatch(host) is not None
+    )
+    if not is_path_style and not is_virtual_hosted_style:
+        return set()
+
+    paths = _get_parent_paths(url_parsed.path)
+    if is_path_style:
+        paths.discard("/")
+        bucket_name = url_parsed.path.lstrip("/").split("/", 1)[0]
+        if not bucket_name:
+            return set()
+        paths.add("/" + bucket_name + "/")
+    if is_virtual_hosted_style:
+        paths.add("/")
+    return {"https://" + host + path for path in paths}
+
+
+def _is_static_url(url: str) -> bool:
+    path = urllib.parse.urlparse(url).path.lower()
+    return any(path.endswith(extension) for extension in STATIC_EXTENSIONS)
+
+
 @load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.LOW)
 class DirectoryIndex(ArtemisBase):
     """
-    Detects directory index enabled on the server by checking paths mentioned in the home page source (e.g. with `<link href="/styles/..." ...>`).
+    Detects directory index enabled on the server by checking paths mentioned in crawled page sources
+    (e.g. with `<link href="/styles/..." ...>`).
     """
 
     identity = "directory_index"
@@ -45,40 +115,53 @@ class DirectoryIndex(ArtemisBase):
         {"type": TaskType.SERVICE.value, "service": Service.HTTP.value},
     ]
 
+    @staticmethod
+    def _add_path_candidates(
+        path_candidates: Set[str],
+        original_origin: Optional[Tuple[str, str, Optional[int]]],
+        new_url: str,
+    ) -> None:
+        new_url_parsed = urllib.parse.urlparse(new_url)
+        path_candidates.update(_get_cloud_storage_path_candidates(new_url_parsed))
+
+        if original_origin is not None and _get_origin(new_url_parsed) == original_origin:
+            path_candidates.update(_get_parent_paths(new_url_parsed.path))
+
+    @staticmethod
+    def _get_discovered_urls(base_url: str) -> List[str]:
+        discovered_urls = []
+        seen_urls = set()
+        for url in [base_url] + crawl_and_filter(base_url):
+            url = urllib.parse.urldefrag(url).url
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
+            discovered_urls.append(url)
+        return discovered_urls
+
     def scan(self, base_url: str) -> List[FoundURL]:
-        response = self.http_get(base_url)
-        soup = BeautifulSoup(response.content, "html.parser")
         original_base_url_parsed = urllib.parse.urlparse(base_url)
         original_origin = _get_origin(original_base_url_parsed)
 
-        path_candidates = set()
-        for tag in soup.find_all():
-            new_url = None
-            for attribute in ["src", "href"]:
-                if attribute not in tag.attrs:
-                    continue
+        path_candidates: Set[str] = set()
+        discovered_urls = self._get_discovered_urls(base_url)
+        for discovered_url in discovered_urls:
+            self._add_path_candidates(path_candidates, original_origin, discovered_url)
 
-                new_url = urllib.parse.urljoin(base_url, tag[attribute])
-                new_url_parsed = urllib.parse.urlparse(new_url)
+        page_urls = [url for url in discovered_urls if url == base_url or not _is_static_url(url)]
+        for page_url in page_urls[: Config.Miscellaneous.MAX_URLS_TO_SCAN]:
+            response = self.http_get(page_url)
+            try:
+                soup = BeautifulSoup(response.content, "html.parser")
+            except ParserRejectedMarkup:
+                continue
+            for tag in soup.find_all():
+                for attribute in ["src", "href"]:
+                    if attribute not in tag.attrs or not isinstance(tag[attribute], str):
+                        continue
 
-                if new_url_parsed.netloc.endswith(S3_BASE_DOMAIN):
-                    path = urllib.parse.urljoin(new_url_parsed.path, ".")
-                    for i in range(MAX_DIRS_PER_PATH):
-                        path_candidates.add("https://" + new_url_parsed.netloc + path)
-                        path = urllib.parse.urljoin(path, "..")
-                        if path == "" or path == "/":
-                            if new_url_parsed.netloc != S3_BASE_DOMAIN:
-                                path_candidates.add("https://" + new_url_parsed.netloc + path)
-                            break
-
-                if original_origin is not None and _get_origin(new_url_parsed) == original_origin:
-                    path = urllib.parse.urljoin(new_url_parsed.path, ".")
-
-                    for i in range(MAX_DIRS_PER_PATH):
-                        path_candidates.add(path)
-                        path = urllib.parse.urljoin(path, "..")
-                        if path == "" or path == "/":
-                            break
+                    new_url = urllib.parse.urljoin(page_url, tag[attribute])
+                    self._add_path_candidates(path_candidates, original_origin, new_url)
 
         path_candidates_list = list(path_candidates)
         random.shuffle(path_candidates_list)

@@ -1,4 +1,5 @@
 import unittest
+import urllib.parse
 from test.base import ArtemisModuleTestCase
 from typing import NamedTuple
 from unittest.mock import MagicMock, patch
@@ -8,7 +9,7 @@ from karton.core import Task
 
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.models import FoundURL
-from artemis.modules.directory_index import DirectoryIndex
+from artemis.modules.directory_index import DirectoryIndex, _get_cloud_storage_path_candidates
 
 
 class TestData(NamedTuple):
@@ -28,12 +29,12 @@ class DirectoryIndexTest(ArtemisModuleTestCase):
         for entry in data:
             with requests_mock.Mocker(real_http=True) as requests_mocker:
                 requests_mocker.get(
-                    "https://s3.amazonaws.com/bucket1/",
+                    "https://s3.amazonaws.com/aws-publicdatasets/",
                     text='<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>',
                 )
                 requests_mocker.get(
-                    "https://bucket2.s3.amazonaws.com/",
-                    text='<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>',
+                    "https://storage.googleapis.com/gcp-public-data-landsat/",
+                    text="<?xml version='1.0' encoding='UTF-8'?><ListBucketResult xmlns='http://doc.s3.amazonaws.com/2006-03-01'><Name>",
                 )
 
                 self.mock_db.reset_mock()
@@ -52,7 +53,8 @@ class DirectoryIndexTest(ArtemisModuleTestCase):
                     "http://test-service-with-directory-index:80/wp-content/uploads/2022/, "
                     "http://test-service-with-directory-index:80/wp-content/uploads/2022/02/, "
                     "http://test-service-with-directory-index:80/wp-content/uploads/2022/03/, "
-                    "https://bucket2.s3.amazonaws.com/, https://s3.amazonaws.com/bucket1/",
+                    "https://s3.amazonaws.com/aws-publicdatasets/, "
+                    "https://storage.googleapis.com/gcp-public-data-landsat/",
                 )
                 self.assertEqual(
                     sorted([item["url"] for item in call.kwargs["data"]]),
@@ -62,8 +64,8 @@ class DirectoryIndexTest(ArtemisModuleTestCase):
                         "http://test-service-with-directory-index:80/wp-content/uploads/2022/",
                         "http://test-service-with-directory-index:80/wp-content/uploads/2022/02/",
                         "http://test-service-with-directory-index:80/wp-content/uploads/2022/03/",
-                        "https://bucket2.s3.amazonaws.com/",
-                        "https://s3.amazonaws.com/bucket1/",
+                        "https://s3.amazonaws.com/aws-publicdatasets/",
+                        "https://storage.googleapis.com/gcp-public-data-landsat/",
                     ],
                 )
 
@@ -73,12 +75,15 @@ class DirectoryIndexScanTest(unittest.TestCase):
         self.scanner = DirectoryIndex.__new__(DirectoryIndex)
         self.requested_urls: list[str] = []
 
-    def _scan(self, base_url: str, pages: dict[str, str]) -> list[FoundURL]:
+    def _scan(self, base_url: str, pages: dict[str, str], crawled_urls: list[str] | None = None) -> list[FoundURL]:
         def http_get(url: str) -> MagicMock:
             self.requested_urls.append(url)
             return MagicMock(content=pages.get(url, ""))
 
-        with patch.object(self.scanner, "http_get", side_effect=http_get):
+        with (
+            patch.object(self.scanner, "http_get", side_effect=http_get),
+            patch("artemis.modules.directory_index.crawl_and_filter", return_value=crawled_urls or []),
+        ):
             return self.scanner.scan(base_url)
 
     def test_absolute_links_to_the_same_origin_are_checked(self) -> None:
@@ -116,3 +121,76 @@ class DirectoryIndexScanTest(unittest.TestCase):
         )
 
         self.assertEqual([item.url for item in found_urls], ["http://example.com:80/c/"])
+
+    def test_links_from_crawled_pages_are_checked(self) -> None:
+        found_urls = self._scan(
+            "https://example.com/",
+            {
+                "https://example.com/": '<a href="/news/post.html"></a>',
+                "https://example.com/news/post.html": '<a href="uploads/report.txt"></a>',
+                "https://example.com/news/uploads/": "<title>Index of /news/uploads</title>",
+            },
+            crawled_urls=["https://example.com/news/post.html"],
+        )
+
+        self.assertEqual([item.url for item in found_urls], ["https://example.com/news/uploads/"])
+
+    def test_static_crawled_urls_contribute_path_candidates_without_page_fetch(self) -> None:
+        found_urls = self._scan(
+            "https://example.com/",
+            {
+                "https://example.com/": "",
+                "https://example.com/assets/": "<title>Index of /assets</title>",
+            },
+            crawled_urls=["https://example.com/assets/report.pdf"],
+        )
+
+        self.assertEqual([item.url for item in found_urls], ["https://example.com/assets/"])
+        self.assertNotIn("https://example.com/assets/report.pdf", self.requested_urls)
+
+    def test_aws_and_gcp_bucket_endpoint_styles_are_checked(self) -> None:
+        found_urls = self._scan(
+            "https://example.com/",
+            {
+                "https://example.com/": (
+                    '<a href="https://s3.amazonaws.com/aws-publicdatasets/object.txt"></a>'
+                    '<a href="https://aws-publicdatasets.s3.amazonaws.com/object.txt"></a>'
+                    '<a href="https://storage.googleapis.com/gcp-public-data-landsat/object.txt"></a>'
+                    '<a href="https://gcp-public-data-landsat.storage.googleapis.com/object.txt"></a>'
+                ),
+                "https://s3.amazonaws.com/aws-publicdatasets/": "<ListBucketResult>",
+                "https://aws-publicdatasets.s3.amazonaws.com/": "<ListBucketResult>",
+                "https://storage.googleapis.com/gcp-public-data-landsat/": "<ListBucketResult>",
+                "https://gcp-public-data-landsat.storage.googleapis.com/": "<ListBucketResult>",
+            },
+        )
+
+        self.assertEqual(
+            sorted(item.url for item in found_urls),
+            [
+                "https://aws-publicdatasets.s3.amazonaws.com/",
+                "https://gcp-public-data-landsat.storage.googleapis.com/",
+                "https://s3.amazonaws.com/aws-publicdatasets/",
+                "https://storage.googleapis.com/gcp-public-data-landsat/",
+            ],
+        )
+
+    def test_deep_cloud_object_paths_always_include_bucket_root(self) -> None:
+        self.assertIn(
+            "https://s3.amazonaws.com/aws-publicdatasets/",
+            _get_cloud_storage_path_candidates(
+                urllib.parse.urlparse("https://s3.amazonaws.com/aws-publicdatasets/a/b/c/d/e/object.txt")
+            ),
+        )
+        self.assertIn(
+            "https://gcp-public-data-landsat.storage.googleapis.com/",
+            _get_cloud_storage_path_candidates(
+                urllib.parse.urlparse("https://gcp-public-data-landsat.storage.googleapis.com/a/b/c/d/e/object.txt")
+            ),
+        )
+        self.assertEqual(
+            _get_cloud_storage_path_candidates(
+                urllib.parse.urlparse("https://gcp-public-data-landsat.storage.googleapis.com")
+            ),
+            {"https://gcp-public-data-landsat.storage.googleapis.com/"},
+        )

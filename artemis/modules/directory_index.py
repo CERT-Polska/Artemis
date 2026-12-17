@@ -4,7 +4,7 @@ import dataclasses
 import random
 import re
 import urllib.parse
-from typing import List, Optional, Set, Tuple
+from typing import List, Optional, Set
 
 from bs4 import BeautifulSoup
 from bs4.exceptions import ParserRejectedMarkup  # type: ignore
@@ -24,25 +24,12 @@ MAX_DIRS_PER_PATH = 4
 MAX_TESTS_PER_URL = 20
 S3_BASE_DOMAIN = "s3.amazonaws.com"
 GCP_STORAGE_BASE_DOMAIN = "storage.googleapis.com"
-DEFAULT_PORTS = {"http": 80, "https": 443}
 AWS_S3_PATH_STYLE_HOST_RE = re.compile(r"^s3(?:[.-][a-z0-9-]+)*(?:\.amazonaws\.com|\.amazonaws\.com\.cn)$")
 AWS_S3_VIRTUAL_HOSTED_STYLE_HOST_RE = re.compile(
     r"^.+\.s3(?:[.-][a-z0-9-]+)*(?:\.amazonaws\.com|\.amazonaws\.com\.cn)$"
 )
 GCP_STORAGE_REGIONAL_PATH_STYLE_HOST_RE = re.compile(r"^storage\.[a-z0-9-]+\.rep\.googleapis\.com$")
 GCP_STORAGE_REGIONAL_VIRTUAL_HOSTED_STYLE_HOST_RE = re.compile(r"^.+\.storage\.[a-z0-9-]+\.rep\.googleapis\.com$")
-
-
-def _get_origin(url_parsed: urllib.parse.ParseResult) -> Optional[Tuple[str, str, Optional[int]]]:
-    try:
-        port = url_parsed.port
-    except ValueError:
-        return None
-    if not url_parsed.hostname:
-        return None
-    if port is None:
-        port = DEFAULT_PORTS.get(url_parsed.scheme)
-    return url_parsed.scheme, url_parsed.hostname, port
 
 
 def _get_parent_paths(path: str) -> Set[str]:
@@ -116,13 +103,17 @@ class DirectoryIndex(ArtemisBase):
     @staticmethod
     def _add_path_candidates(
         path_candidates: Set[str],
-        original_origin: Optional[Tuple[str, str, Optional[int]]],
+        base_hostname: Optional[str],
         new_url: str,
     ) -> None:
         new_url_parsed = urllib.parse.urlparse(new_url)
         path_candidates.update(_get_cloud_storage_path_candidates(new_url_parsed))
 
-        if original_origin is not None and _get_origin(new_url_parsed) == original_origin:
+        if base_hostname and new_url_parsed.hostname == base_hostname:
+            try:
+                _ = new_url_parsed.port  # Skip malformed ports without requiring a port match.
+            except ValueError:
+                return
             path_candidates.update(_get_parent_paths(new_url_parsed.path))
 
     @staticmethod
@@ -138,13 +129,12 @@ class DirectoryIndex(ArtemisBase):
         return discovered_urls
 
     def scan(self, base_url: str) -> List[FoundURL]:
-        original_base_url_parsed = urllib.parse.urlparse(base_url)
-        original_origin = _get_origin(original_base_url_parsed)
+        base_hostname = urllib.parse.urlparse(base_url).hostname
 
         path_candidates: Set[str] = set()
         discovered_urls = self._get_discovered_urls(base_url)
         for discovered_url in discovered_urls:
-            self._add_path_candidates(path_candidates, original_origin, discovered_url)
+            self._add_path_candidates(path_candidates, base_hostname, discovered_url)
 
         page_urls = [url for url in discovered_urls if url == base_url or not _is_static_url(url)]
         for page_url in page_urls[: Config.Miscellaneous.MAX_URLS_TO_SCAN]:
@@ -159,7 +149,7 @@ class DirectoryIndex(ArtemisBase):
                         continue
 
                     new_url = urllib.parse.urljoin(page_url, tag[attribute])
-                    self._add_path_candidates(path_candidates, original_origin, new_url)
+                    self._add_path_candidates(path_candidates, base_hostname, new_url)
 
         path_candidates_list = list(path_candidates)
         random.shuffle(path_candidates_list)

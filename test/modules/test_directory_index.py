@@ -89,7 +89,7 @@ class DirectoryIndexScanTest(unittest.TestCase):
         ):
             return self.scanner.scan(base_url)
 
-    def test_absolute_links_to_the_same_origin_are_checked(self) -> None:
+    def test_absolute_links_to_the_same_host_are_checked(self) -> None:
         found_urls = self._scan(
             "https://example.com:443",
             {
@@ -109,9 +109,9 @@ class DirectoryIndexScanTest(unittest.TestCase):
             sorted(item.url for item in found_urls),
             ["https://example.com:443/files/", "https://example.com:443/wp-content/uploads/"],
         )
+        self.assertIn("https://example.com:443/insecure/", self.requested_urls)
+        self.assertIn("https://example.com:443/other-port/", self.requested_urls)
         for url in self.requested_urls:
-            self.assertNotIn("/insecure/", url)
-            self.assertNotIn("/other-port/", url)
             self.assertNotIn("/private/", url)
 
     def test_link_with_invalid_port_is_skipped(self) -> None:
@@ -123,6 +123,7 @@ class DirectoryIndexScanTest(unittest.TestCase):
             },
         )
 
+        self.assertNotIn("http://example.com:80/a/", self.requested_urls)
         self.assertEqual([item.url for item in found_urls], ["http://example.com:80/c/"])
 
     def test_links_from_crawled_pages_are_checked(self) -> None:

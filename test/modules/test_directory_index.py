@@ -30,7 +30,13 @@ class DirectoryIndexTest(ArtemisModuleTestCase):
         ]
 
         for entry in data:
-            with requests_mock.Mocker(real_http=True) as requests_mocker:
+            with (
+                patch(
+                    "artemis.modules.directory_index.crawl_and_filter",
+                    return_value=[f"http://{entry.host}:80/buckets.html"],
+                ),
+                requests_mock.Mocker(real_http=True) as requests_mocker,
+            ):
                 requests_mocker.get(
                     "https://s3.amazonaws.com/aws-publicdatasets/",
                     text='<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>',
@@ -48,6 +54,7 @@ class DirectoryIndexTest(ArtemisModuleTestCase):
                 self.run_task(task)
                 (call,) = self.mock_db.save_task_result.call_args_list
                 self.assertEqual(call.kwargs["status"], TaskStatus.INTERESTING)
+                self.maxDiff = None
                 self.assertEqual(
                     call.kwargs["status_reason"],
                     "Found directories with index enabled: "

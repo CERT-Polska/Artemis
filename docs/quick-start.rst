@@ -15,19 +15,29 @@ First, you need to prepare a machine. The recommended configuration for the scan
 Worker networking
 ~~~~~~~~~~~~~~~~~
 
-Redis, PostgreSQL, S3Mock and the Karton dashboard have no published ports. Workers connect to
-these services by name on ``backend`` and use ``karton_egress`` for Internet access.
+Karton workers, including the logger, join only ``karton_egress``. Docker disables
+communication between workers on this bridge. Redis, PostgreSQL, S3Mock,
+``karton-system`` and ``karton-dashboard`` stay on the internal ``backend`` network.
 
-Compose reserves the Linux bridge names ``artemis-db`` and ``artemis-out`` and the
-backend subnet ``10.253.0.0/24`` for one deployment per host. The fixed service
-addresses in ``x-backend-ips`` and bridge names let administrators write their
-own firewall rules. Artemis does not require or install a custom firewall.
+.. warning::
 
-**Workers share the backend network.** Docker disables direct communication
-on ``karton_egress`` only. Workers can still reach one another and the dashboard
-on ``backend``. They may also reach host services and private networks through
-their egress interface. Deploy Artemis on a host with appropriate network
-restrictions for your environment.
+   Workers that use the local Redis queue cannot receive tasks in this configuration.
+
+Before starting Artemis, load the worker firewall on the Linux host from the
+Artemis checkout. It blocks access from ``artemis-out`` to the host, published
+ports, private and special IPv4 ranges, and IPv6. Add any publicly numbered
+internal networks to the blocked destinations in ``docker/karton.nft`` first.
+
+.. code-block:: console
+
+   sudo nft -f docker/karton.nft
+
+Include the rules in the host's persistent nftables configuration so they load
+before Docker on boot. Compose alone leaves the host and LAN reachable.
+The fixed bridge name ``artemis-out`` allows one deployment per host.
+
+Run ``./scripts/test-karton-firewall`` to test the rules in disposable network
+namespaces. Run ``./scripts/check-network`` to check a running deployment.
 
 When upgrading, recreate the changed networks with ``./scripts/run_docker_compose down``
 during downtime before restarting. Keep the named volumes.
@@ -64,7 +74,7 @@ We strongly recommend setting the ``CUSTOM_USER_AGENT`` and configuring rate-lim
 .. note ::
 
    Setting the mode to ``development`` provides you with some quality of life changes when developing project, e.g. enables use of pdb in the containers,
-   opens postgres container port to your machine, starts web container in hot reload and mounts working directory to volumes of Karton workers
+   starts web container in hot reload and mounts working directory to volumes of Karton workers
 
 **We recommend you to add additional Artemis modules from** https://github.com/CERT-Polska/Artemis-modules-extra/ -
 these modules haven't been included in core due to licensing reasons, but provide additional features such

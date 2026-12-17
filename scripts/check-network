@@ -4,23 +4,21 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Service names use their TCP ports below. Host and worker probes use TCP and UDP.
-# "other" checks a second port on each allowed backend, including the dashboard.
 policy() {
-    allow karton-logger     internet redis postgres s3mock karton-dashboard
-    deny  karton-logger     host web karton-system karton-identifier other
-    allow karton-identifier internet redis postgres s3mock karton-dashboard
-    deny  karton-identifier host web karton-system karton-logger other
+    local worker service
+    for worker in "${workers[@]}"; do
+        allow "$worker" internet
+        deny "$worker" host web redis postgres s3mock karton-system karton-dashboard
+    done
+    deny karton-logger karton-identifier
+    deny karton-identifier karton-logger
 
-    allow karton-system     redis postgres s3mock
-    deny  karton-system     internet host web karton-dashboard karton-logger karton-identifier
-    allow karton-dashboard  redis postgres s3mock
-    deny  karton-dashboard  internet host web karton-system karton-logger karton-identifier
-
-    allow web               internet redis postgres s3mock karton-dashboard
-    deny  web               host
-    deny  redis             internet host
-    deny  postgres          internet host
-    deny  s3mock            internet host
+    allow web internet redis postgres s3mock karton-dashboard
+    allow karton-system redis postgres s3mock
+    allow karton-dashboard redis postgres s3mock
+    for service in redis postgres s3mock karton-system karton-dashboard; do
+        deny "$service" internet host
+    done
 }
 
 error() { echo "ERROR $*" >&2; exit 2; }
@@ -53,8 +51,6 @@ attach() {
         awk '{split($4, a, "/"); print a[1]}') || error "Cannot read $service addresses"
     routes=$(docker exec "${probe[$service]}" ip -4 route) || error "Cannot read $service routes"
     gateway=$(awk '$1 == "default" {print $3}' <<< "$routes")
-    [[ $routes == *"10.253.0.0/24 dev "* && ${address[$service]} == *10.253.0.* ]] ||
-        error "$service is missing the Artemis backend address or route"
     case "$service" in
         karton-logger|karton-identifier) [[ $gateway == "$worker_gateway" ]] || error "$service must use artemis-out" ;;
         web) [[ -n $gateway && $gateway != "$worker_gateway" ]] || error "Unexpected web gateway: $gateway" ;;
@@ -109,7 +105,8 @@ while read -r name id; do
     if [[ -n $name ]]; then running[$name]=$id; fi
 done <<< "$services"
 
-required=(web redis postgres s3mock karton-dashboard karton-system karton-logger karton-identifier)
+required=(web redis postgres s3mock karton-dashboard karton-system)
+workers=(karton-logger karton-identifier)
 for name in "${required[@]}"; do
     [[ -n ${running[$name]:-} ]] || error "Start Artemis first. Missing running service: $name"
 done
@@ -121,12 +118,16 @@ worker_gateway=$(ip -o -4 address show dev artemis-out | cut -d/ -f1 | awk '{pri
 for name in "${required[@]}"; do
     attach "$name" "container:${running[$name]}"
 done
+# Keep the worker network namespaces alive independently of queue connectivity.
+for name in "${workers[@]}"; do
+    probe[${name}-container]=$(docker compose -f docker-compose.yaml run -d --rm --no-deps --entrypoint sleep "$name" infinity)
+    attach "$name" "container:${probe[${name}-container]}"
+done
 attach host host
 address[host]=$(printf '%s\n' ${address[host]} | sort -u)
-address[other]="${address[redis]} ${address[postgres]} ${address[s3mock]} ${address[karton-dashboard]}"
 
 # A dead listener must never look like isolation.
-for name in "${!probe[@]}"; do
+for name in "${required[@]}" "${workers[@]}" host; do
     if [[ -n ${port[$name]:-} ]]; then
         connect "$name" 127.0.0.1 "${port[$name]}" tcp || error "$name not ready"
     fi

@@ -70,8 +70,6 @@ services:
       file: docker-compose.yaml
       service: redis
     volumes: !reset []
-    # Without !override, test-redis inherits redis's static IP and conflicts with it in E2E tests.
-    networks: !override [backend]
 
   postgres-test:
     image: postgres

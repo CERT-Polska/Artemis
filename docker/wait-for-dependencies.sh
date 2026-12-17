@@ -21,6 +21,11 @@ if [ "$landlock_check_status" -ne 0 ]; then
     exit "$landlock_check_status"
 fi
 
+# Workers have no route to the backend.
+case "$*" in
+    "python3 -m artemis.modules."*|"python3 -m artemis.karton_logger") exec "$@" ;;
+esac
+
 /wait-for-it.sh --quiet --timeout=30 -h s3mock -p 9090
 /wait-for-it.sh --quiet --timeout=30 -h redis -p 6379
 /wait-for-it.sh --quiet --timeout=30 -h postgres -p 5432

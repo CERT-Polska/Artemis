@@ -3,7 +3,8 @@
     <div class="alert alert-info mx-3 mb-0 py-2">
         <strong>The dashboard counts both waiting and in-progress tasks.</strong>
         Workers remove task IDs from Redis lists matching <code>karton.queue.*</code> when they claim them.
-        Some modules claim multiple tasks at once, so a queue can be empty while tasks are still running.
+        Some modules claim multiple tasks at once. Tasks in progress aren't displayed, so
+        a queue can be empty while tasks are still running.
     </div>
     <div class="overflow-hidden h-100">
         <iframe id="dashboard-frame" title="Karton dashboard" class="w-100 border-0 d-block" style="height: calc(100% + 90px); margin-top: -90px" src="{{ request.app.url_path_for('karton_dashboard', path='') }}"></iframe>

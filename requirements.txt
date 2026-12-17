@@ -135,7 +135,7 @@ unittest-parallel==1.8.6
 url-normalize==4.0.0
 urllib3==2.8.0
 uro==1.0.2
-uvicorn==0.56.0
+uvicorn==0.57.0
 validators==0.36.0
 websockets==17.4
 werkzeug==3.1.9

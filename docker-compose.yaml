@@ -1,3 +1,47 @@
+networks:
+  backend:
+    internal: true
+    driver_opts:
+      # Paired with `internal: true`, `isolated` prevents host access from inside the container.
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  egress: {}
+  karton-egress:
+    driver_opts:
+      com.docker.network.bridge.name: artemis-out
+      # Service-to-service traffic belongs on backend.
+      com.docker.network.bridge.enable_icc: "false"
+  # Workers always join this bridge. Only tests start fixtures on it.
+  test_targets:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+
+# Keep the copies in docker-compose.test.yaml and docker-compose.test-e2e.yaml in sync.
+x-net-backend: &net-backend [backend]
+x-net-backend-egress: &net-backend-egress [backend, egress]
+x-net-karton: &net-karton [backend, karton-egress, test_targets]
+
+x-test-networks:
+  - &test-runner [backend, egress, test_targets]
+  - &test-fixture [test_targets]
+  # Compose stores DNS aliases on the network attachment.
+  - &net-test-target-alias-dast {test_targets: {aliases: [test-dast-vuln-app.local]}}
+  - &net-test-target-alias-redirect-reflect {test_targets: {aliases: [test-redirect-reflect-app.local]}}
+  - &net-test-target-alias-apache-config {test_targets: {aliases: [test-service-with-exposed-apache-config.local]}}
+  - &net-test-target-alias-mock-cve-2020-28976 {test_targets: {aliases: [test-php-mock-CVE-2020-28976.local]}}
+  - &net-test-target-alias-mock-nvd {test_targets: {aliases: [test-mock-nvd.local]}}
+  - &net-test-target-alias-xss-subpage {test_targets: {aliases: [test-php-xss-but-not-on-homepage.local]}}
+  - &net-test-target-alias-xss-second-param {test_targets: {aliases: [test-php-xss-requiring-second-param.local]}}
+  - &net-test-target-alias-open-redirect {test_targets: {aliases: [test-php-open-redirect-in-site-param.local]}}
+  - &net-test-target-alias-static-redirect {test_targets: {aliases: [test-static-redirect-to-example-com.local]}}
+  - &net-test-target-alias-trailing-slash-redirect {test_targets: {aliases: [test-php-trailing-slash-open-redirect.local]}}
+  - &net-test-target-alias-lfi-rce {test_targets: {aliases: [test-apache-with-lfi-and-rce.local]}}
+  - &net-test-target-alias-command-injection {test_targets: {aliases: [test-apache-with-command-injection.local]}}
+  - &net-test-target-alias-sql-injection-postgres {test_targets: {aliases: [test-apache-with-sql-injection-postgres.local]}}
+  - &net-test-target-alias-sql-injection-mysql {test_targets: {aliases: [test-apache-with-sql-injection-mysql.local]}}
+  # A name this nginx doesn't serve over TLS, like a domain without a certificate on a shared hosting server
+  - &net-test-target-alias-nginx-sni {test_targets: {aliases: [test-nginx-with-sni-tls-other-name]}}
+
 x-artemis-build-or-image:
   &artemis-build-or-image
   image: "${ARTEMIS_BUILD_IMAGE:-certpl/artemis:latest}"
@@ -18,24 +62,12 @@ x-logging:
         max-size: "20m"
         max-file: "1"
 
-networks:
-  backend:
-    internal: true
-    driver_opts:
-      # Paired with `internal: true`, `isolated` prevents host access from inside the container.
-      com.docker.network.bridge.gateway_mode_ipv4: isolated
-  karton_egress:
-    driver_opts:
-      com.docker.network.bridge.name: artemis-out
-      # In egress network, no need for containers to talk.
-      com.docker.network.bridge.enable_icc: "false"
-
 services:
   redis:
     <<: *logging
     # Valkey (BSD-licensed Redis fork) - the service keeps the "redis" name so that hostnames and volumes stay unchanged
     image: valkey/valkey:9.2.2
-    networks: [backend]
+    networks: *net-backend
     command: valkey-server --io-threads 4
     # Valkey saves the dataset on shutdown, which for a large task queue may take longer
     # than the default 10s after which Docker kills the container.
@@ -46,7 +78,7 @@ services:
 
   s3mock:
     image: adobe/s3mock:latest
-    networks: [backend]
+    networks: *net-backend
     environment:
       - COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=bucket
       - AWS_ACCESS_KEY_ID=access
@@ -66,7 +98,7 @@ services:
 
   postgres:
     <<: *logging
-    networks: [backend]
+    networks: *net-backend
     command: -c 'max_connections=2000'
     image: postgres:16
     restart: always
@@ -80,7 +112,7 @@ services:
 
   autoreporter:
     <<: [*logging, *artemis-build-or-image]
-    networks: [default, backend]
+    networks: *net-backend-egress
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always
@@ -93,14 +125,14 @@ services:
 
   cleanup:
     <<: [*logging, *artemis-build-or-image]
-    networks: [default, backend]
+    networks: *net-backend-egress
     command: "bash -c 'alembic upgrade head && python3 -m artemis.cleanup'"
     env_file: .env
     restart: always
 
   metrics:
     <<: [*logging, *artemis-build-or-image]
-    networks: [default, backend]
+    networks: *net-backend-egress
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
@@ -108,7 +140,7 @@ services:
 
   cpe-nvd-service:
     <<: [*logging, *artemis-build-or-image]
-    networks: [default, backend]
+    networks: *net-backend-egress
     command: "python3 -m artemis.cpe_tools.cpe_main_process"
     env_file: .env
     environment:
@@ -119,7 +151,7 @@ services:
 
   autoarchiver:
     <<: [*logging, *artemis-build-or-image]
-    networks: [default, backend]
+    networks: *net-backend-egress
     env_file: .env
     volumes:
       - ./archived-task-results/:/opt/archived-task-results/
@@ -128,7 +160,7 @@ services:
 
   web:
     <<: [*logging, *artemis-build-or-image]
-    networks: [default, backend]
+    networks: *net-backend-egress
     env_file: .env
     ports: ["5000:5000"]
     restart: always
@@ -140,7 +172,7 @@ services:
 
   karton-admin_panel_login_bruter:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.admin_panel_login_bruter"
     env_file: .env
     restart: always
@@ -148,7 +180,7 @@ services:
 
   karton-bruter:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.bruter"
     env_file: .env
     restart: always
@@ -156,7 +188,7 @@ services:
 
   karton-classifier:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.classifier"
     env_file: .env
     restart: always
@@ -164,7 +196,7 @@ services:
 
   karton-cve_lookup:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.cve_lookup"
     env_file: .env
     restart: always
@@ -172,7 +204,7 @@ services:
 
   karton-dangling-dns-detector:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.dangling_dns_detector"
     env_file: .env
     restart: always
@@ -180,7 +212,7 @@ services:
 
   karton-dashboard:
     <<: [*logging]
-    networks: [backend]
+    networks: *net-backend
     command: ["/wait-for-dependencies.sh", "karton-dashboard", "run", "--host", "0.0.0.0"]
     env_file: .env
     image: certpl/karton-dashboard:latest
@@ -196,7 +228,7 @@ services:
 
   karton-device_identifier:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.device_identifier"
     env_file: .env
     restart: always
@@ -204,7 +236,7 @@ services:
 
   karton-directory_index:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.directory_index"
     env_file: .env
     restart: always
@@ -212,7 +244,7 @@ services:
 
   karton-dns_scanner:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.dns_scanner"
     env_file: .env
     restart: always
@@ -220,7 +252,7 @@ services:
 
   karton-domain_expiration_scanner:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.domain_expiration_scanner"
     env_file: .env
     restart: always
@@ -228,7 +260,7 @@ services:
 
   karton-drupal_scanner:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.drupal_scanner"
     env_file: .env
     restart: always
@@ -236,7 +268,7 @@ services:
 
   karton-example:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.example"
     env_file: .env
     restart: always
@@ -244,7 +276,7 @@ services:
 
   karton-ftp_bruter:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.ftp_bruter"
     env_file: .env
     restart: always
@@ -252,7 +284,7 @@ services:
 
   karton-humble:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.humble"
     env_file: .env
     restart: always
@@ -260,7 +292,7 @@ services:
 
   karton-identifier:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.webapp_identifier"
     env_file: .env
     restart: always
@@ -268,7 +300,7 @@ services:
 
   karton-ip_lookup:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.ip_lookup"
     env_file: .env
     restart: always
@@ -276,7 +308,7 @@ services:
 
   karton-joomla_extensions:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.joomla_extensions"
     env_file: .env
     restart: always
@@ -284,7 +316,7 @@ services:
 
   karton-joomla_scanner:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.joomla_scanner"
     env_file: .env
     restart: always
@@ -292,7 +324,7 @@ services:
 
   karton-logger:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.karton_logger"
     env_file: .env
     restart: always
@@ -300,7 +332,7 @@ services:
 
   karton-mail_dns_scanner:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.mail_dns_scanner"
     env_file: .env
     restart: always
@@ -308,7 +340,7 @@ services:
 
   karton-mysql_bruter:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.mysql_bruter"
     env_file: .env
     restart: always
@@ -316,7 +348,7 @@ services:
 
   karton-ntlm_recon:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.ntlm_recon"
     env_file: .env
     restart: always
@@ -324,7 +356,7 @@ services:
 
   karton-nuclei:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.nuclei"
     labels:
       prometheus.port: "9001"
@@ -337,7 +369,7 @@ services:
 
   karton-nuclei-router:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.nuclei_router"
     env_file: .env
     restart: always
@@ -345,7 +377,7 @@ services:
 
   karton-port_scanner:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.port_scanner"
     env_file: .env
     restart: always
@@ -353,7 +385,7 @@ services:
 
   karton-postgresql_bruter:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.postgresql_bruter"
     env_file: .env
     restart: always
@@ -361,7 +393,7 @@ services:
 
   karton-removed_domain_existing_vhost:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.removed_domain_existing_vhost"
     env_file: .env
     restart: always
@@ -369,7 +401,7 @@ services:
 
   karton-reverse_dns:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.reverse_dns_lookup"
     env_file: .env
     restart: always
@@ -377,7 +409,7 @@ services:
 
   karton-robots:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.robots"
     env_file: .env
     restart: always
@@ -385,7 +417,7 @@ services:
 
   karton-scripts_unregistered_domains:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
     env_file: .env
     restart: always
@@ -393,7 +425,7 @@ services:
 
   karton-shodan_vulns:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.shodan_vulns"
     env_file: .env
     restart: always
@@ -401,7 +433,7 @@ services:
 
   karton-command_injection_detector:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.command_injection_detector"
     env_file: .env
     restart: always
@@ -409,7 +441,7 @@ services:
 
   karton-orm_injection_detector:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.orm_injection_detector"
     env_file: .env
     restart: always
@@ -417,7 +449,7 @@ services:
 
   karton-sql_injection_detector:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.sql_injection_detector"
     env_file: .env
     restart: always
@@ -425,7 +457,7 @@ services:
 
   karton-ssh_bad_keys:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.ssh_bad_keys"
     env_file: .env
     restart: always
@@ -433,7 +465,7 @@ services:
 
   karton-ssh_bruter:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.ssh_bruter"
     env_file: .env
     restart: always
@@ -441,7 +473,7 @@ services:
 
   karton-subdomain_enumeration:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.subdomain_enumeration"
     env_file: .env
     restart: always
@@ -449,7 +481,7 @@ services:
 
   karton-system:
     <<: [*logging]
-    networks: [backend]
+    networks: *net-backend
     entrypoint: ["/wait-for-dependencies.sh"]
     command: ["karton-system", "--setup-bucket", "--gc-interval", "14400"]
     env_file: .env
@@ -466,7 +498,7 @@ services:
 
   karton-vcs:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.vcs"
     env_file: .env
     restart: always
@@ -474,7 +506,7 @@ services:
 
   karton-wordpress_bruter:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.wordpress_bruter"
     env_file: .env
     restart: always
@@ -482,7 +514,7 @@ services:
 
   karton-wordpress_plugins:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.wordpress_plugins"
     env_file: .env
     restart: always
@@ -490,7 +522,7 @@ services:
 
   karton-wp_scanner:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.wp_scanner"
     env_file: .env
     restart: always
@@ -498,7 +530,7 @@ services:
 
   karton-lfi_detector:
     <<: [*logging, *artemis-build-or-image]
-    networks: [karton_egress, backend]
+    networks: *net-karton
     command: "python3 -m artemis.modules.lfi_detector"
     env_file: .env
     restart: always

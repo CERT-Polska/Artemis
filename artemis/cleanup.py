@@ -53,12 +53,8 @@ def _cleanup_tasks_not_in_queues() -> None:
     # Until https://github.com/CERT-Polska/karton/issues/262 gets fixed, let's have our own cleanup routine
     backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
 
-    tasks = set()
-    for key in backend.redis.scan_iter(match="karton.task*"):
-        if ":" in key:
-            tasks.add(key.split(":")[1])
-        else:
-            logger.error("Invalid key: %s", key)
+    # Karton UIDs contain a colon between the root and task IDs.
+    tasks = {key.removeprefix("karton.task:") for key in backend.redis.scan_iter(match="karton.task:*")}
 
     queued_tasks = set()
     for key in backend.redis.scan_iter(match="karton.queue*"):

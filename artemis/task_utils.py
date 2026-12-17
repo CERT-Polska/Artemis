@@ -3,6 +3,8 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, List
 
 from karton.core import Task
+from karton.core.backend import KartonBackend
+from karton.core.task import TaskState
 from redis import Redis
 
 from artemis.binds import Service, TaskType
@@ -17,6 +19,15 @@ LAST_CONSUMED_TASK_TIME_KEY = "artemis:last_consumed_task_time_by_module"
 
 
 _RECOVERY_UID = "_artemis_recovery_uid"
+
+
+def dequeue_task(backend: KartonBackend, queue: str, task: Task) -> None:
+    # A worker killed during batch collection must leave the task queued or recoverable.
+    task.payload["start_time"] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
+    with backend.make_pipeline(transaction=True) as pipe:
+        backend.set_task_status(task, TaskState.STARTED, pipe=pipe)
+        pipe.lrem(queue, 1, task.uid)
+        pipe.execute()
 
 
 def mark_task_for_recovery(task: Task) -> None:

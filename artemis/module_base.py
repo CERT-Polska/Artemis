@@ -46,6 +46,7 @@ from artemis.resource_lock import FailedToAcquireLockException, ResourceLock
 from artemis.retrying_resolver import setup_retrying_resolver
 from artemis.task_utils import (
     LAST_CONSUMED_TASK_TIME_KEY,
+    dequeue_task,
     get_target_host,
     get_target_url,
     increase_analysis_num_finished_tasks,
@@ -513,7 +514,7 @@ class ArtemisBase(Karton):
                                     len(tasks),
                                     num_tasks,
                                 )
-                                self.backend.redis.lrem(queue, 1, item)  # type: ignore
+                                dequeue_task(self.backend, queue, task)  # type: ignore[arg-type]
                                 if len(tasks) >= num_tasks:
                                     break
                         except (TimeoutError, FailedToAcquireLockException):
@@ -529,7 +530,7 @@ class ArtemisBase(Karton):
                         locks.append(None)
                         if len(tasks) == 1:
                             selected_batch_group_key = task_batch_group_key
-                        self.backend.redis.lrem(queue, 1, item)  # type: ignore
+                        dequeue_task(self.backend, queue, task)  # type: ignore[arg-type]
                         if len(tasks) >= num_tasks:
                             break
                 if len(tasks) > 0:
@@ -636,10 +637,6 @@ class ArtemisBase(Karton):
             self.log.info(
                 "Received %s new tasks - %s", len(tasks_filtered), ", ".join([task.uid for task in tasks_filtered])
             )
-            for task in tasks_filtered:
-                task.payload["start_time"] = datetime.datetime.utcnow().isoformat()
-                self.backend.set_task_status(task, KartonTaskState.STARTED)
-
             self._run_pre_hooks()
 
             saved_exception = None

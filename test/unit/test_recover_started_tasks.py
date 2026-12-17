@@ -2,13 +2,13 @@ import io
 import unittest
 from contextlib import redirect_stdout
 from copy import copy
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
-from karton.core.backend.direct import KARTON_TASK_NAMESPACE
+from karton.core.backend.direct import KARTON_TASK_NAMESPACE, KartonBackend
 from karton.core.task import Task, TaskState
 
 from artemis.recover_started_tasks import recover_started_tasks
-from artemis.task_utils import should_process_task
+from artemis.task_utils import dequeue_task, should_process_task
 
 
 class TestRecoverStartedTasks(unittest.TestCase):
@@ -71,6 +71,25 @@ class TestRecoverStartedTasks(unittest.TestCase):
                 self.pipe.multi.assert_not_called()
                 self.backend.produce_routed_task.assert_not_called()
                 self.backend.set_task_status.assert_not_called()
+
+    def test_dequeued_task_is_recoverable_before_batch_processing(self) -> None:
+        self.task.status = TaskState.SPAWNED
+        backend = object.__new__(KartonBackend)
+        pipeline = MagicMock()
+        with patch.object(backend, "make_pipeline", return_value=pipeline) as make_pipeline:
+            dequeue_task(backend, "normal", self.task)
+
+        make_pipeline.assert_called_once_with(transaction=True)
+        self.assertEqual(self.task.status, TaskState.STARTED)
+        self.assertIn("start_time", self.task.payload)
+        key = f"{KARTON_TASK_NAMESPACE}:{self.task.uid}"
+        self.assertEqual(
+            pipeline.__enter__.return_value.method_calls,
+            [call.set(key, self.task.serialize()), call.lrem("normal", 1, self.task.uid), call.execute()],
+        )
+        self.pipe.get.return_value = self.task.serialize()
+        self.assertEqual(recover_started_tasks(self.backend), 1)
+        self.assertEqual(self.backend.produce_routed_task.call_args.args[1].uid, self.task.uid)
 
     def test_skips_already_queued_task(self) -> None:
         self.task.status = TaskState.SPAWNED

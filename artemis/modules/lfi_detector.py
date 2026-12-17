@@ -2,21 +2,16 @@ from enum import Enum
 from typing import Any, Dict, List, Optional
 
 from karton.core import Task
-from karton.core.task import TaskPriority
 from requests import Session
 
 from artemis import load_risk_class
-from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
-from artemis.crawling import get_injectable_parameters, get_links_to_scan
 from artemis.http_requests import HTTPResponse
-from artemis.module_base import ArtemisBase
+from artemis.modules.base.injection_detector_base import InjectionDetectorBase
 from artemis.modules.data.lfi_detector.lfi_detector_data import (
     LFI_PAYLOADS,
     RCE_PAYLOADS,
 )
-from artemis.modules.data.parameters import URL_PARAMS
-from artemis.task_utils import get_target_url
 
 
 class LFIFindings(Enum):
@@ -31,24 +26,13 @@ vulnerability_to_message = {
 
 
 @load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.HIGH)
-class LFIDetector(ArtemisBase):
+class LFIDetector(InjectionDetectorBase):
     """
     Module for detecting Local File Inclusion (LFI) vulnerabilities.
     """
 
-    num_retries = Config.Miscellaneous.SLOW_MODULE_NUM_RETRIES
     identity = "lfi_detector"
-    filters = [
-        {"type": TaskType.SERVICE.value, "service": Service.HTTP.value},
-    ]
-
-    def create_url_with_batch_payload(self, url: str, param_batch: List[str], payload: str) -> str:
-        assignments = {key: payload for key in param_batch}
-        concatenation = "&" if self.is_url_with_parameters(url) else "?"
-        return f"{url}{concatenation}" + "&".join([f"{key}={value}" for key, value in assignments.items()])
-
-    def is_url_with_parameters(self, url: str) -> bool:
-        return "?" in url
+    check_base_url_before_scan = True
 
     def contains_lfi_indicator(self, original_response: HTTPResponse, response: HTTPResponse) -> Optional[str]:
         """Check if the response contains indicators of LFI.
@@ -95,37 +79,26 @@ class LFIDetector(ArtemisBase):
         Try to find the minimal set of parameters that still triggers LFI. Currently minimizes to single parameters only.
         Falls back to original params if none work individually.
         """
-        minimal_params: List[str] = []
 
-        for param in params:
+        def _triggers_lfi(param: str) -> bool:
             test_url = self.create_url_with_batch_payload(url, [param], payload)
             response = self.session_clear_cookies_http_get(session, test_url)
+            return bool(self.contains_lfi_indicator(original_response, response))
 
-            if self.contains_lfi_indicator(original_response, response):
-                minimal_params.append(param)
-            if len(minimal_params) >= Config.Modules.LFIDetector.LFI_MINIMAL_PARAMS_MAX_LEN:
-                break
+        return self._minimize_candidates(
+            candidates=params,
+            is_vulnerable=_triggers_lfi,
+            max_len=Config.Modules.LFIDetector.LFI_MINIMAL_PARAMS_MAX_LEN,
+            log_prefix="LFI parameter minimization",
+        )
 
-        if minimal_params:
-            self.log.info(
-                "LFI parameter minimization: %s -> %s",
-                params,
-                minimal_params,
-            )
-            return minimal_params
-
-        # fallback if no single param triggers LFI
-        return params
-
-    def scan(self, priority: TaskPriority, urls: List[str], session: Session) -> List[Dict[str, Any]]:
+    def scan(self, urls: List[str], task: Task, session: Session) -> List[Dict[str, Any]]:
         """Scan URLs for LFI vulnerabilities."""
         messages: List[Dict[str, Any]] = []
 
         for current_url in urls:
             original_response = self.session_clear_cookies_http_get(session, current_url)
-
-            parameters = get_injectable_parameters(priority, current_url)
-            self.log.info("Obtained parameters: %s for url %s", parameters, current_url)
+            total_params = self.build_parameters_to_scan(task.priority, current_url)
 
             for vulnerability, payloads in [
                 (LFIFindings.LFI_VULNERABILITY, LFI_PAYLOADS),
@@ -133,7 +106,6 @@ class LFIDetector(ArtemisBase):
             ]:
                 for payload in payloads:
                     param_batch = []
-                    total_params = parameters + URL_PARAMS
                     for i, param in enumerate(total_params):
                         param_batch.append(param)
                         url_with_payload = self.create_url_with_batch_payload(current_url, param_batch, payload)
@@ -146,7 +118,6 @@ class LFIDetector(ArtemisBase):
                             response = self.session_clear_cookies_http_get(session, url_with_payload)
 
                             if indicator := self.contains_lfi_indicator(original_response, response):
-
                                 minimal_params = self.minimize_parameters(
                                     current_url,
                                     param_batch,
@@ -176,25 +147,8 @@ class LFIDetector(ArtemisBase):
 
         return messages
 
-    def run(self, current_task: Task) -> None:
-        """Run the LFI detection module."""
-        if self.check_connection_to_base_url_and_save_error(current_task):
-            url = get_target_url(current_task)
-            links = get_links_to_scan(url)
-
-            with Session() as session:
-                messages = self.scan(current_task.priority, urls=links, session=session)
-
-            if messages:
-                status = TaskStatus.INTERESTING
-                status_reason = ", ".join([m["statement"] for m in messages])
-            else:
-                status = TaskStatus.OK
-                status_reason = None
-
-            data = {"result": messages, "statements": {e.value: e.name for e in LFIFindings}}
-
-            self.save_task_result(task=current_task, status=status, status_reason=status_reason, data=data)
+    def create_data(self, messages: List[Dict[str, Any]]) -> Dict[str, Any]:
+        return {"result": messages, "statements": {e.value: e.name for e in LFIFindings}}
 
 
 if __name__ == "__main__":

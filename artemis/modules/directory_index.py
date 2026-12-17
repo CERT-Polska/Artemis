@@ -30,9 +30,7 @@ AWS_S3_VIRTUAL_HOSTED_STYLE_HOST_RE = re.compile(
     r"^.+\.s3(?:[.-][a-z0-9-]+)*(?:\.amazonaws\.com|\.amazonaws\.com\.cn)$"
 )
 GCP_STORAGE_REGIONAL_PATH_STYLE_HOST_RE = re.compile(r"^storage\.[a-z0-9-]+\.rep\.googleapis\.com$")
-GCP_STORAGE_REGIONAL_VIRTUAL_HOSTED_STYLE_HOST_RE = re.compile(
-    r"^.+\.storage\.[a-z0-9-]+\.rep\.googleapis\.com$"
-)
+GCP_STORAGE_REGIONAL_VIRTUAL_HOSTED_STYLE_HOST_RE = re.compile(r"^.+\.storage\.[a-z0-9-]+\.rep\.googleapis\.com$")
 
 
 def _get_origin(url_parsed: urllib.parse.ParseResult) -> Optional[Tuple[str, str, Optional[int]]]:

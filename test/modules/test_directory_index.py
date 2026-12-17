@@ -9,7 +9,10 @@ from karton.core import Task
 
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.models import FoundURL
-from artemis.modules.directory_index import DirectoryIndex, _get_cloud_storage_path_candidates
+from artemis.modules.directory_index import (
+    DirectoryIndex,
+    _get_cloud_storage_path_candidates,
+)
 
 
 class TestData(NamedTuple):

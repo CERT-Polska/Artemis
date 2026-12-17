@@ -1,8 +1,7 @@
 Quick Start
 ===========
 
-Artemis requires Docker Compose and Docker Engine 28 or newer for the isolated
-``backend`` bridge.
+Currently, only Docker Compose based deployment is supported.
 
 Using Docker Compose
 --------------------
@@ -11,46 +10,6 @@ First, you need to prepare a machine. The recommended configuration for the scan
 - 16GB of RAM,
 - 2 cores,
 - 30GB of free disk space to store Docker images and scan results.
-
-Worker networking
-~~~~~~~~~~~~~~~~~
-
-Karton workers, including the logger, join only ``karton_egress``. Docker disables
-communication between workers on this bridge. Redis, PostgreSQL, S3Mock,
-``karton-system`` and ``karton-dashboard`` stay on the internal ``backend`` network.
-
-.. warning::
-
-   Workers that use the local Redis queue cannot receive tasks in this configuration.
-
-Before starting Artemis, load the worker firewall on the Linux host from the
-Artemis checkout. It blocks access from ``artemis-out`` to the host, published
-ports, private and special IPv4 ranges, and IPv6. Add any publicly numbered
-internal networks to the blocked destinations in ``docker/karton.nft`` first.
-
-.. code-block:: console
-
-   sudo nft -f docker/karton.nft
-
-Include the rules in the host's persistent nftables configuration so they load
-before Docker on boot. Compose alone leaves the host and LAN reachable.
-The fixed bridge name ``artemis-out`` allows one deployment per host.
-
-Run ``./scripts/test-karton-firewall`` to test the rules in disposable network
-namespaces. Run ``./scripts/check-network`` to check a running deployment.
-
-When upgrading, recreate the changed networks with ``./scripts/run_docker_compose down``
-during downtime before restarting. Keep the named volumes.
-
-**Development limitation:** PostgreSQL is unavailable on ``localhost:5432``
-because it only joins the isolated backend. To open a SQL shell, run
-
-.. code-block:: console
-
-   ./scripts/run_docker_compose --mode=development exec postgres psql -U postgres -d artemis
-
-Starting Artemis
-~~~~~~~~~~~~~~~~
 
 To start Artemis:
 
@@ -74,7 +33,7 @@ We strongly recommend setting the ``CUSTOM_USER_AGENT`` and configuring rate-lim
 .. note ::
 
    Setting the mode to ``development`` provides you with some quality of life changes when developing project, e.g. enables use of pdb in the containers,
-   starts web container in hot reload and mounts working directory to volumes of Karton workers
+   opens postgres container port to your machine, starts web container in hot reload and mounts working directory to volumes of Karton workers
 
 **We recommend you to add additional Artemis modules from** https://github.com/CERT-Polska/Artemis-modules-extra/ -
 these modules haven't been included in core due to licensing reasons, but provide additional features such

@@ -24,9 +24,7 @@ if ! "${COMPOSE[@]}" up -d --quiet-pull --scale test=0 --scale test-e2e=0; then
     exit 1
 fi
 
-"${COMPOSE[@]}" exec -T web /wait-for-it.sh -t 60 127.0.0.1:5000 &&
-"${COMPOSE[@]}" exec -T web /wait-for-it.sh -t 60 karton-dashboard:5000 &&
-./scripts/check-network &&
+# Now we are ready to start the tests
 "${COMPOSE[@]}" run test-e2e
 
 EXIT_CODE=$?

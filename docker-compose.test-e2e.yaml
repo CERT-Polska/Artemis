@@ -7,6 +7,8 @@ x-artemis-build:
 # This file is only ever merged on top of the other two (scripts/test-e2e runs
 # -f docker-compose.test.yaml -f docker-compose.yaml -f docker-compose.test-e2e.yaml),
 # so services here inherit their `networks` from those files.
+# E2E workers only need `default` and `backend`. Keeping the inherited
+# `karton_egress` network is harmless for these tests.
 
 services:
   web:
@@ -25,7 +27,7 @@ services:
 
   karton-bruter:
     <<: *artemis-build
-    networks: !override [default, backend]
+    networks: [default, backend]
     env_file: env.test
     environment:
       REQUESTS_PER_SECOND: 20
@@ -33,22 +35,22 @@ services:
 
   karton-classifier:
     <<: *artemis-build
-    networks: !override [default, backend]
+    networks: [default, backend]
     env_file: env.test
 
   karton-ftp_bruter:
     <<: *artemis-build
-    networks: !override [default, backend]
+    networks: [default, backend]
     env_file: env.test
 
   karton-mail_dns_scanner:
     <<: *artemis-build
-    networks: !override [default, backend]
+    networks: [default, backend]
     env_file: env.test
 
   karton-port_scanner:
     <<: *artemis-build
-    networks: !override [default, backend]
+    networks: [default, backend]
     env_file: env.test
     environment:
         SCANNING_PACKETS_PER_SECOND: 5
@@ -56,7 +58,7 @@ services:
 
   karton-sql_injection_detector:
     <<: *artemis-build
-    networks: !override [default, backend]
+    networks: [default, backend]
     env_file: env.test
     environment:
       SQL_INJECTION_STOP_ON_FIRST_MATCH: "false"

@@ -4,6 +4,7 @@ import time
 
 from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
+from karton.core.task import TaskState
 
 from artemis import utils
 from artemis.config import Config
@@ -69,6 +70,9 @@ def _cleanup_tasks_not_in_queues() -> None:
             continue
 
         task = json.loads(value)
+        # Interrupted tasks stay off the queue until startup recovery requeues them.
+        if task.get("status") == TaskState.STARTED.value:
+            continue
         if (
             datetime.datetime.utcfromtimestamp(task["last_update"])
             < datetime.datetime.utcnow() - datetime.timedelta(days=DONT_CLEANUP_TASKS_FRESHER_THAN__DAYS)

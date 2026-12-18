@@ -1,0 +1,16 @@
+{% for kind in ["exposed_cache", "exposed_diagnostics"] %}
+    {% if kind in data.contains_type %}
+        <li>
+            {% if kind == "exposed_cache" %}
+                {% trans %}The following URLs expose application cache files. Check whether public access is intended.{% endtrans %}
+            {% else %}
+                {% trans %}The following URLs expose diagnostic data. Check whether public access is intended.{% endtrans %}
+            {% endif %}
+            <ul>
+                {% for report in data.reports if report.report_type == kind %}
+                    <li>{{ report.target }} {{ report_meta(report) }}</li>
+                {% endfor %}
+            </ul>
+        </li>
+    {% endif %}
+{% endfor %}

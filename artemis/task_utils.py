@@ -1,6 +1,6 @@
 import urllib
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, List
+from typing import TYPE_CHECKING, Callable, List, Optional, Set
 
 from karton.core import Task
 from karton.core.backend import KartonBackend
@@ -175,6 +175,58 @@ def increase_analysis_num_in_progress_tasks(redis: Redis, root_uid: str, by: int
 
 def get_analysis_num_in_progress_tasks(redis: Redis, root_uid: str) -> int:  # type: ignore[type-arg]
     return int(redis.get(ANALYSIS_NUM_IN_PROGRESS_TASKS_KEY_PREFIX + root_uid.encode("ascii")) or 0)
+
+
+def _get_analysis_counter_root_uid(key: bytes) -> Optional[str]:
+    for prefix in (ANALYSIS_NUM_FINISHED_TASKS_KEY_PREFIX, ANALYSIS_NUM_IN_PROGRESS_TASKS_KEY_PREFIX):
+        if key.startswith(prefix):
+            return key[len(prefix) :].decode("ascii", errors="replace")
+    return None
+
+
+def _delete_counters_of_deleted_analyses(
+    redis: Redis,  # type: ignore[type-arg]
+    keys: List[bytes],
+    analysis_ids: Set[str],
+) -> int:
+    orphaned_keys = []
+    for key in keys:
+        root_uid = _get_analysis_counter_root_uid(key)
+        if root_uid is not None and root_uid not in analysis_ids:
+            orphaned_keys.append(key)
+
+    num_deleted = 0
+    # Small chunks, so that deleting a large backlog doesn't block Redis for other clients
+    for i in range(0, len(orphaned_keys), 1000):
+        num_deleted += int(redis.unlink(*orphaned_keys[i : i + 1000]))
+    return num_deleted
+
+
+def delete_orphaned_analysis_counters(
+    redis: Redis,  # type: ignore[type-arg]
+    get_analysis_ids: Callable[[], Set[str]],
+    batch_size: int = 10_000,
+) -> int:
+    """Deletes the task counters of analyses that no longer exist. Returns the number of deleted keys.
+
+    Deleting an analysis doesn't delete its counters, and a task of a deleted analysis that was
+    already running recreates them when it finishes, so the counters are swept periodically.
+
+    The analysis IDs are read after each batch of keys is scanned. An analysis is saved to the
+    database before its first task is sent, so a counter returned by the scan always belongs to
+    an analysis present in that read, unless the analysis has been deleted.
+    """
+    num_deleted = 0
+    batch: List[bytes] = []
+    for key in redis.scan_iter(match=b"analysis-num-*", count=1000):
+        batch.append(key)
+        if len(batch) >= batch_size:
+            num_deleted += _delete_counters_of_deleted_analyses(redis, batch, get_analysis_ids())
+            batch = []
+
+    if batch:
+        num_deleted += _delete_counters_of_deleted_analyses(redis, batch, get_analysis_ids())
+    return num_deleted
 
 
 def increment_interesting_tasks_number(redis: Redis, receiver: str) -> None:  # type: ignore[type-arg]

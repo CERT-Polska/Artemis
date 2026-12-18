@@ -254,6 +254,10 @@ class DB:
         with self.session() as session:
             return [self._strip_internal_db_info(item.__dict__) for item in session.query(Analysis).all()]
 
+    def get_analysis_ids(self) -> set[str]:
+        with self.session() as session:
+            return {analysis_id for (analysis_id,) in session.query(Analysis.id)}
+
     def mark_analysis_as_stopped(self, analysis_id: str) -> None:
         with self.session() as session:
             analysis = session.query(Analysis).get(analysis_id)

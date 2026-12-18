@@ -5,10 +5,12 @@ import time
 from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
 from karton.core.task import TaskState
+from redis import Redis
 
 from artemis import utils
 from artemis.config import Config
 from artemis.db import DB
+from artemis.task_utils import delete_orphaned_analysis_counters
 
 logger = utils.build_logger(__name__)
 
@@ -18,6 +20,7 @@ DELAY_BETWEEN_CLEANUPS__SECONDS = 4 * 3600
 OLD_MODULES = ["dalfox", "http_service_to_url", "nuclei", "api_scanner", "crtsh", "gau"]
 
 db = DB()
+REDIS = Redis.from_url(Config.Data.REDIS_CONN_STR)
 
 
 def _migrate_nuclei_queues() -> None:
@@ -133,6 +136,11 @@ def _cleanup_module_started_tasks() -> None:
         )
 
 
+def _cleanup_orphaned_analysis_counters() -> None:
+    num_deleted = delete_orphaned_analysis_counters(REDIS, db.get_analysis_ids)
+    logger.info("Deleted %d task counters of analyses that no longer exist", num_deleted)
+
+
 def cleanup() -> None:
     # this needs to be firstafter so that old Nuclei queue gets migrated before it gets removed
     _migrate_nuclei_queues()
@@ -152,4 +160,9 @@ if __name__ == "__main__":
             cleanup()
         except Exception:
             logger.exception("Error during cleanup")
+
+        try:
+            _cleanup_orphaned_analysis_counters()
+        except Exception:
+            logger.exception("Error during orphaned analysis counter cleanup")
         time.sleep(DELAY_BETWEEN_CLEANUPS__SECONDS)

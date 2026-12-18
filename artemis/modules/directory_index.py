@@ -106,22 +106,34 @@ class DirectoryIndex(ArtemisBase):
         base_hostname: Optional[str],
         new_url: str,
     ) -> None:
-        new_url_parsed = urllib.parse.urlparse(new_url)
-        path_candidates.update(_get_cloud_storage_path_candidates(new_url_parsed))
+        # urllib raises ValueError for some malformed URLs, e.g. an invalid host in brackets such as a
+        # "https://[YOUR-DOMAIN]/" template placeholder, or a path such as "//[x/a.css" that _get_parent_paths
+        # joins with "." and "..". Skip such a URL instead of failing the whole task.
+        try:
+            new_url_parsed = urllib.parse.urlparse(new_url)
+            cloud_storage_path_candidates = _get_cloud_storage_path_candidates(new_url_parsed)
+        except ValueError:
+            return
+        path_candidates.update(cloud_storage_path_candidates)
 
         if base_hostname and new_url_parsed.hostname == base_hostname:
             try:
                 _ = new_url_parsed.port  # Skip malformed ports without requiring a port match.
+                parent_paths = _get_parent_paths(new_url_parsed.path)
             except ValueError:
                 return
-            path_candidates.update(_get_parent_paths(new_url_parsed.path))
+            path_candidates.update(parent_paths)
 
     @staticmethod
     def _get_discovered_urls(base_url: str) -> List[str]:
         discovered_urls = []
         seen_urls = set()
         for url in [base_url] + crawl_and_filter(base_url):
-            url = urllib.parse.urldefrag(url).url
+            try:
+                urllib.parse.urlsplit(url)  # urldefrag() doesn't parse a URL without a fragment.
+                url = urllib.parse.urldefrag(url).url
+            except ValueError:  # A malformed URL, see _add_path_candidates.
+                continue
             if url in seen_urls:
                 continue
             seen_urls.add(url)
@@ -150,7 +162,11 @@ class DirectoryIndex(ArtemisBase):
                     if attribute not in tag.attrs or not isinstance(tag[attribute], str):
                         continue
 
-                    new_url = urllib.parse.urljoin(response.url, tag[attribute])
+                    try:
+                      new_url = urllib.parse.urljoin(response.url, tag[attribute])
+                    except ValueError:  # A malformed link, see _add_path_candidates.
+                        continue
+
                     self._add_path_candidates(path_candidates, base_hostname, new_url)
 
         path_candidates_list = list(path_candidates)
@@ -158,10 +174,16 @@ class DirectoryIndex(ArtemisBase):
         path_candidates_list = path_candidates_list[:MAX_TESTS_PER_URL]
         results = []
         for path_candidate in path_candidates_list:
-            url = urllib.parse.urljoin(base_url, path_candidate)
+            try:
+                url = urllib.parse.urljoin(base_url, path_candidate)
+            except ValueError:
+                # A cloud storage candidate is rebuilt from the hostname, which urllib can accept and then reject:
+                # "https://[v1.a[.s3.amazonaws.com]/" has the hostname "v1.a[.s3.amazonaws.com".
+                continue
             response = self.forgiving_http_get(url)
             if response is None:
                 continue
+
             content = response.content
             if is_directory_index(content):
                 results.append(

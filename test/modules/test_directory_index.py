@@ -154,6 +154,50 @@ class DirectoryIndexScanTest(unittest.TestCase):
         self.assertNotIn("http://example.com:80/a/", self.requested_urls)
         self.assertEqual([item.url for item in found_urls], ["http://example.com:80/c/"])
 
+    def test_links_that_urllib_rejects_are_skipped(self) -> None:
+        found_urls = self._scan(
+            "http://example.com:80",
+            {
+                "http://example.com:80": (
+                    '<link href="https://[YOUR-DOMAIN]/a/style.css">'
+                    '<script src="http://[::1/b/app.js"></script>'
+                    '<img src="http://example.com:80//[broken/e.gif">'
+                    '<img src="https://bucket.s3.amazonaws.com//[broken/f.gif">'
+                    '<img src="https://[v1.a[.s3.amazonaws.com]/g.gif">'
+                    '<a href="/c/d.txt"></a>'
+                ),
+                "http://example.com:80/c/": "<title>Index of /c</title>",
+            },
+        )
+
+        self.assertEqual([item.url for item in found_urls], ["http://example.com:80/c/"])
+        self.assertCountEqual(
+            self.requested_urls, ["http://example.com:80", "http://example.com:80/", "http://example.com:80/c/"]
+        )
+
+    def test_crawled_urls_that_urllib_rejects_are_skipped(self) -> None:
+        found_urls = self._scan(
+            "https://example.com/",
+            {
+                "https://example.com/": "",
+                "https://example.com/assets/": "<title>Index of /assets</title>",
+            },
+            crawled_urls=[
+                "https://[YOUR-DOMAIN]/a/style.css",
+                "http://[::1/b/app.js",
+                "https://example.com//[broken/b.css",
+                "https://bucket.s3.amazonaws.com//[broken/c.png",
+                "https://[v1.a[.s3.amazonaws.com]/d.png",
+                "https://example.com/assets/report.pdf",
+            ],
+        )
+
+        self.assertEqual([item.url for item in found_urls], ["https://example.com/assets/"])
+        # The base URL is requested twice: as a page, and as the "/" path candidate.
+        self.assertCountEqual(
+            self.requested_urls, ["https://example.com/", "https://example.com/", "https://example.com/assets/"]
+        )
+
     def test_links_from_crawled_pages_are_checked(self) -> None:
         found_urls = self._scan(
             "https://example.com/",

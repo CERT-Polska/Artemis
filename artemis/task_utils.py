@@ -1,16 +1,44 @@
 import urllib
 from datetime import datetime, timezone
-from typing import List
+from typing import TYPE_CHECKING, List
 
 from karton.core import Task
+from karton.core.backend import KartonBackend
+from karton.core.task import TaskState
 from redis import Redis
 
 from artemis.binds import Service, TaskType
 from artemis.ip_utils import to_ip_range
 
+if TYPE_CHECKING:
+    from artemis.db import DB
+
 # Hash of module identity to Unix consumption time, shared by workers and /health.
 # Use a separate key from the legacy global string timestamp for safe upgrades.
 LAST_CONSUMED_TASK_TIME_KEY = "artemis:last_consumed_task_time_by_module"
+
+
+_RECOVERY_UID = "_artemis_recovery_uid"
+
+
+def dequeue_task(backend: KartonBackend, queue: str, task: Task) -> None:
+    # A worker killed during batch collection must leave the task queued or recoverable.
+    task.payload["start_time"] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
+    with backend.make_pipeline(transaction=True) as pipe:
+        backend.set_task_status(task, TaskState.STARTED, pipe=pipe)
+        pipe.lrem(queue, 1, task.uid)
+        pipe.execute()
+
+
+def mark_task_for_recovery(task: Task) -> None:
+    task.payload[_RECOVERY_UID] = task.uid
+
+
+def should_process_task(db: "DB", module_identity: str, task: Task) -> bool:
+    # Remove the marker before hashing the payload or passing it to the module.
+    recovered = task.payload.pop(_RECOVERY_UID, None) == task.uid
+    # STARTED can precede the original insert, so always try to record the task.
+    return db.save_module_started_task(module_identity, task) or recovered
 
 
 def get_target_host(task: Task) -> str:

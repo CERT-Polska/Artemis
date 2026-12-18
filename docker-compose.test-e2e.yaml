@@ -9,6 +9,12 @@ x-artemis-build:
 # so services here inherit their `networks` from those files.
 
 services:
+  recover-started-tasks:
+    env_file: env.test
+    depends_on:
+      test-redis:
+        condition: service_healthy
+
   web:
     env_file: env.test
     environment:

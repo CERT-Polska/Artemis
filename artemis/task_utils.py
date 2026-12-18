@@ -207,15 +207,7 @@ def delete_orphaned_analysis_counters(
     get_analysis_ids: Callable[[], Set[str]],
     batch_size: int = 10_000,
 ) -> int:
-    """Deletes the task counters of analyses that no longer exist. Returns the number of deleted keys.
-
-    Deleting an analysis doesn't delete its counters, and a task of a deleted analysis that was
-    already running recreates them when it finishes, so the counters are swept periodically.
-
-    The analysis IDs are read after each batch of keys is scanned. An analysis is saved to the
-    database before its first task is sent, so a counter returned by the scan always belongs to
-    an analysis present in that read, unless the analysis has been deleted.
-    """
+    # Deletes the task counters of analyses that no longer exist. Returns the number of deleted keys.
     num_deleted = 0
     batch: List[bytes] = []
     for key in redis.scan_iter(match=b"analysis-num-*", count=1000):

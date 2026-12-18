@@ -95,6 +95,7 @@ updates:
   - package-ecosystem: "pip"
     directories:
       - "/test/data/dast_vuln_app/"
+      - "/test/data/ftp_server/"
       - "/test/data/orm_injection/"
       - "/test/data/redirect_reflect_app/"
     schedule:

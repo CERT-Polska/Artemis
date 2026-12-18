@@ -88,7 +88,7 @@ def _is_static_url(url: str) -> bool:
     return any(path.endswith(extension) for extension in STATIC_EXTENSIONS)
 
 
-@load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.LOW)
+@load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.MEDIUM)
 class DirectoryIndex(ArtemisBase):
     """
     Detects directory index enabled on the server by checking paths mentioned in crawled page sources

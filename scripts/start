@@ -94,7 +94,7 @@ if [ $? -eq 0 ]; then
     if [ "`docker compose $DOCKER_CONFIGS_STRING ps -q web --status running`" == "" ]; then
         echo "Artemis web container doesn't appear to have started. Run ./scripts/run_docker_compose logs to view the logs."
     else
-        docker compose $DOCKER_CONFIGS_STRING run --no-deps --entrypoint=bash karton-logger /wait-for-it.sh -q -t 60 web:5000
+        docker compose $DOCKER_CONFIGS_STRING exec -T web /wait-for-it.sh -q -t 60 127.0.0.1:5000
 
         echo "Artemis started in the background. Browse to http://127.0.0.1:5000 and scan!"
         echo

@@ -210,6 +210,7 @@ def delete_orphaned_analysis_counters(
     # Deletes the task counters of analyses that no longer exist. Returns the number of deleted keys.
     num_deleted = 0
     batch: List[bytes] = []
+    # IDs are read after each batch, never before: an analysis is saved before its first task is sent
     for key in redis.scan_iter(match=b"analysis-num-*", count=1000):
         batch.append(key)
         if len(batch) >= batch_size:

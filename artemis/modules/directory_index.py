@@ -150,7 +150,7 @@ class DirectoryIndex(ArtemisBase):
                     if attribute not in tag.attrs or not isinstance(tag[attribute], str):
                         continue
 
-                    new_url = urllib.parse.urljoin(page_url, tag[attribute])
+                    new_url = urllib.parse.urljoin(response.url, tag[attribute])
                     self._add_path_candidates(path_candidates, base_hostname, new_url)
 
         path_candidates_list = list(path_candidates)

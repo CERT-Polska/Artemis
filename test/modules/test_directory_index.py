@@ -85,16 +85,37 @@ class DirectoryIndexScanTest(unittest.TestCase):
         self.scanner = DirectoryIndex.__new__(DirectoryIndex)
         self.requested_urls: list[str] = []
 
-    def _scan(self, base_url: str, pages: dict[str, str], crawled_urls: list[str] | None = None) -> list[FoundURL]:
+    def _scan(
+        self,
+        base_url: str,
+        pages: dict[str, str],
+        crawled_urls: list[str] | None = None,
+        redirects: dict[str, str] | None = None,
+    ) -> list[FoundURL]:
         def http_get(url: str) -> MagicMock:
             self.requested_urls.append(url)
-            return MagicMock(content=pages.get(url, ""))
+            final_url = (redirects or {}).get(url, url)
+            return MagicMock(url=final_url, content=pages.get(final_url, ""))
 
         with (
             patch.object(self.scanner, "forgiving_http_get", side_effect=http_get),
             patch("artemis.modules.directory_index.crawl_and_filter", return_value=crawled_urls or []),
         ):
             return self.scanner.scan(base_url)
+
+    def test_relative_links_use_final_url_after_redirect(self) -> None:
+        base_url = "https://example.com/news"
+        found_urls = self._scan(
+            base_url,
+            {
+                "https://example.com/news/": '<img src="uploads/image.gif">',
+                "https://example.com/news/uploads/": "<title>Index of /news/uploads/</title>",
+            },
+            redirects={base_url: base_url + "/"},
+        )
+
+        self.assertEqual([item.url for item in found_urls], ["https://example.com/news/uploads/"])
+        self.assertNotIn("https://example.com/uploads/", self.requested_urls)
 
     def test_absolute_links_to_the_same_host_are_checked(self) -> None:
         found_urls = self._scan(

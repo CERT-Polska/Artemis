@@ -58,6 +58,22 @@ msgstr ""
 "niektórych przypadkach zdobycie informacji np. o nazwach kopii zapasowych"
 " czy innych plików, które nie powinny być dostępne publicznie."
 
+#: artemis/reporting/modules/bruter/template_exposed_internal_data.jinja2:5
+msgid ""
+"The following URLs expose application cache files. Check whether public "
+"access is intended."
+msgstr ""
+"Pod tymi adresami dostępne są pliki pamięci podręcznej aplikacji. Prosimy"
+" sprawdzić, czy powinny być publicznie dostępne."
+
+#: artemis/reporting/modules/bruter/template_exposed_internal_data.jinja2:7
+msgid ""
+"The following URLs expose diagnostic data. Check whether public access is"
+" intended."
+msgstr ""
+"Pod tymi adresami dostępne są dane diagnostyczne. Prosimy sprawdzić, czy "
+"powinny być publicznie dostępne."
+
 #: artemis/reporting/modules/bruter/template_exposed_keys.jinja2:2
 msgid "The following addresses contain private cryptographic keys:"
 msgstr "Pod następującymi adresami znajdują się prywatne klucze kryptograficzne:"
@@ -136,11 +152,3 @@ msgstr ""
 #: artemis/reporting/modules/bruter/template_exposed_sql_dump.jinja2:2
 msgid "The following files contain database dumps:"
 msgstr "Pod następującymi adresami znajdują się zrzuty bazy danych:"
-
-#: artemis/reporting/modules/bruter/template_exposed_internal_data.jinja2:5
-msgid "The following URLs expose application cache files. Check whether public access is intended."
-msgstr "Pod tymi adresami dostępne są pliki pamięci podręcznej aplikacji. Prosimy sprawdzić, czy powinny być publicznie dostępne."
-
-#: artemis/reporting/modules/bruter/template_exposed_internal_data.jinja2:7
-msgid "The following URLs expose diagnostic data. Check whether public access is intended."
-msgstr "Pod tymi adresami dostępne są dane diagnostyczne. Prosimy sprawdzić, czy powinny być publicznie dostępne."

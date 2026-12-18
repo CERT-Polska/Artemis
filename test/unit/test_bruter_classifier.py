@@ -20,8 +20,8 @@ class BruterClassifierTest(TestCase):
                 ]
             },
         }
-        reports = BruterReporter.create_reports(task, Language.en_US)
-        reports.extend(DirectoryIndexReporter.create_reports(task, Language.en_US))
+        reports = BruterReporter.create_reports(task, Language.en_US)  # type: ignore
+        reports.extend(DirectoryIndexReporter.create_reports(task, Language.en_US))  # type: ignore
         self.assertEqual([(r.target, r.report_type) for r in reports], [(url, expected)] if expected else [])
 
     def test_configuration(self) -> None:

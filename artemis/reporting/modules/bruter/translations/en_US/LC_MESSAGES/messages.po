@@ -43,6 +43,18 @@ msgid ""
 " available."
 msgstr ""
 
+#: artemis/reporting/modules/bruter/template_exposed_internal_data.jinja2:5
+msgid ""
+"The following URLs expose application cache files. Check whether public "
+"access is intended."
+msgstr ""
+
+#: artemis/reporting/modules/bruter/template_exposed_internal_data.jinja2:7
+msgid ""
+"The following URLs expose diagnostic data. Check whether public access is"
+" intended."
+msgstr ""
+
 #: artemis/reporting/modules/bruter/template_exposed_keys.jinja2:2
 msgid "The following addresses contain private cryptographic keys:"
 msgstr ""
@@ -101,12 +113,4 @@ msgstr ""
 
 #: artemis/reporting/modules/bruter/template_exposed_sql_dump.jinja2:2
 msgid "The following files contain database dumps:"
-msgstr ""
-
-#: artemis/reporting/modules/bruter/template_exposed_internal_data.jinja2:5
-msgid "The following URLs expose application cache files. Check whether public access is intended."
-msgstr ""
-
-#: artemis/reporting/modules/bruter/template_exposed_internal_data.jinja2:7
-msgid "The following URLs expose diagnostic data. Check whether public access is intended."
 msgstr ""

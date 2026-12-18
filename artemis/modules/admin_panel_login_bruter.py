@@ -1,6 +1,5 @@
 import base64
 import binascii
-import itertools
 import os
 import random
 import urllib.parse
@@ -16,7 +15,7 @@ from artemis import http_requests, load_risk_class, scanned_assets_api, task_uti
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
 from artemis.module_base import ArtemisBase
-from artemis.password_utils import get_passwords
+from artemis.password_utils import get_passwords, username_passwords
 from artemis.task_utils import get_target_url
 
 
@@ -462,8 +461,13 @@ class AdminPanelLoginBruter(ArtemisBase):
             for path in login_paths:
                 self.log.info("Checking login path: %s", path)
                 num_rechecked_credentials = 0
-                credentials = list(itertools.product(list(set(COMMON_USERNAMES + usernames)), get_passwords(task)))
-                credentials += COMMON_CREDENTIAL_PAIRS
+                passwords = get_passwords(task)
+                credentials = [
+                    (username, password)
+                    for username in set(COMMON_USERNAMES + usernames)
+                    for password in passwords + username_passwords(username)
+                ]
+                credentials = list(dict.fromkeys(credentials + COMMON_CREDENTIAL_PAIRS))
                 random.shuffle(credentials)
                 for username, password in credentials:
                     login_mechanism_found, result = self.brute_force_login_path(

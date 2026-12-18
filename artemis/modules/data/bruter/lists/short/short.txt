@@ -407,3 +407,95 @@
 /media
 /media/docs
 /media/files
+# File stores and document directories
+/assets/uploads/
+/attachments/
+/data/
+/docs/
+/documents/
+/dokumenty/
+/downloads/
+/exports/
+/file/
+/fileadmin/
+/media/documents/
+/media/uploads/
+/pdf/
+/pliki/
+/public/uploads/
+/reports/
+/sites/default/files/
+/storage/
+/upload/files/
+/uploads/docs/
+/uploads/documents/
+/uploads/files/
+/UserFiles/File/
+/userfiles/files/
+/zalaczniki/
+# WordPress backup and upload directories
+/wp-content/ai1wm-backups/
+/wp-content/backups/
+/wp-content/updraft/
+# FastDup
+/wp-content/njt-fastdup/packages/
+# CVE-2021-24174
+/wp-content/uploads/database-backups/
+# CVE-2022-1166
+/wp-content/uploads/jobmonster/
+# CVE-2020-24312
+/wp-content/uploads/wp-file-manager-pro/fm_backup/
+# Environment files
+/.env
+/.env.local
+/.env.production
+/.env.production.local
+/.env.bak
+/api/.env
+/backend/.env
+/laravel/.env
+# Laravel logs
+/storage/logs/
+/storage/logs/laravel.log
+# WordPress backup archives
+/wp-content/backups-dup-lite/
+/wp-content/backups-dup-pro/
+/wp-content/wp-snapshots/
+/wp-content/wpvividbackups/
+/wp-content/uploads/wpvividbackups/
+# WordPress payment logs (CVE-2023-6064)
+/wp-content/uploads/payhere-logs/
+# WordPress support attachments (CVE-2024-13606, CVE-2024-13600)
+/wp-content/uploads/jssupportticketdata/
+/wp-content/uploads/majesticsupportdata/
+# WooCommerce shipping documents (CVE-2024-6687)
+/wp-content/uploads/cepw/
+# WooCommerce invoices (CVE-2024-13640)
+/wp-content/uploads/wcdn/invoice/
+# Spring Boot (https://www.wiz.io/blog/spring-boot-actuator-misconfigurations)
+/actuator/env
+/actuator/gateway/routes
+# AWS paths probed in honeypots (https://trunc.org/learning/aws-credentials-scan)
+/.aws/credentials
+/.aws/config
+/.aws/credential
+/api/.env/.aws/
+/.env/aws/credential
+/.env/aws/config
+# WP Staging cache disclosure (CleanTalk, CVE-2023-6113)
+/wp-content/uploads/wp-staging/cache/
+/wp-content/uploads/wp-staging/cache/backup_database.cache
+/wp-content/uploads/wp-staging/cache/backup_filesystem_scan.cache
+/wp-content/uploads/wp-staging/cache/backup_site_requirements_check.cache
+/wp-content/uploads/wp-staging/cache/jobCache_backup_job.cache
+/wp-content/uploads/wp-staging/cache/backup_file_task_uploads.cache
+/wp-content/uploads/wp-staging/cache/backup_file_task_otherfiles.cache
+/wp-content/uploads/wp-staging/cache/backup_file_task_plugins.cache
+/wp-content/uploads/wp-staging/cache/backup_file_task_muplugins.cache
+/wp-content/uploads/wp-staging/cache/backup_file_task_themes.cache
+# Prometheus exposure (https://jfrog.com/blog/dont-let-prometheus-steal-your-fire/)
+/api/v1/status/config
+/api/v1/targets
+/api/v1/status/flags
+# Public Go profiling index (https://mmcloughlin.com/posts/your-pprof-is-showing)
+/debug/pprof/

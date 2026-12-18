@@ -163,7 +163,7 @@ class DirectoryIndex(ArtemisBase):
                         continue
 
                     try:
-                      new_url = urllib.parse.urljoin(response.url, tag[attribute])
+                        new_url = urllib.parse.urljoin(response.url, tag[attribute])
                     except ValueError:  # A malformed link, see _add_path_candidates.
                         continue
 

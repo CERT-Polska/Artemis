@@ -91,7 +91,7 @@ class DirectoryIndexScanTest(unittest.TestCase):
             return MagicMock(content=pages.get(url, ""))
 
         with (
-            patch.object(self.scanner, "http_get", side_effect=http_get),
+            patch.object(self.scanner, "forgiving_http_get", side_effect=http_get),
             patch("artemis.modules.directory_index.crawl_and_filter", return_value=crawled_urls or []),
         ):
             return self.scanner.scan(base_url)

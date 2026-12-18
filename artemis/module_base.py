@@ -954,10 +954,11 @@ class ArtemisBase(Karton):
     def _forgiving_http_request(self, method: str, *args, **kwargs) -> Optional[http_requests.HTTPResponse]:  # type: ignore
         try:
             return self._http_request(method, *args, **kwargs)
-        except Exception:
+        except RequestException:
             self._forgiven_http_requests += 1
             if self._forgiven_http_requests > self._forgiven_http_requests_max:
                 raise
+            return None
 
     def _http_request(self, method: str, *args, **kwargs) -> http_requests.HTTPResponse:  # type: ignore
         kwargs["requests_per_second"] = self.requests_per_second_for_current_tasks

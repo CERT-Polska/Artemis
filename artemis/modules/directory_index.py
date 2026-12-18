@@ -138,7 +138,9 @@ class DirectoryIndex(ArtemisBase):
 
         page_urls = [url for url in discovered_urls if url == base_url or not _is_static_url(url)]
         for page_url in page_urls[: Config.Miscellaneous.MAX_URLS_TO_SCAN]:
-            response = self.http_get(page_url)
+            response = self.forgiving_http_get(page_url)
+            if response is None:
+                continue
             try:
                 soup = BeautifulSoup(response.content, "html.parser")
             except ParserRejectedMarkup:
@@ -157,7 +159,9 @@ class DirectoryIndex(ArtemisBase):
         results = []
         for path_candidate in path_candidates_list:
             url = urllib.parse.urljoin(base_url, path_candidate)
-            response = self.http_get(url)
+            response = self.forgiving_http_get(url)
+            if response is None:
+                continue
             content = response.content
             if is_directory_index(content):
                 results.append(

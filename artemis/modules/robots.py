@@ -95,7 +95,10 @@ class RobotsScanner(ArtemisBase):
                     if full_url in checked_urls:
                         continue
                     checked_urls.add(full_url)
-                    content = self.http_get(full_url).content
+                    response = self.forgiving_http_get(full_url)
+                    if response is None:
+                        continue
+                    content = response.content
                     if is_directory_index(content):
                         found_urls.append(
                             FoundURL(

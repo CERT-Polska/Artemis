@@ -88,7 +88,7 @@ def _is_static_url(url: str) -> bool:
     return any(path.endswith(extension) for extension in STATIC_EXTENSIONS)
 
 
-@load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.LOW)
+@load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.MEDIUM)
 class DirectoryIndex(ArtemisBase):
     """
     Detects directory index enabled on the server by checking paths mentioned in crawled page sources
@@ -150,7 +150,9 @@ class DirectoryIndex(ArtemisBase):
 
         page_urls = [url for url in discovered_urls if url == base_url or not _is_static_url(url)]
         for page_url in page_urls[: Config.Miscellaneous.MAX_URLS_TO_SCAN]:
-            response = self.http_get(page_url)
+            response = self.forgiving_http_get(page_url)
+            if response is None:
+                continue
             try:
                 soup = BeautifulSoup(response.content, "html.parser")
             except ParserRejectedMarkup:
@@ -161,9 +163,10 @@ class DirectoryIndex(ArtemisBase):
                         continue
 
                     try:
-                        new_url = urllib.parse.urljoin(page_url, tag[attribute])
+                        new_url = urllib.parse.urljoin(response.url, tag[attribute])
                     except ValueError:  # A malformed link, see _add_path_candidates.
                         continue
+
                     self._add_path_candidates(path_candidates, base_hostname, new_url)
 
         path_candidates_list = list(path_candidates)
@@ -177,7 +180,10 @@ class DirectoryIndex(ArtemisBase):
                 # A cloud storage candidate is rebuilt from the hostname, which urllib can accept and then reject:
                 # "https://[v1.a[.s3.amazonaws.com]/" has the hostname "v1.a[.s3.amazonaws.com".
                 continue
-            response = self.http_get(url)
+            response = self.forgiving_http_get(url)
+            if response is None:
+                continue
+
             content = response.content
             if is_directory_index(content):
                 results.append(

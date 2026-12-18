@@ -4,6 +4,7 @@ from typing import NamedTuple
 from unittest.mock import MagicMock, patch
 
 from karton.core import Task
+from requests.exceptions import Timeout
 
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.modules.robots import RobotsScanner  # noqa: E402
@@ -110,6 +111,20 @@ class RobotsDownloadTest(unittest.TestCase):
     def setUp(self) -> None:
         self.scanner = RobotsScanner.__new__(RobotsScanner)
 
+    def test_timeout_does_not_skip_later_paths(self) -> None:
+        groups = self.scanner._parse_robots("User-agent: *\nDisallow: /first/\nDisallow: /backup/\n")
+        response = MagicMock(content="<title>Index of /backup</title>")
+        with patch.object(self.scanner, "_http_request", side_effect=[Timeout(), response]):
+            found = self.scanner._download(MagicMock(), "https://example.com", groups)
+
+        self.assertEqual([item.url for item in found], ["https://example.com/backup/"])
+
+    def test_repeated_timeouts_exhaust_failure_budget(self) -> None:
+        groups = self.scanner._parse_robots("User-agent: *\nDisallow: /first/\nDisallow: /second/\n")
+        self.scanner._forgiven_http_requests_max = 1
+        with patch.object(self.scanner, "_http_request", side_effect=Timeout()), self.assertRaises(Timeout):
+            self.scanner._download(MagicMock(), "https://example.com", groups)
+
     def test_path_listed_in_several_groups_is_requested_once(self) -> None:
         groups = self.scanner._parse_robots(
             "User-agent: Googlebot\nDisallow: /backup/\n\n"
@@ -122,7 +137,7 @@ class RobotsDownloadTest(unittest.TestCase):
             requested_urls.append(url)
             return MagicMock(content="<title>Index of /backup</title>" if url.endswith("/backup/") else "")
 
-        with patch.object(self.scanner, "http_get", side_effect=http_get):
+        with patch.object(self.scanner, "forgiving_http_get", side_effect=http_get):
             found_urls = self.scanner._download(MagicMock(), "http://example.com:80", groups)
 
         self.assertEqual(sorted(requested_urls), ["http://example.com:80/backup/", "http://example.com:80/private/"])
@@ -136,7 +151,7 @@ class RobotsDownloadTest(unittest.TestCase):
             requested_urls.append(url)
             return MagicMock(content="<title>Index of /</title>")
 
-        with patch.object(self.scanner, "http_get", side_effect=http_get):
+        with patch.object(self.scanner, "forgiving_http_get", side_effect=http_get):
             found_urls = self.scanner._download(MagicMock(), "http://example.com:80", groups)
 
         self.assertEqual(requested_urls, ["http://example.com:80/admin/"])

@@ -50,6 +50,14 @@ class PostgresSqlInjectionDetectorTestCase(ArtemisModuleTestCase):
         self.assertTrue(self.karton_class.is_url_with_parameters(url_with_payload))
         self.assertFalse(self.karton_class.is_url_with_parameters(current_url))
 
+    def test_change_url_params_keeps_params_with_blank_values(self) -> None:
+        url = "http://test-apache-with-sql-injection-postgres.local/search.php?searchword=&id=3"
+
+        self.assertEqual(
+            self.karton_class.change_url_params(url=url, payload="-1", param_batch=("page",)),
+            "http://test-apache-with-sql-injection-postgres.local/search.php?searchword=-1&id=-1&page=-1",
+        )
+
     def test_measure_request_time(self) -> None:
         current_url = "http://test-apache-with-sql-injection-postgres.local/sql_injection.php?id=1"
         url_with_sleep_payload = (

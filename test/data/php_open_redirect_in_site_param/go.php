@@ -9,8 +9,7 @@
 //
 // The link itself (`goto=home`) renders a page instead of redirecting: the
 // crawler does not report a link whose response is a redirect, so the DAST
-// target would never be built from it. The value must not be empty either,
-// as an empty parameter is dropped when the DAST target is built.
+// target would never be built from it.
 $goto = $_GET["goto"] ?? "home";
 if ($goto === "home") {
     echo "Home";

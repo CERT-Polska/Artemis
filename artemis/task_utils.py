@@ -8,7 +8,7 @@ from karton.core.task import TaskState
 from redis import Redis
 
 from artemis.binds import Service, TaskType
-from artemis.ip_utils import to_ip_range
+from artemis.ip_utils import is_ip_in_range
 
 if TYPE_CHECKING:
     from artemis.db import DB
@@ -266,17 +266,14 @@ def has_ip_range(task: Task) -> bool:
     return "original_ip" in task.payload_persistent or "original_ip_range" in task.payload_persistent
 
 
-def get_ip_range(task: Task) -> List[str]:
+def is_in_ip_range(task: Task, ip: str) -> bool:
     if not has_ip_range(task):
-        return []
+        return False
 
-    # The ordering here is important - we want to return the full IP range, not a single IP
+    # The ordering here is important - we want to check the full IP range, not a single IP
     if "original_ip_range" in task.payload_persistent:
-        ip_range = to_ip_range(task.payload_persistent["original_ip_range"])
-        if not ip_range:
-            ip_range = []
-        return ip_range
+        return is_ip_in_range(ip, task.payload_persistent["original_ip_range"])
     elif "original_ip" in task.payload_persistent:
-        return [task.payload_persistent["original_ip"]]
+        return bool(ip == task.payload_persistent["original_ip"])
     else:
         assert False

@@ -55,6 +55,23 @@ class TestArchivedTaskResultsAPI(unittest.TestCase):
             api_db.create_report_generation_task.assert_not_called()
             frontend_db.create_report_generation_task.assert_not_called()
 
+    def test_add_requests_reject_path_separators_in_tags(self) -> None:
+        # A tag that can't be exported or archived shouldn't be accepted when adding targets either.
+        with patch("artemis.api.create_tasks") as api_create_tasks, patch(
+            "artemis.frontend.create_tasks"
+        ) as frontend_create_tasks:
+            for tag in ("division/team", r"division\team"):
+                with self.subTest(tag=tag):
+                    response = self.client.post("/api/add", json={"targets": ["example.com"], "tag": tag})
+                    self.assertEqual(response.status_code, 422)
+                    self.assertEqual(response.json()["detail"][0]["loc"], ["body", "tag"])
+                    response = self.client.post("/ui/add", data={"targets": "example.com", "tag": tag})
+                    self.assertEqual(response.status_code, 422)
+                    self.assertEqual(response.json()["detail"][0]["loc"], ["body", "tag"])
+
+            api_create_tasks.assert_not_called()
+            frontend_create_tasks.assert_not_called()
+
     def test_list_download_and_delete_archive(self) -> None:
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)

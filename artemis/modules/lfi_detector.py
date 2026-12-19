@@ -50,7 +50,9 @@ class LFIDetector(ArtemisBase):
     def is_url_with_parameters(self, url: str) -> bool:
         return "?" in url
 
-    def contains_lfi_indicator(self, original_response: HTTPResponse, response: HTTPResponse) -> Optional[str]:
+    def contains_lfi_indicator(
+        self, original_response: HTTPResponse, response: Optional[HTTPResponse]
+    ) -> Optional[str]:
         """Check if the response contains indicators of LFI.
 
         Each indicator is a file-content signature that proves actual file contents
@@ -63,6 +65,9 @@ class LFIDetector(ArtemisBase):
         - Windows boot.ini (legacy NT/2000/XP/2003): [boot loader], [operating systems]
         - PHP php://filter base64 wrapper output: base64 substrings of root:x: and <?php
         """
+        if response is None:
+            return None
+
         indicators = [
             # Linux /etc/passwd - multiple lines for resilience
             ("root:x:", "/etc/passwd"),
@@ -99,7 +104,7 @@ class LFIDetector(ArtemisBase):
 
         for param in params:
             test_url = self.create_url_with_batch_payload(url, [param], payload)
-            response = self.session_clear_cookies_http_get(session, test_url)
+            response = self.session_clear_cookies_forgiving_http_get(session, test_url)
 
             if self.contains_lfi_indicator(original_response, response):
                 minimal_params.append(param)
@@ -122,7 +127,9 @@ class LFIDetector(ArtemisBase):
         messages: List[Dict[str, Any]] = []
 
         for current_url in urls:
-            original_response = self.session_clear_cookies_http_get(session, current_url)
+            original_response = self.session_clear_cookies_forgiving_http_get(session, current_url)
+            if original_response is None:
+                continue
 
             parameters = get_injectable_parameters(priority, current_url)
             self.log.info("Obtained parameters: %s for url %s", parameters, current_url)
@@ -143,7 +150,7 @@ class LFIDetector(ArtemisBase):
                         #
                         # We can't have constant chunk size as the payloads have varied length.
                         if len(url_with_payload) >= 1600 or i == len(total_params) - 1:
-                            response = self.session_clear_cookies_http_get(session, url_with_payload)
+                            response = self.session_clear_cookies_forgiving_http_get(session, url_with_payload)
 
                             if indicator := self.contains_lfi_indicator(original_response, response):
 

@@ -4,10 +4,13 @@ import time
 
 from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
+from karton.core.task import TaskState
+from redis import Redis
 
 from artemis import utils
 from artemis.config import Config
 from artemis.db import DB
+from artemis.task_utils import delete_orphaned_analysis_counters
 
 logger = utils.build_logger(__name__)
 
@@ -17,6 +20,7 @@ DELAY_BETWEEN_CLEANUPS__SECONDS = 4 * 3600
 OLD_MODULES = ["dalfox", "http_service_to_url", "nuclei", "api_scanner", "crtsh", "gau"]
 
 db = DB()
+REDIS = Redis.from_url(Config.Data.REDIS_CONN_STR)
 
 
 def _migrate_nuclei_queues() -> None:
@@ -53,12 +57,8 @@ def _cleanup_tasks_not_in_queues() -> None:
     # Until https://github.com/CERT-Polska/karton/issues/262 gets fixed, let's have our own cleanup routine
     backend = KartonBackend(config=KartonConfig(), service_info=CLEANUP_SERVICE_INFO)
 
-    tasks = set()
-    for key in backend.redis.scan_iter(match="karton.task*"):
-        if ":" in key:
-            tasks.add(key.split(":")[1])
-        else:
-            logger.error("Invalid key: %s", key)
+    # Karton UIDs contain a colon between the root and task IDs.
+    tasks = {key.removeprefix("karton.task:") for key in backend.redis.scan_iter(match="karton.task:*")}
 
     queued_tasks = set()
     for key in backend.redis.scan_iter(match="karton.queue*"):
@@ -73,6 +73,9 @@ def _cleanup_tasks_not_in_queues() -> None:
             continue
 
         task = json.loads(value)
+        # Interrupted tasks stay off the queue until startup recovery requeues them.
+        if task.get("status") == TaskState.STARTED.value:
+            continue
         if (
             datetime.datetime.utcfromtimestamp(task["last_update"])
             < datetime.datetime.utcnow() - datetime.timedelta(days=DONT_CLEANUP_TASKS_FRESHER_THAN__DAYS)
@@ -133,6 +136,11 @@ def _cleanup_module_started_tasks() -> None:
         )
 
 
+def _cleanup_orphaned_analysis_counters() -> None:
+    num_deleted = delete_orphaned_analysis_counters(REDIS, db.get_analysis_ids)
+    logger.info("Deleted %d task counters of analyses that no longer exist", num_deleted)
+
+
 def cleanup() -> None:
     # this needs to be firstafter so that old Nuclei queue gets migrated before it gets removed
     _migrate_nuclei_queues()
@@ -152,4 +160,9 @@ if __name__ == "__main__":
             cleanup()
         except Exception:
             logger.exception("Error during cleanup")
+
+        try:
+            _cleanup_orphaned_analysis_counters()
+        except Exception:
+            logger.exception("Error during orphaned analysis counter cleanup")
         time.sleep(DELAY_BETWEEN_CLEANUPS__SECONDS)

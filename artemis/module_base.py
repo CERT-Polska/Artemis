@@ -46,11 +46,13 @@ from artemis.resource_lock import FailedToAcquireLockException, ResourceLock
 from artemis.retrying_resolver import setup_retrying_resolver
 from artemis.task_utils import (
     LAST_CONSUMED_TASK_TIME_KEY,
+    dequeue_task,
     get_target_host,
     get_target_url,
     increase_analysis_num_finished_tasks,
     increase_analysis_num_in_progress_tasks,
     increment_interesting_tasks_number,
+    should_process_task,
 )
 from artemis.utils import throttle_request
 from artemis.widely_used_ip_ranges import is_widely_used_ip
@@ -512,7 +514,7 @@ class ArtemisBase(Karton):
                                     len(tasks),
                                     num_tasks,
                                 )
-                                self.backend.redis.lrem(queue, 1, item)  # type: ignore
+                                dequeue_task(self.backend, queue, task)  # type: ignore[arg-type]
                                 if len(tasks) >= num_tasks:
                                     break
                         except (TimeoutError, FailedToAcquireLockException):
@@ -528,7 +530,7 @@ class ArtemisBase(Karton):
                         locks.append(None)
                         if len(tasks) == 1:
                             selected_batch_group_key = task_batch_group_key
-                        self.backend.redis.lrem(queue, 1, item)  # type: ignore
+                        dequeue_task(self.backend, queue, task)  # type: ignore[arg-type]
                         if len(tasks) >= num_tasks:
                             break
                 if len(tasks) > 0:
@@ -635,10 +637,6 @@ class ArtemisBase(Karton):
             self.log.info(
                 "Received %s new tasks - %s", len(tasks_filtered), ", ".join([task.uid for task in tasks_filtered])
             )
-            for task in tasks_filtered:
-                task.payload["start_time"] = datetime.datetime.utcnow().isoformat()
-                self.backend.set_task_status(task, KartonTaskState.STARTED)
-
             self._run_pre_hooks()
 
             saved_exception = None
@@ -686,7 +684,7 @@ class ArtemisBase(Karton):
         tasks_to_release_lock = []
         tasks_not_yet_started = []
         for task in tasks:
-            if self.db.save_module_started_task(self.identity, task):
+            if should_process_task(self.db, self.identity, task):
                 tasks_not_yet_started.append(task)
             else:
                 self.log.info("Task %s already started or processed by module %s, skipping", task.uid, self.identity)
@@ -956,10 +954,11 @@ class ArtemisBase(Karton):
     def _forgiving_http_request(self, method: str, *args, **kwargs) -> Optional[http_requests.HTTPResponse]:  # type: ignore
         try:
             return self._http_request(method, *args, **kwargs)
-        except Exception:
+        except RequestException:
             self._forgiven_http_requests += 1
             if self._forgiven_http_requests > self._forgiven_http_requests_max:
                 raise
+            return None
 
     def _http_request(self, method: str, *args, **kwargs) -> http_requests.HTTPResponse:  # type: ignore
         kwargs["requests_per_second"] = self.requests_per_second_for_current_tasks

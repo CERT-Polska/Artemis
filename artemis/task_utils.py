@@ -1,15 +1,44 @@
 import urllib
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Callable, List, Optional, Set
 
 from karton.core import Task
+from karton.core.backend import KartonBackend
+from karton.core.task import TaskState
 from redis import Redis
 
 from artemis.binds import Service, TaskType
 from artemis.ip_utils import is_ip_in_range
 
+if TYPE_CHECKING:
+    from artemis.db import DB
+
 # Hash of module identity to Unix consumption time, shared by workers and /health.
 # Use a separate key from the legacy global string timestamp for safe upgrades.
 LAST_CONSUMED_TASK_TIME_KEY = "artemis:last_consumed_task_time_by_module"
+
+
+_RECOVERY_UID = "_artemis_recovery_uid"
+
+
+def dequeue_task(backend: KartonBackend, queue: str, task: Task) -> None:
+    # A worker killed during batch collection must leave the task queued or recoverable.
+    task.payload["start_time"] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
+    with backend.make_pipeline(transaction=True) as pipe:
+        backend.set_task_status(task, TaskState.STARTED, pipe=pipe)
+        pipe.lrem(queue, 1, task.uid)
+        pipe.execute()
+
+
+def mark_task_for_recovery(task: Task) -> None:
+    task.payload[_RECOVERY_UID] = task.uid
+
+
+def should_process_task(db: "DB", module_identity: str, task: Task) -> bool:
+    # Remove the marker before hashing the payload or passing it to the module.
+    recovered = task.payload.pop(_RECOVERY_UID, None) == task.uid
+    # STARTED can precede the original insert, so always try to record the task.
+    return db.save_module_started_task(module_identity, task) or recovered
 
 
 def get_target_host(task: Task) -> str:
@@ -77,7 +106,7 @@ def get_target_host(task: Task) -> str:
     raise ValueError(f"Unknown target found: {task_type}")
 
 
-def get_target_url(task: Task) -> str:
+def get_target_url(task: Task, require_http: bool = True) -> str:
     """
     Build or extract a complete URL from a Karton task.
 
@@ -98,12 +127,28 @@ def get_target_url(task: Task) -> str:
         assert isinstance(url, str)
         return url
 
-    if task.headers.get("service") != Service.HTTP and task.headers.get("type") != TaskType.NUCLEI_TARGET:
-        raise NotImplementedError
+    if require_http:
+        if task.headers.get("service") != Service.HTTP and task.headers.get("type") != TaskType.NUCLEI_TARGET:
+            raise NotImplementedError
+        protocol = "http"
+    else:
+        if task.headers.get("type") == TaskType.NUCLEI_TARGET:
+            protocol = "http"
+        elif task.headers.get("service") == Service.HTTP:
+            protocol = "http"
+        elif task.headers.get("service") == Service.FTP:
+            protocol = "ftp"
+        elif task.headers.get("service") == Service.SSH:
+            protocol = "ssh"
+        elif task.headers.get("service") == Service.MYSQL:
+            protocol = "mysql"
+        elif task.headers.get("service") == Service.POSTGRESQL:
+            protocol = "postgres"
+        else:
+            raise NotImplementedError
 
     target = get_target_host(task)
     port = task.get_payload("port")
-    protocol = "http"
     if task.get_payload("ssl"):
         protocol += "s"
 
@@ -130,6 +175,51 @@ def increase_analysis_num_in_progress_tasks(redis: Redis, root_uid: str, by: int
 
 def get_analysis_num_in_progress_tasks(redis: Redis, root_uid: str) -> int:  # type: ignore[type-arg]
     return int(redis.get(ANALYSIS_NUM_IN_PROGRESS_TASKS_KEY_PREFIX + root_uid.encode("ascii")) or 0)
+
+
+def _get_analysis_counter_root_uid(key: bytes) -> Optional[str]:
+    for prefix in (ANALYSIS_NUM_FINISHED_TASKS_KEY_PREFIX, ANALYSIS_NUM_IN_PROGRESS_TASKS_KEY_PREFIX):
+        if key.startswith(prefix):
+            return key[len(prefix) :].decode("ascii", errors="replace")
+    return None
+
+
+def _delete_counters_of_deleted_analyses(
+    redis: Redis,  # type: ignore[type-arg]
+    keys: List[bytes],
+    analysis_ids: Set[str],
+) -> int:
+    orphaned_keys = []
+    for key in keys:
+        root_uid = _get_analysis_counter_root_uid(key)
+        if root_uid is not None and root_uid not in analysis_ids:
+            orphaned_keys.append(key)
+
+    num_deleted = 0
+    # Small chunks, so that deleting a large backlog doesn't block Redis for other clients
+    for i in range(0, len(orphaned_keys), 1000):
+        num_deleted += int(redis.unlink(*orphaned_keys[i : i + 1000]))
+    return num_deleted
+
+
+def delete_orphaned_analysis_counters(
+    redis: Redis,  # type: ignore[type-arg]
+    get_analysis_ids: Callable[[], Set[str]],
+    batch_size: int = 10_000,
+) -> int:
+    # Deletes the task counters of analyses that no longer exist. Returns the number of deleted keys.
+    num_deleted = 0
+    batch: List[bytes] = []
+    # IDs are read after each batch, never before: an analysis is saved before its first task is sent
+    for key in redis.scan_iter(match=b"analysis-num-*", count=1000):
+        batch.append(key)
+        if len(batch) >= batch_size:
+            num_deleted += _delete_counters_of_deleted_analyses(redis, batch, get_analysis_ids())
+            batch = []
+
+    if batch:
+        num_deleted += _delete_counters_of_deleted_analyses(redis, batch, get_analysis_ids())
+    return num_deleted
 
 
 def increment_interesting_tasks_number(redis: Redis, receiver: str) -> None:  # type: ignore[type-arg]

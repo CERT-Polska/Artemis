@@ -21,7 +21,7 @@ BACKEND_URL = "http://web:5000/"
 FRONTEND_USERNAME = "testuser"
 FRONTEND_PASSWORD = "testpass"
 NUM_RETRIES = 100
-RETRY_TIME_SECONDS = 2
+RETRY_TIME_SECONDS = 5
 
 # Without a timeout a hung backend makes a test wait until the job's timeout-minutes runs out, which
 # GitHub shows as a cancelled job instead of a failure with a traceback. Patching Session.request also

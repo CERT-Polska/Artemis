@@ -5,7 +5,7 @@ from freezegun import freeze_time
 from karton.core import Task
 
 from artemis.binds import TaskType, WebApplication
-from artemis.password_utils import PASSWORDS, get_passwords, get_service_credentials
+from artemis.password_utils import PASSWORDS, get_passwords, get_service_credentials, username_passwords
 
 
 class PasswordUtilsTest(unittest.TestCase):
@@ -42,17 +42,15 @@ class PasswordUtilsTest(unittest.TestCase):
         )
         self.assertEqual(set(passwords), set(PASSWORDS))
 
+    def test_get_passwords_deduplicates(self) -> None:
+        task = Task(headers={"type": TaskType.WEBAPP}, payload={"url": "http://admin.example.com"})
+        self.assertEqual(get_passwords(task).count("admin"), 1)
+
     def test_username_passwords(self) -> None:
-        task = Task(
-            headers={"type": TaskType.WEBAPP, "webapp": WebApplication.WORDPRESS},
-            payload={"url": "http://127.0.0.1"},
-        )
-        passwords = get_passwords(task, username="alice")
-        variants = set(passwords) - PASSWORDS
+        variants = set(username_passwords("alice"))
         self.assertEqual(len(variants), 20)
         self.assertTrue(all(password.startswith("alice") for password in variants))
         self.assertTrue({"alice", "alice123", "alice01", "alice777"} <= variants)
-        self.assertEqual(get_passwords(task, username="admin").count("admin"), 1)
 
     def test_service_credentials(self) -> None:
         task = Task(headers={"type": TaskType.WEBAPP}, payload={"url": "http://127.0.0.1"})

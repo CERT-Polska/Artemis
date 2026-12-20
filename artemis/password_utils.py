@@ -51,7 +51,7 @@ def get_service_credentials(task: Task, defaults: list[tuple[str, str]]) -> set[
     return credentials
 
 
-def get_passwords(current_task: Task, username: Optional[str] = None) -> List[str]:
+def get_passwords(current_task: Task) -> List[str]:
     passwords = list(PASSWORDS)
     host = utils.get_host_from_url(task_utils.get_target_url(current_task))
     site_name = get_website_name(host)
@@ -64,6 +64,4 @@ def get_passwords(current_task: Task, username: Optional[str] = None) -> List[st
     passwords.extend(
         scanned_assets_api.get_assets(current_task.priority, "get_passwords", task_utils.get_target_url(current_task))
     )
-    if username:
-        passwords.extend(username_passwords(username))
     return list(dict.fromkeys(passwords))

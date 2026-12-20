@@ -89,6 +89,9 @@ class FTPBruter(ArtemisBase):
                         result.credentials.append((username, password))
                         result.files.extend(ftp.nlst())
 
+                        if result.is_writable:
+                            continue
+
                         data = io.BytesIO(b"")
                         ftp.storbinary(
                             f"STOR {Config.Modules.FTPBruter.FTP_BRUTER_TEST_FILE_NAME_PREFIX}-{binascii.hexlify(os.urandom(10)).decode('ascii')}.txt",

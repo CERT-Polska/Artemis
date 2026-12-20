@@ -5,7 +5,12 @@ from freezegun import freeze_time
 from karton.core import Task
 
 from artemis.binds import TaskType, WebApplication
-from artemis.password_utils import PASSWORDS, get_passwords, get_service_credentials, username_passwords
+from artemis.password_utils import (
+    PASSWORDS,
+    get_passwords,
+    get_service_credentials,
+    username_passwords,
+)
 
 
 class PasswordUtilsTest(unittest.TestCase):

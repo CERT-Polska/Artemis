@@ -119,6 +119,8 @@ class BaseE2ETestCase(TestCase):
     ) -> None:
         with requests.Session() as s:
             self._login_frontend(s)
+            # The poll interval matches Uvicorn's keep-alive timeout. Avoid reusing a socket as it closes.
+            s.headers["Connection"] = "close"
             for retry in range(num_retries):
                 if "pending tasks: 0\n" in s.get(BACKEND_URL).content.decode("utf-8"):
                     return

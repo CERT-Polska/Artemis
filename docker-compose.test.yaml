@@ -43,7 +43,7 @@ services:
 
       # Point cve_lookup at the local mock NVD service so its integration test exercises the real
       # HTTP path without hitting (and being throttled by) the live NVD API.
-      CVE_LOOKUP_NVD_API_URL: http://test-mock-nvd/
+      CVE_LOOKUP_NVD_API_URL: http://mock-nvd.test/
       CVE_LOOKUP_NVD_REQUESTS_PER_SECOND: 100
 
       # Point the CPE lookups at a small stand-in dictionary (mounted with the rest of ./test/), so that
@@ -193,7 +193,7 @@ services:
     volumes:
       - ./test/data/mock_CVE-2020-28976/:/var/www/html/
 
-  test-mock-nvd:
+  mock-nvd.test:
     image: php:8.0-apache
     volumes:
       - ./test/data/mock_nvd/:/var/www/html/

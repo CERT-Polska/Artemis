@@ -248,7 +248,7 @@ class SubdomainEnumeration(ArtemisBase):
             except ResolutionException:
                 self.log.info("Subdomain %s no longer resolves, filtering out", subdomain)
                 continue
-            if candidate_ips - wildcard_ips:
+            if not candidate_ips or candidate_ips - wildcard_ips:
                 kept.add(subdomain)
             else:
                 self.log.info("Subdomain %s resolves only to wildcard IPs, filtering out", subdomain)

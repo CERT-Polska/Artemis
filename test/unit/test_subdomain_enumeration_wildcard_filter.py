@@ -86,12 +86,16 @@ def test_all_subdomains_are_kept_when_no_wildcard_exists() -> None:
     assert result == subdomains
 
 
-def test_no_dns_lookups_when_no_wildcard_exists() -> None:
-    subdomains = {"api.example.com", "dangling.example.com"}
+def test_non_resolving_subdomain_is_kept_when_a_wildcard_exists() -> None:
+    # lookup() returns an empty set for NXDOMAIN and NoAnswer, so an empty candidate set is not a
+    # wildcard artifact: a dangling CNAME under a wildcard domain has to survive the filter too.
+    subdomains = {"api.example.com", "dangling.example.com", "gone.example.com"}
+    dns_results = {
+        "api.example.com": {"203.0.113.5"},
+        "dangling.example.com": set(),
+        "gone.example.com": set(),
+    }
 
-    with patch("artemis.modules.subdomain_enumeration.lookup") as mock_lookup:
-        stub = SimpleNamespace(log=MagicMock())
-        result = SubdomainEnumeration._filter_wildcard_subdomains(stub, set(), subdomains, "example.com")  # type: ignore[arg-type]
+    result = _run_filter(subdomains, dns_results)
 
     assert result == subdomains
-    mock_lookup.assert_not_called()

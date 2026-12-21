@@ -306,7 +306,7 @@ class CveLookupIntegrationTest(ArtemisModuleTestCase):
         task = Task(
             {"type": TaskType.WEBAPP.value, "webapp": WebApplication.UNKNOWN.value},
             payload={
-                "url": "http://test-mock-nvd.local/",
+                "url": "http://test-mock-nvd/",
                 "technologies": [
                     {
                         "name": "Apache HTTP Server",

@@ -71,8 +71,9 @@ def ssrf_fence() -> Iterator[None]:
     if not Config.SSRF.SSRF_PROTECTION_ENABLED:
         yield
         return
+    previous = getattr(_fence, "on", False)
     _fence.on = True
     try:
         yield
     finally:
-        _fence.on = False
+        _fence.on = previous

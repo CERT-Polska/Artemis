@@ -130,6 +130,13 @@ class PortScannerReporter(Reporter):
                         additional_type=service,
                     )
                 )
+                # Web technologies come from webapp_identifier.
+                if service not in {"", "unknown", "n/a", "http", "https"} and not (
+                    service in {"rdp", "vnc"} and port == "111"
+                ):
+                    result.append(
+                        Asset(asset_type=AssetType.TECHNOLOGY, name=host + ":" + port, additional_type=service)
+                    )
                 result.append(
                     Asset(
                         asset_type=AssetType.DOMAIN if "domain" in task_result["payload"] else AssetType.IP, name=host

@@ -17,8 +17,10 @@ from karton.core import Task
 from artemis import load_risk_class
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
+from artemis.ip_utils import is_ip_address
 from artemis.module_base import ArtemisBase
 from artemis.resolvers import lookup
+from artemis.ssrf import ip_bad, ssrf_fence
 from artemis.task_utils import get_target_host
 from artemis.utils import check_output_log_on_error
 
@@ -109,8 +111,13 @@ class TlsCheckResult(enum.Enum):
 
 def _tls_handshake_attempt(ip: str, port: int, domain: str, timeout: float) -> Tuple[TlsCheckResult, str]:
     """Returns the result of a single TLS handshake and, if it failed, a short description of why."""
+    assert is_ip_address(ip)
+
+    if Config.SSRF.SSRF_PROTECTION_ENABLED and ip_bad(ip):
+        return TlsCheckResult.UNKNOWN, "SSRF detected"
+
     try:
-        with socket.create_connection((ip, port), timeout=timeout) as sock:
+        with ssrf_fence(), socket.create_connection((ip, port), timeout=timeout) as sock:
             with SSL_CONTEXT.wrap_socket(sock, server_hostname=domain):
                 return TlsCheckResult.TLS, ""
     except ssl.SSLError as e:
@@ -165,9 +172,19 @@ class PortScanner(ArtemisBase):
 
     def _scan(self, target_ips: List[str]) -> Dict[str, Dict[str, Dict[str, Any]]]:
         result: Dict[str, Dict[str, Dict[str, Any]]] = {}
+        protect_local_networks = Config.SSRF.SSRF_PROTECTION_ENABLED
 
         new_target_ips = []
         for target_ip in target_ips:
+            # Require an unscoped IP literal for Naabu's host list and Shodan's URL path.
+            if not isinstance(target_ip, str) or "%" in target_ip or not is_ip_address(target_ip):
+                self.log.warning("Skipping port scan of invalid IP address %r", target_ip)
+                continue
+
+            if protect_local_networks and ip_bad(target_ip):
+                self.log.info("Skipping port scan of %s due to SSRF protection", target_ip)
+                continue
+
             # We deduplicate identical tasks, but even if two task are different (e.g. contain
             # different domain names), they may point to the same IP, and therefore scanning both
             # would be a waste of resources.
@@ -228,7 +245,9 @@ class PortScanner(ArtemisBase):
             found_ports: Dict[str, List[str]] = collections.defaultdict(list)
 
             for line in lines:
-                ip, port_str = line.split(":")
+                ip, port_str = line.rsplit(":", 1)
+                if protect_local_networks and ip not in new_target_ips:
+                    continue
                 found_ports[ip].append(port_str)
 
             if Config.Modules.PortScanner.ADD_PORTS_FROM_SHODAN_INTERNETDB:

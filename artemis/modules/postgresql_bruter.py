@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-import itertools
 from typing import List, Tuple
 
 import psycopg2
 from karton.core import Task
 from pydantic import BaseModel
 
-from artemis import load_risk_class, scanned_assets_api, task_utils
+from artemis import load_risk_class, password_utils
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.module_base import ArtemisBase
 from artemis.modules.data.common_sql_credentials import COMMON_SQL_CREDENTIALS
@@ -39,12 +38,7 @@ class PostgreSQLBruter(ArtemisBase):
 
         result = PostgreSQLBruterResult()
 
-        usernames = scanned_assets_api.get_assets(
-            current_task.priority, "get_usernames", task_utils.get_target_url(current_task, require_http=False)
-        )
-        passwords = [password for _, password in BRUTE_CREDENTIALS]
-
-        for username, password in set(BRUTE_CREDENTIALS + list(itertools.product(usernames, passwords))):
+        for username, password in password_utils.get_service_credentials(current_task, BRUTE_CREDENTIALS):
             conn = None
             try:
                 conn = self.throttle_request(

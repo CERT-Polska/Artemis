@@ -58,6 +58,7 @@ x-artemis-build-or-image:
 x-logging:
   &logging
   logging:
+      driver: json-file
       options:
         max-size: "20m"
         max-file: "1"
@@ -69,6 +70,11 @@ services:
     image: valkey/valkey:9.2.2
     networks: *net-backend
     command: valkey-server --io-threads 4
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q '^PONG$'"]
+      interval: 2s
+      timeout: 2s
+      retries: 120
     # Valkey saves the dataset on shutdown, which for a large task queue may take longer
     # than the default 10s after which Docker kills the container.
     stop_grace_period: 2m
@@ -478,6 +484,17 @@ services:
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
+
+  # Requeue interrupted work once per Compose startup alongside consumers.
+  recover-started-tasks:
+    <<: [*logging, *artemis-build-or-image]
+    restart: "no"
+    networks: [backend]
+    depends_on:
+      redis:
+        condition: service_healthy
+    env_file: .env
+    entrypoint: ["python3", "-m", "artemis.recover_started_tasks"]
 
   karton-system:
     <<: [*logging]

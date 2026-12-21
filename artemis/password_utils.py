@@ -33,6 +33,24 @@ def get_website_name(host: str) -> Optional[str]:
     return domain_items[0] if domain_items else None
 
 
+def username_passwords(username: str) -> List[str]:
+    # First 20 matches for ^admin[0-9]{0,5}$ in SecLists
+    # Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt
+    suffixes = [""] + "1 123 2 12 1234 99 98 12345 5 3 11 97 8 2000 01 777 22 2012 9".split()
+    return [username + suffix for suffix in suffixes]
+
+
+def get_service_credentials(task: Task, defaults: list[tuple[str, str]]) -> set[tuple[str, str]]:
+    target = task_utils.get_target_url(task, require_http=False)
+    usernames = scanned_assets_api.get_assets(task.priority, "get_usernames", target)
+    passwords = {password for _, password in defaults}
+    credentials = set(defaults)
+    credentials.update((user, password) for user in usernames for password in passwords)
+    for user in set(usernames) | {user for user, _ in defaults}:
+        credentials.update((user, password) for password in username_passwords(user))
+    return credentials
+
+
 def get_passwords(current_task: Task) -> List[str]:
     passwords = list(PASSWORDS)
     host = utils.get_host_from_url(task_utils.get_target_url(current_task))
@@ -46,4 +64,4 @@ def get_passwords(current_task: Task) -> List[str]:
     passwords.extend(
         scanned_assets_api.get_assets(current_task.priority, "get_passwords", task_utils.get_target_url(current_task))
     )
-    return passwords
+    return list(dict.fromkeys(passwords))

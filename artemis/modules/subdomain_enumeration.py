@@ -20,7 +20,7 @@ from artemis.db import DB
 from artemis.domains import is_domain, is_subdomain, to_ascii_domain
 from artemis.module_base import ArtemisBase
 from artemis.resolvers import ResolutionException, lookup
-from artemis.task_utils import get_ip_range, has_ip_range
+from artemis.task_utils import has_ip_range, is_in_ip_range
 from artemis.utils import check_output_log_on_error
 
 PUBLIC_SUFFIX_LIST = PublicSuffixList()
@@ -377,8 +377,7 @@ class SubdomainEnumeration(ArtemisBase):
                 # If the initial source of the scanning was an IP or an IP range, only scan the subdomains
                 # that point to the original IP.
                 if has_ip_range(current_task):
-                    ip_range = get_ip_range(current_task)
-                    matches = [ip in ip_range for ip in lookup(subdomain)]
+                    matches = [is_in_ip_range(current_task, ip) for ip in lookup(subdomain)]
                     if not (len(matches) and all(matches)):
                         continue
 

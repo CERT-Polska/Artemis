@@ -32,6 +32,12 @@ x-artemis-build:
      dockerfile: docker/Dockerfile
 
 services:
+  recover-started-tasks:
+    env_file: env.test
+    depends_on:
+      test-redis:
+        condition: service_healthy
+
   web:
     networks: *net-backend-egress
     env_file: env.test

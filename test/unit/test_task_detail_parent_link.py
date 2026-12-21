@@ -4,8 +4,9 @@ from artemis.templating import templates
 
 
 def _url_path_for(name: str, **params: str) -> str:
-    query = "&".join(f"{key}={value}" for key, value in params.items())
-    return f"/{name}?{query}" if query else f"/{name}"
+    if name == "get_task":
+        return f"/task/{params['task_id']}"
+    return f"/{name}"
 
 
 def _render_task_page(parent_uid: str | None) -> str:
@@ -40,7 +41,7 @@ def test_parent_uid_link_is_rendered_for_a_child_task() -> None:
     rendered = _render_task_page("parent-uid")
 
     assert "Parent UID" in rendered
-    assert 'href="/get_task?task_id=parent-uid"' in rendered
+    assert 'href="/task/parent-uid"' in rendered
     assert ">parent-uid</a>" in rendered
 
 

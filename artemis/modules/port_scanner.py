@@ -287,7 +287,7 @@ class PortScanner(ArtemisBase):
                             ).strip()
                         )
                     except subprocess.CalledProcessError:
-                        self.log.exception("Unable to fingerprint %s", line)
+                        self.log.exception("Unable to fingerprint %s:%s", ip, port_str)
                         continue
 
                     if not output:

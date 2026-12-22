@@ -52,6 +52,17 @@ class TestWebTechnologyIdentification(unittest.TestCase):
 
     @patch("artemis.web_technology_identification.subprocess.check_output")
     @patch("artemis.web_technology_identification.shutil.which", return_value="/usr/local/bin/wappalyzer")
+    def test_skip_cart_functionality(self, _which: MagicMock, mock_check_output: MagicMock) -> None:
+        url = "https://shop.example"
+        items = [{"name": "Cart Functionality"}, {"name": "Shopify"}]
+        mock_check_output.return_value = json.dumps({url: items}).encode()
+
+        results = run_tech_detection([url], logger=logging.Logger("test_logger"))
+
+        self.assertEqual(to_tag_strings(results[url]), ["Shopify"])
+
+    @patch("artemis.web_technology_identification.subprocess.check_output")
+    @patch("artemis.web_technology_identification.shutil.which", return_value="/usr/local/bin/wappalyzer")
     def test_additional_technologies(self, _which: MagicMock, mock_check_output: MagicMock) -> None:
         targets = ["http://server", "http://server-with-dotnet"]
         mock_check_output.return_value = json.dumps(

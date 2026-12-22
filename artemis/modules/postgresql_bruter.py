@@ -42,7 +42,7 @@ class PostgreSQLBruter(ArtemisBase):
             address = resolve_for_connection(host, port)
         except SSRFDetected:
             self.save_task_result(
-                task=current_task, status=TaskStatus.OK, status_reason="Not scanned due to SSRF protection"
+                task=current_task, status=TaskStatus.ERROR, status_reason="Not scanned due to SSRF protection"
             )
             return
         except socket.gaierror:

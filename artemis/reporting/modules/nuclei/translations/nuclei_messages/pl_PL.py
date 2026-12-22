@@ -3162,7 +3162,7 @@ TRANSLATIONS = {
     + WORDPRESS_UPDATE_HINT,
     "Appspace 6.2.4 allows SSRF via the api/v1/core/proxy/jsonprequest url parameter.": "Narzędzie Appspace w wersji 6.2.4 zawiera podatność Server-Side Request Forgery o identyfikatorze CVE-2021-27670, umożliwiającą atakującemu wykonywanie żądań HTTP do usług w sieci wewnętrznej."
     + UPDATE_HINT,
-    "Tutor LMS WordPress plugin < 4.0.6 contains a template injection caused by insufficient prevention of request data overwriting internal variables during template rendering, letting unauthenticated attackers invoke arbitrary zero-argument PHP functions and receive their output.": "Wtyczka WordPress o nazwie Tutor LMS w wersji poniżej 4.0.6 zawiera podatność o identyfikatorze CVE-2026-19092, umożliwiającą atakującemu bez logowania wywołanie dowolnych funkcji PHP i odczyt ich wyników."
+    "Tutor LMS WordPress plugin < 4.0.6 contains a template injection caused by insufficient prevention of request data overwriting internal variables during template rendering, letting unauthenticated attackers invoke arbitrary zero-argument PHP functions and receive their output.": "Wtyczka WordPress o nazwie Tutor LMS w wersji poniżej 4.0.6 zawiera podatność o identyfikatorze CVE-2026-19092, umożliwiającą atakującemu bez logowania wywołanie niektórych funkcji PHP i odczyt ich wyników."
     + WORDPRESS_UPDATE_HINT,
     "Frappe Framework (and ERPNext) is accessible using the default credentials Administrator:admin. Successful login exposes full administrative access to the ERP/CRM system and underlying data.": "Wykryto, że domyślne dane do logowania do systemu Frappe Framework (ERPNext) umożliwiają logowanie, co daje pełny dostęp administracyjny do systemu ERP/CRM."
     + DEFAULT_CREDENTIALS_HINT,

@@ -45,7 +45,7 @@ repos:
     - typer==0.29.3
     - types-beautifulsoup4==4.12.0.20250516
     - types-Markdown==3.11.4.20261206
-    - types-paramiko==2.7.2
+    - types-paramiko==5.1.0.20261125
     - types-psutil==7.2.2.20261122
     - types-psycopg2==2.9.21.20261122
     - types-PyMySQL==1.2.4.20261216

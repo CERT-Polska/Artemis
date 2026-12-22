@@ -25,7 +25,7 @@ NAME_MAPPING = {
 SKIPPED_TECHNOLOGIES = {
     # Wappalyzer describes "Cart Functionality" as "Websites that have a shopping cart or checkout page,
     # either using a known ecommerce platform or a custom solution." This is too generic to report.
-    "Cart Functionality",
+    "cart functionality",
 }
 
 ADDITIONAL_TECHNOLOGIES = {
@@ -113,7 +113,7 @@ def run_tech_detection(urls: List[str], logger: logging.Logger) -> Dict[str, Lis
         for url, items in raw.items():
             if isinstance(items, list):
                 detections = (_parse_tech(item) for item in items if isinstance(item, dict))
-                technologies = [tech for tech in detections if tech.name not in SKIPPED_TECHNOLOGIES]
+                technologies = [tech for tech in detections if tech.name.lower() not in SKIPPED_TECHNOLOGIES]
                 detected_names = {technology.name for technology in technologies}
                 technologies.extend(
                     Technology(name=additional_name)

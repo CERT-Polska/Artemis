@@ -48,10 +48,10 @@ class PortScannerAssetsTest(unittest.TestCase):
                     "created_at": None,
                     "result": {ip: {"111": {"service": service}, "445": {"service": "smb"}}},
                 }
-                reports = PortScannerReporter.create_reports(task_result, Language.en_US)
+                reports = PortScannerReporter.create_reports(task_result, Language.en_US)  # type: ignore
                 self.assertEqual([report.target for report in reports], [f"smb://{ip}:445"])
 
                 reports = PortScannerReporter.create_reports(
-                    task_result, Language.en_US, false_positives=frozenset({("445", "smb")})
+                    task_result, Language.en_US, false_positives=frozenset({("445", "smb")})  # type: ignore
                 )
                 self.assertEqual([report.target for report in reports], [f"{service.lower()}://{ip}:111"])

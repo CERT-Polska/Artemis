@@ -24,12 +24,6 @@ To start Artemis:
      ./scripts/start --mode=<production|development>
 
 
-Compose runs a connectivity check for each network group before starting its services.
-Containers with outbound access require HTTPS connectivity to ``1.1.1.1``.
-Workers also require the Docker host to drop connections to its ``karton-egress`` gateway on port 443.
-Use ``./scripts/run_docker_compose logs check-karton`` to diagnose a failed worker check.
-These checks run during Compose startup only. Docker can restart containers independently.
-
 After that you should be able to access the Artemis dashboard at ``localhost:5000``.
 
 The above command will automatically create a ``.env`` file with default settings if it doesn't exist. You can edit this file later to configure various settings, including customizing the user-agent by setting the ``CUSTOM_USER_AGENT`` variable, as well as other relevant parameters.

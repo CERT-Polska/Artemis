@@ -191,7 +191,7 @@ class PortScanner(ArtemisBase):
             if (cache := self.cache.get(target_ip)) is not None:
                 self.log.info(f"host {target_ip} in redis cache")
                 result[target_ip] = json.loads(cache)
-            else:
+            elif target_ip not in new_target_ips:
                 new_target_ips.append(target_ip)
 
         if new_target_ips:

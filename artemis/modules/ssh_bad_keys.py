@@ -81,7 +81,7 @@ class SSHBadKeys(ArtemisBase):
                         "ssh_pubkey_line": f"{key.get_name()} {key.get_base64()}",
                     }
                 )
-            except paramiko.ssh_exception.IncompatiblePeer:  # type: ignore[attr-defined]
+            except paramiko.ssh_exception.IncompatiblePeer:
                 # Server doesn't support this key type, try next
                 continue
             except (

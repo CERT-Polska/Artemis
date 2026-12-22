@@ -16,12 +16,19 @@ To start Artemis:
 - clone the ``https://github.com/CERT-Polska/Artemis/`` repository,
 - copy the ``.env.example`` file to ``.env``,
 - set ``FRONTEND_USERNAME`` and ``FRONTEND_PASSWORD`` in ``.env`` (these credentials will be required when logging in at ``localhost:5000``),
+- load the worker firewall on the Docker host with ``sudo nft -f docker/karton.nft`` and ensure it is restored before Docker starts after a reboot,
 - execute the following command in your terminal in the ``Artemis`` directory:
 
   .. code-block:: console
 
      ./scripts/start --mode=<production|development>
 
+
+Compose runs a connectivity check for each network group before starting its services.
+Containers with outbound access require HTTPS connectivity to ``1.1.1.1``.
+Workers also require the Docker host to drop connections to its ``karton-egress`` gateway on port 443.
+Use ``./scripts/run_docker_compose logs check-karton`` to diagnose a failed worker check.
+These checks run during Compose startup only. Docker can restart containers independently.
 
 After that you should be able to access the Artemis dashboard at ``localhost:5000``.
 

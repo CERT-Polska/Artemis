@@ -1,8 +1,17 @@
 # Workers need access to fixtures only during E2E tests.
 # Replace the entire group on each service so Compose cannot merge in extra networks.
-x-net-backend: &net-backend !override [backend]
-x-net-backend-egress: &net-backend-egress !override [backend, egress]
-x-net-karton-test: &net-karton-test !override [backend, karton-egress, test_targets]
+x-net-backend: &net-backend
+  networks: !override [backend]
+  depends_on: &backend-checks
+    check-backend: {condition: service_completed_successfully}
+x-net-backend-egress: &net-backend-egress
+  networks: !override [backend, egress]
+  depends_on:
+    check-backend-egress: {condition: service_completed_successfully}
+x-net-karton-test: &net-karton-test
+  networks: !override [backend, karton-egress, test_targets]
+  depends_on:
+    check-karton: {condition: service_completed_successfully}
 
 x-artemis-build:
   &artemis-build
@@ -11,15 +20,22 @@ x-artemis-build:
      dockerfile: docker/Dockerfile
 
 services:
+  check-karton:
+    <<: [*net-karton-test]
+    depends_on:
+      test-grafana: {condition: service_healthy}
+    command: [karton-test]
+
   recover-started-tasks:
-    networks: *net-backend
+    <<: [*net-backend]
     env_file: env.test
     depends_on:
+      <<: *backend-checks
       test-redis:
         condition: service_healthy
 
   web:
-    networks: *net-backend-egress
+    <<: [*net-backend-egress]
     env_file: env.test
     environment:
       API_TOKEN: api-token
@@ -31,86 +47,115 @@ services:
       - ./test/e2e/data/blocklist_modules_test.yml:/opt/test/e2e/data/blocklist_modules_test.yml:ro
 
   autoreporter:
-    networks: *net-backend-egress
+    <<: [*net-backend-egress]
     env_file: env.test
 
-  karton-admin_panel_login_bruter: {networks: *net-karton-test}
-  karton-cve_lookup: {networks: *net-karton-test}
-  karton-dangling-dns-detector: {networks: *net-karton-test}
-  karton-device_identifier: {networks: *net-karton-test}
-  karton-directory_index: {networks: *net-karton-test}
-  karton-dns_scanner: {networks: *net-karton-test}
-  karton-domain_expiration_scanner: {networks: *net-karton-test}
-  karton-drupal_scanner: {networks: *net-karton-test}
-  karton-example: {networks: *net-karton-test}
-  karton-humble: {networks: *net-karton-test}
-  karton-identifier: {networks: *net-karton-test}
-  karton-ip_lookup: {networks: *net-karton-test}
-  karton-joomla_extensions: {networks: *net-karton-test}
-  karton-joomla_scanner: {networks: *net-karton-test}
-  karton-logger: {networks: *net-karton-test}
-  karton-mysql_bruter: {networks: *net-karton-test}
-  karton-ntlm_recon: {networks: *net-karton-test}
-  karton-nuclei: {networks: *net-karton-test}
-  karton-nuclei-router: {networks: *net-karton-test}
-  karton-postgresql_bruter: {networks: *net-karton-test}
-  karton-removed_domain_existing_vhost: {networks: *net-karton-test}
-  karton-reverse_dns: {networks: *net-karton-test}
-  karton-robots: {networks: *net-karton-test}
-  karton-scripts_unregistered_domains: {networks: *net-karton-test}
-  karton-shodan_vulns: {networks: *net-karton-test}
-  karton-command_injection_detector: {networks: *net-karton-test}
-  karton-orm_injection_detector: {networks: *net-karton-test}
-  karton-ssh_bad_keys: {networks: *net-karton-test}
-  karton-ssh_bruter: {networks: *net-karton-test}
-  karton-subdomain_enumeration: {networks: *net-karton-test}
-  karton-vcs: {networks: *net-karton-test}
-  karton-wordpress_bruter: {networks: *net-karton-test}
-  karton-wordpress_plugins: {networks: *net-karton-test}
-  karton-wp_scanner: {networks: *net-karton-test}
-  karton-lfi_detector: {networks: *net-karton-test}
+  karton-admin_panel_login_bruter:
+    <<: [*net-karton-test]
+  karton-cve_lookup:
+    <<: [*net-karton-test]
+  karton-dangling-dns-detector:
+    <<: [*net-karton-test]
+  karton-device_identifier:
+    <<: [*net-karton-test]
+  karton-directory_index:
+    <<: [*net-karton-test]
+  karton-dns_scanner:
+    <<: [*net-karton-test]
+  karton-domain_expiration_scanner:
+    <<: [*net-karton-test]
+  karton-drupal_scanner:
+    <<: [*net-karton-test]
+  karton-example:
+    <<: [*net-karton-test]
+  karton-humble:
+    <<: [*net-karton-test]
+  karton-identifier:
+    <<: [*net-karton-test]
+  karton-ip_lookup:
+    <<: [*net-karton-test]
+  karton-joomla_extensions:
+    <<: [*net-karton-test]
+  karton-joomla_scanner:
+    <<: [*net-karton-test]
+  karton-logger:
+    <<: [*net-karton-test]
+  karton-mysql_bruter:
+    <<: [*net-karton-test]
+  karton-ntlm_recon:
+    <<: [*net-karton-test]
+  karton-nuclei:
+    <<: [*net-karton-test]
+  karton-nuclei-router:
+    <<: [*net-karton-test]
+  karton-postgresql_bruter:
+    <<: [*net-karton-test]
+  karton-removed_domain_existing_vhost:
+    <<: [*net-karton-test]
+  karton-reverse_dns:
+    <<: [*net-karton-test]
+  karton-robots:
+    <<: [*net-karton-test]
+  karton-scripts_unregistered_domains:
+    <<: [*net-karton-test]
+  karton-shodan_vulns:
+    <<: [*net-karton-test]
+  karton-command_injection_detector:
+    <<: [*net-karton-test]
+  karton-orm_injection_detector:
+    <<: [*net-karton-test]
+  karton-ssh_bad_keys:
+    <<: [*net-karton-test]
+  karton-ssh_bruter:
+    <<: [*net-karton-test]
+  karton-subdomain_enumeration:
+    <<: [*net-karton-test]
+  karton-vcs:
+    <<: [*net-karton-test]
+  karton-wordpress_bruter:
+    <<: [*net-karton-test]
+  karton-wordpress_plugins:
+    <<: [*net-karton-test]
+  karton-wp_scanner:
+    <<: [*net-karton-test]
+  karton-lfi_detector:
+    <<: [*net-karton-test]
 
   karton-bruter:
-    <<: *artemis-build
-    networks: *net-karton-test
+    <<: [*net-karton-test, *artemis-build]
     env_file: env.test
     environment:
       REQUESTS_PER_SECOND: 20
       NUM_WORKERS_PER_CONTAINER_BRUTER: 5
 
   karton-classifier:
-    <<: *artemis-build
-    networks: *net-karton-test
+    <<: [*net-karton-test, *artemis-build]
     env_file: env.test
 
   karton-ftp_bruter:
-    <<: *artemis-build
-    networks: *net-karton-test
+    <<: [*net-karton-test, *artemis-build]
     env_file: env.test
 
   karton-mail_dns_scanner:
-    <<: *artemis-build
-    networks: *net-karton-test
+    <<: [*net-karton-test, *artemis-build]
     env_file: env.test
 
   karton-port_scanner:
-    <<: *artemis-build
-    networks: *net-karton-test
+    <<: [*net-karton-test, *artemis-build]
     env_file: env.test
     environment:
         SCANNING_PACKETS_PER_SECOND: 5
         CUSTOM_PORT_SCANNER_PORTS: 21,80,6379
 
   karton-sql_injection_detector:
-    <<: *artemis-build
-    networks: *net-karton-test
+    <<: [*net-karton-test, *artemis-build]
     env_file: env.test
     environment:
       SQL_INJECTION_STOP_ON_FIRST_MATCH: "false"
 
   karton-system:
-    networks: *net-backend
+    <<: [*net-backend]
     env_file: env.test
   cpe-nvd-service:
-    networks: *net-backend-egress
+    <<: [*net-backend-egress]
     scale: 0

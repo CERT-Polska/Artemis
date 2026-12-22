@@ -1,6 +1,7 @@
 import json
 import subprocess
 from pathlib import Path
+from typing import Any
 from unittest import TestCase
 
 import yaml
@@ -12,14 +13,24 @@ TEST = "docker-compose.test.yaml"
 E2E = "docker-compose.test-e2e.yaml"
 COMPOSE_FILES = (TEST, BASE, E2E)
 NETWORKS = {"backend", "egress", "karton-egress", "test_targets"}
-ALLOWED_GROUPS = (
-    {"backend"},
-    {"backend", "egress"},
-    {"backend", "karton-egress"},
-    {"backend", "karton-egress", "test_targets"},
-    {"backend", "egress", "test_targets"},
-    {"test_targets"},
-)
+NETWORK_PROFILES = {
+    "backend": {"backend"},
+    "backend-egress": {"backend", "egress"},
+    "karton": {"backend", "karton-egress"},
+    "karton-test": {"backend", "karton-egress", "test_targets"},
+    "test-runner": {"backend", "egress", "test_targets"},
+    "test-fixture": {"test_targets"},
+}
+
+
+def compose_config(*files: str) -> dict[str, Any]:
+    args = [arg for filename in files for arg in ("-f", filename)]
+    config: dict[str, Any] = json.loads(
+        subprocess.check_output(
+            ["docker", "compose", *args, "--profile", "*", "config", "--no-env-resolution", "--format", "json"]
+        )
+    )
+    return config
 
 
 def fields(node: Node) -> dict[str, Node]:
@@ -70,16 +81,16 @@ class ComposeNetworksTest(TestCase):
             if isinstance(event, NodeEvent) and not isinstance(event, AliasEvent) and event.anchor
         }
         doc = document(filename)
-        for key, node in doc.items():
-            if key.startswith("x-net-"):
-                self.assertEqual(anchors.get(node.start_mark.index), key.removeprefix("x-"))
-
         result: dict[str, dict[str, list[str]]] = {}
-        for node in groups(doc):
-            self.assertIn(node.start_mark.index, anchors, "Expected a network anchor")
-            name = anchors.pop(node.start_mark.index)
+        for key, group in doc.items():
+            if not key.startswith("x-net-"):
+                continue
+            name = key.removeprefix("x-")
+            self.assertEqual(anchors.pop(group.start_mark.index, None), name)
+            self.assertIn("depends_on", fields(group), name)
+            node = fields(group)["networks"]
             networks = network_names(node)
-            self.assertIn(networks, ALLOWED_GROUPS, name)
+            self.assertIn(networks, NETWORK_PROFILES.values(), name)
             self.assertEqual(len(networks), len(node.value), name)
             if isinstance(node, MappingNode):
                 result[name] = {network: self.aliases(options) for network, options in fields(node).items()}
@@ -97,16 +108,29 @@ class ComposeNetworksTest(TestCase):
                         self.assertEqual(networks, shared[name], name)
                     shared[name] = networks
 
+    def service_networks(self, service: Node, anchors: list[Node]) -> Node:
+        key, merge = service.value[0]
+        self.assertEqual(key.tag, "tag:yaml.org,2002:merge", "Start with <<: [*net-...]")
+        self.assertEqual(sum(k.value == "<<" for k, _ in service.value), 1)
+        self.assertIsInstance(merge, SequenceNode)
+        self.assertTrue(merge.flow_style, "Use a bracketed merge list")
+        # PyYAML reuses the anchor node for each alias.
+        self.assertIn(merge.value[0], anchors, "Put the network anchor first")
+        for extra in merge.value[1:]:
+            self.assertNotIn("networks", fields(extra), "Use only one network anchor")
+        self.assertNotIn("networks", fields(service), "Do not override the network anchor")
+        return fields(merge.value[0])["networks"]
+
     def test_karton_egress(self) -> None:
         workers: dict[str, set[str]] = {BASE: set(), E2E: set()}
         for filename in (BASE, E2E):
             doc = document(filename)
             for service, node in fields(doc["services"]).items():
                 with self.subTest(file=filename, service=service):
-                    networks = network_names(fields(node)["networks"])
+                    networks = network_names(self.service_networks(node, groups(doc)))
                     if service in {"karton-system", "karton-dashboard"}:
                         self.assertEqual(networks, {"backend"})
-                    elif service.startswith("karton-"):
+                    elif service.startswith("karton-") or service == "check-karton":
                         workers[filename].add(service)
                         if filename == BASE:
                             self.assertEqual(networks, {"backend", "karton-egress"})
@@ -124,26 +148,33 @@ class ComposeNetworksTest(TestCase):
             anchors = groups(doc)
             for service, node in fields(doc["services"]).items():
                 with self.subTest(file=filename, service=service):
-                    config = fields(node)
-                    self.assertEqual(sum(key.value == "networks" for key, _ in node.value), 1, "Declare networks once")
-                    networks = config["networks"]
-                    # PyYAML reuses the anchor's node only for an alias, even for identical inline lists.
-                    self.assertIn(networks, anchors, "Use a network group anchor")
-                    self.assertLess(networks.start_mark.index, node.start_mark.index, "Reference an earlier anchor")
-                    if service in declared:
+                    networks = self.service_networks(node, anchors)
+                    if filename == E2E and service in declared:
                         self.assertEqual(networks.tag, "!override", "Replace inherited networks explicitly")
                     declared[service] = network_names(networks)
-                    if filename == TEST and service in {"test", "test-e2e"}:
+                    if filename == TEST and service in {"test", "test-e2e", "check-test-runner"}:
                         self.assertEqual(declared[service], {"backend", "egress", "test_targets"})
                     elif filename == TEST and "test_targets" in declared[service]:
                         self.assertEqual(declared[service], {"test_targets"})
 
-        args = [arg for filename in COMPOSE_FILES for arg in ("-f", filename)]
-        resolved = json.loads(
-            subprocess.check_output(
-                ["docker", "compose", *args, "--profile", "*", "config", "--no-env-resolution", "--format", "json"]
-            )
-        )
+        resolved = compose_config(*COMPOSE_FILES)
         self.assertEqual(set(resolved["networks"]), NETWORKS)
         self.assertTrue(resolved["networks"]["test_targets"]["internal"])
         self.assertEqual({name: set(service["networks"]) for name, service in resolved["services"].items()}, declared)
+
+    def test_firewall_dependencies(self) -> None:
+        for files in ((BASE,), (TEST,), COMPOSE_FILES):
+            services = compose_config(*files)["services"]
+            for name, service in services.items():
+                with self.subTest(files=files, service=name):
+                    networks = set(service["networks"])
+                    profile = next(key for key, group in NETWORK_PROFILES.items() if group == networks)
+                    check = "check-karton" if profile == "karton-test" else f"check-{profile}"
+                    if name == check:
+                        self.assertEqual(service["entrypoint"], ["python3", "-m", "check_firewall"])
+                        self.assertEqual(service["command"], [profile])
+                        continue
+                    self.assertEqual(set(services[check]["networks"]), networks)
+                    dependency = service["depends_on"][check]
+                    self.assertEqual(dependency["condition"], "service_completed_successfully")
+                    self.assertTrue(dependency["required"])

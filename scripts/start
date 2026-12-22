@@ -103,6 +103,8 @@ if [ $? -eq 0 ]; then
         echo "./scripts/run_docker_compose logs -f # this will print all logs and start printing any new logs as they appear"
         echo "./scripts/run_docker_compose logs --tail=0 -f # this will start printing any new logs as they appear"
     fi
+else
+    exit 1
 fi
 
 echo -e $ENV_MESSAGE

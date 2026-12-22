@@ -15,32 +15,68 @@ networks:
         # Some modules refuse private addresses, so fixtures use a reserved non-private range.
         - subnet: 240.0.0.0/24
 
-x-net-backend: &net-backend [backend]
-x-net-test-runner: &net-test-runner [backend, egress, test_targets]
-x-net-test-fixture: &net-test-fixture [test_targets]
+x-net-backend: &net-backend
+  networks: [backend]
+  depends_on: &backend-checks
+    check-backend: {condition: service_completed_successfully}
+# Both runners need backend to reach test-redis and postgres-test.
+x-net-test-runner: &net-test-runner
+  networks: [backend, egress, test_targets]
+  depends_on: &test-runner-checks
+    check-test-runner: {condition: service_completed_successfully}
+x-net-test-fixture: &net-test-fixture
+  networks: [test_targets]
+  depends_on:
+    check-test-fixture: {condition: service_completed_successfully}
 # Docker resolves the service name and this alias to the same container IP.
 # This lets us test nginx's SNI handling. The TLS handshake succeeds with the service name and fails with the alias.
-x-net-test-nginx-sni: &net-test-nginx-sni {test_targets: {aliases: [test-nginx-with-sni-tls-other-name]}}
+x-net-test-nginx-sni: &net-test-nginx-sni
+  networks: {test_targets: {aliases: [test-nginx-with-sni-tls-other-name]}}
+  depends_on:
+    check-test-fixture: {condition: service_completed_successfully}
+
+x-firewall-check: &firewall-check
+  image: "${ARTEMIS_BUILD_IMAGE:-certpl/artemis:latest}"
+  entrypoint: [python3, -m, check_firewall]
+  volumes:
+    - ./docker/check_firewall.py:/opt/check_firewall.py:ro
 
 services:
+  check-backend:
+    <<: [*net-backend, *firewall-check]
+    depends_on: {}
+    command: [backend]  # Pass 'backend' as an argument to check_firewall.
+
+  check-test-fixture:
+    <<: [*net-test-fixture, *firewall-check]
+    depends_on: {}
+    command: [test-fixture]
+
+  check-test-runner:
+    <<: [*net-test-runner, *firewall-check]
+    depends_on:
+      test-redis: {condition: service_healthy}
+      test-grafana: {condition: service_healthy}
+    env_file: env.test
+    command: [test-runner]
+
   test-redis:
+    <<: [*net-backend]
     # Dependabot only updates docker-compose.yaml, so inherit the production image and settings.
     extends:
       file: docker-compose.yaml
       service: redis
     # Tests need a fresh database.
     volumes: !reset []
-    networks: *net-backend
 
   test-e2e:
+    <<: [*net-test-runner]
     build:
       context: .
       dockerfile: docker/Dockerfile
     entrypoint: ""
     env_file: env.test
     command: python -m unittest discover test.e2e
-    # env.test points at test-redis/postgres-test, which are on `backend` only.
-    networks: *net-test-runner
     volumes:
       # We don't copy the test code into the image so that we don't pollute production image
       # with test data.
@@ -49,6 +85,7 @@ services:
       - data-test:/data/
 
   test:
+    <<: [*net-test-runner]
     build:
       context: .
       dockerfile: docker/Dockerfile
@@ -89,23 +126,23 @@ services:
       # with test data.
       - ./test/:/opt/test/
       - data-test:/data/
-    networks: *net-test-runner
     depends_on:
+      <<: *test-runner-checks
       test-grafana:
         condition: service_healthy
 
   postgres-test:
+    <<: [*net-backend]
     image: postgres
     restart: always
     shm_size: 256mb
-    networks: *net-backend
     environment:
       POSTGRES_DB: artemis
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
 
   sql-injection-test-postgres:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: postgres
     restart: always
     shm_size: 256mb
@@ -115,29 +152,29 @@ services:
       POSTGRES_PASSWORD: postgres
 
   sql-injection-test-mysql:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: mysql:5.6
     environment:
       MYSQL_ROOT_PASSWORD: root
 
   dast-vuln-app.test:
+    <<: [*net-test-fixture]
     build:
       context: .
       dockerfile: test/data/dast_vuln_app/Dockerfile
     volumes:
       - ./test/data/dast_vuln_app/:/app/
-    networks: *net-test-fixture
 
   redirect-reflect-app.test:
+    <<: [*net-test-fixture]
     build:
       context: .
       dockerfile: test/data/redirect_reflect_app/Dockerfile
     volumes:
       - ./test/data/redirect_reflect_app/:/app/
-    networks: *net-test-fixture
 
   test-flask-vulnerable-api:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     build:
       context: .
       dockerfile: test/data/flask_vulnerable_api/Dockerfile
@@ -145,147 +182,147 @@ services:
       - ./test/data/flask_vulnerable_api/:/app/
 
   service-with-exposed-apache-config.test:
+    <<: [*net-test-fixture]
     image: php:7.4-apache
     volumes:
       - ./test/data/exposed_apache_config/:/var/www/html/
-    networks: *net-test-fixture
 
   test-service-with-bruteable-files:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:7.4-apache
     volumes:
       - ./test/data/bruteable_files/:/var/www/html/
 
   test-service-with-bruteable-files-sql-dumps-replica1:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
 
   test-service-with-bruteable-files-sql-dumps-replica2:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
 
   test-service-with-bruteable-files-sql-dumps-replica3:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
 
   test-service-with-bruteable-files-sql-dumps-replica4:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
 
   test-service-with-bruteable-files-sql-dumps-replica5:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
 
   test-robots-service:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: nginx:latest
     volumes:
       - ./test/data/robots/default.conf:/etc/nginx/conf.d/default.conf
       - ./test/data/robots/:/usr/share/nginx/html/
 
   test-php-easy-admin-password:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_easy_admin_password/:/var/www/html/
 
   test-php-redirect-login:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_redirect_login/:/var/www/html
 
   test-php-root-toor-login:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_root_toor_login/:/var/www/html/
 
   test-php-admin-zabbix-login:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_admin_zabbix_login/:/var/www/html/
 
   test-php-email-login:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_email_login/:/var/www/html/
 
   test-php-autocomplete-login:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_autocomplete_login/:/var/www/html/
 
   php-mock-CVE-2020-28976.test:
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/mock_CVE-2020-28976/:/var/www/html/
-    networks: *net-test-fixture
 
   mock-nvd.test:
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/mock_nvd/:/var/www/html/
-    networks: *net-test-fixture
 
   test-php-rate-limited:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_rate_limited/:/var/www/html/
 
   test-php-rate-limited-discovery:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_rate_limited_discovery/:/var/www/html/
 
   php-xss-but-not-on-homepage.test:
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_xss_but_not_on_homepage/:/var/www/html/
-    networks: *net-test-fixture
 
   php-xss-requiring-second-param.test:
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_xss_requiring_second_param/:/var/www/html/
-    networks: *net-test-fixture
 
   php-open-redirect-in-site-param.test:
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_open_redirect_in_site_param/:/var/www/html/
-    networks: *net-test-fixture
 
   static-redirect-to-example-com.test:
+    <<: [*net-test-fixture]
     image: nginx:latest
     volumes:
       - ./test/data/static_redirect_to_example_com/default.conf:/etc/nginx/conf.d/default.conf
-    networks: *net-test-fixture
 
   php-trailing-slash-open-redirect.test:
+    <<: [*net-test-fixture]
     image: php:8.0-apache
     volumes:
       - ./test/data/php_trailing_slash_open_redirect/:/var/www/html/
       - ./test/data/php_trailing_slash_open_redirect/front-controller.conf:/etc/apache2/conf-enabled/front-controller.conf
-    networks: *net-test-fixture
 
   test-ftp-server-with-easy-password:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: stilliard/pure-ftpd:latest
     environment:
       - FTP_USER_NAME=admin
@@ -293,35 +330,35 @@ services:
       - FTP_USER_HOME=/dev/shm
 
   test-old-joomla:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: joomla:4.0.5-php8.0-apache # this is an old image on purpose
     environment:
       JOOMLA_DB_HOST: test-old-joomla-mysql
       JOOMLA_DB_PASSWORD: example
 
   test-old-joomla-mysql:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: mysql:5.6
     environment:
       MYSQL_ROOT_PASSWORD: example
 
   test-smtp-server:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     hostname: test-smtp-server.artemis
     image: bytemark/smtp
 
   test-nginx:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: nginx:latest
 
   test-service-with-exposed-git:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: nginx:latest
     volumes:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
 
   test-service-with-exposed-vcs:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: nginx:latest
     volumes:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
@@ -329,13 +366,13 @@ services:
 
   # Serves an exposed .git folder for test/reporting/test_vcs_positive_path.py.
   test-service-with-github-remote-vcs:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: nginx:latest
     volumes:
       - ./test/data/git_github_remote/git/:/usr/share/nginx/html/.git/
 
   test-old-wordpress:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: wordpress:5.9.3-apache
     environment:
       WORDPRESS_DB_HOST: test-old-wordpress-mysql
@@ -344,26 +381,26 @@ services:
       WORDPRESS_DB_NAME: example
 
   test-old-wordpress-mysql:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: mysql:5.6
     environment:
       MYSQL_ROOT_PASSWORD: example
 
   test-wordpress-with-plugins:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: nginx:latest
     volumes:
       - ./test/data/wordpress_with_plugins/:/usr/share/nginx/html/
 
   test-service-with-directory-index:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: nginx:latest
     volumes:
       - ./test/data/directory_index/default.conf:/etc/nginx/conf.d/default.conf
       - ./test/data/directory_index/:/usr/share/nginx/html/
 
   test-wordpress-easy-password:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: wordpress:6.3.2-apache
     environment:
       WORDPRESS_DB_HOST: test-wordpress-easy-password-mysql
@@ -372,25 +409,25 @@ services:
       WORDPRESS_DB_NAME: example
 
   test-wordpress-easy-password-mysql:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: mysql:5.6
     environment:
       MYSQL_ROOT_PASSWORD: example
 
   test-mysql-with-easy-password:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: mysql:5.6
     environment:
       MYSQL_ROOT_PASSWORD: root
 
   test-ssh-with-bad-key:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     build:
       context: test/data/ssh_bad_keys
       dockerfile: Dockerfile
 
   test-ssh-with-easy-password:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: lscr.io/linuxserver/openssh-server:latest
     environment:
       PASSWORD_ACCESS: "true"
@@ -398,92 +435,92 @@ services:
       USER_NAME: user
 
   test-postgresql-with-easy-password:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: postgres
     environment:
       POSTGRES_USER: example
       POSTGRES_PASSWORD: example
 
   test-phpmyadmin-easy-password-subdirectory-nginx:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: nginx
     volumes:
       - ./test/data/phpmyadmin_subdirectory_proxy/default.conf:/etc/nginx/conf.d/default.conf
 
   test-phpmyadmin-easy-password-subdirectory:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: phpmyadmin
     environment:
       - PMA_ABSOLUTE_URI=http://test-phpmyadmin-easy-password-subdirectory-nginx/phpmyadmin/
       - PMA_HOST=test-phpmyadmin-easy-password-mysql
 
   test-phpmyadmin-easy-password:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: phpmyadmin
     environment:
       - PMA_HOST=test-phpmyadmin-easy-password-mysql
 
   test-phpmyadmin-easy-password-mysql:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: mariadb:10.3
     environment:
       MYSQL_ROOT_PASSWORD: root
 
   test-service-with-bruteable-files-sql-dumps:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/sql_dumps/:/var/www/html/
 
   test-service-with-bruteable-files-htpasswd:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: php:7.4-apache
     volumes:
       - ./test/reporting/data/bruteable_files/htpasswd/:/var/www/html/
 
   apache-with-lfi-and-rce.test:
+    <<: [*net-test-fixture]
     image: php:7.4-apache
     volumes:
       - ./test/data/lfi-rce/:/var/www/html/
-    networks: *net-test-fixture
 
   apache-with-command-injection.test:
+    <<: [*net-test-fixture]
     image: php:7.4-apache
     volumes:
       - ./test/data/command_injection/:/var/www/html/
-    networks: *net-test-fixture
 
   test-django-with-orm-injection:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     build:
       context: test/data/orm_injection
       dockerfile: Dockerfile
     restart: on-failure
 
   apache-with-sql-injection-postgres.test:
+    <<: [*net-test-fixture]
     build:
       dockerfile: test/images/php-postgres/Dockerfile
     command: systemctl start apache2.service
     volumes:
       - ./test/data/sql_injection_postgres/:/var/www/html/
-    networks: *net-test-fixture
 
   apache-with-sql-injection-mysql.test:
+    <<: [*net-test-fixture]
     build:
       dockerfile: test/images/php-mysql/Dockerfile
     command: systemctl start apache2.service
     volumes:
       - ./test/data/sql_injection_mysql/:/var/www/html/
-    networks: *net-test-fixture
 
   test-nginx-with-sni-tls:
+    <<: [*net-test-nginx-sni]
     build:
       context: test/images/nginx-with-sni-tls
       dockerfile: Dockerfile
-    networks: *net-test-nginx-sni
 
   test-grafana:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: grafana/grafana:latest
     environment:
       - GF_SECURITY_ADMIN_USER=admin
@@ -497,7 +534,7 @@ services:
       retries: 12
       start_period: 60s
   test-nginx-basic-auth:
-    networks: *net-test-fixture
+    <<: [*net-test-fixture]
     image: nginx:latest
     volumes:
       - ./test/data/admin_panel_login_bruter_basic_auth/default.conf:/etc/nginx/conf.d/default.conf

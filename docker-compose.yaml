@@ -7,7 +7,8 @@ networks:
   egress: {}
   karton-egress:
     driver_opts:
-      com.docker.network.bridge.name: artemis-out
+      # Linux bridge names are limited to 15 bytes (15 ASCII characters).
+      com.docker.network.bridge.name: karton-egress
       # Service-to-service traffic belongs on backend.
       com.docker.network.bridge.enable_icc: "false"
 

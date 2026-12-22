@@ -4,12 +4,12 @@ flush table inet artemis_karton
 table inet artemis_karton {
     chain input {
         type filter hook input priority filter - 1; policy accept;
-        iifname "artemis-out" drop
+        iifname "karton-egress" drop
     }
 
     chain forward {
         type filter hook forward priority filter - 1; policy accept;
-        iifname "artemis-out" jump egress
+        iifname "karton-egress" jump egress
     }
 
     chain egress {

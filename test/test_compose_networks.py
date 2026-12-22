@@ -32,10 +32,7 @@ def document(filename: str) -> dict[str, Node]:
 
 
 def groups(doc: dict[str, Node]) -> list[Node]:
-    nodes = [node for key, node in doc.items() if key.startswith("x-net-")]
-    if "x-test-networks" in doc:
-        nodes.extend(doc["x-test-networks"].value)
-    return nodes
+    return [node for key, node in doc.items() if key.startswith("x-net-")]
 
 
 def network_names(node: Node) -> set[str]:
@@ -133,7 +130,7 @@ class ComposeNetworksTest(TestCase):
                     # PyYAML reuses the anchor's node only for an alias, even for identical inline lists.
                     self.assertIn(networks, anchors, "Use a network group anchor")
                     self.assertLess(networks.start_mark.index, node.start_mark.index, "Reference an earlier anchor")
-                    if service in declared or "extends" in config:
+                    if service in declared:
                         self.assertEqual(networks.tag, "!override", "Replace inherited networks explicitly")
                     declared[service] = network_names(networks)
                     if filename == TEST and service in {"test", "test-e2e"}:

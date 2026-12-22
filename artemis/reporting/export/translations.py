@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from babel.messages.plurals import get_plural
 from jinja2 import Environment
 
 from artemis.reporting.base.language import Language
@@ -20,8 +21,8 @@ class TranslationRaiseException(gettext.GNUTranslations):
         def gettext(self, message: str) -> str:
             raise TranslationNotFoundException(f"Unable to translate '{message}'")
 
-        def ngettext(self, *args: Any) -> Any:
-            raise NotImplementedError()
+        def ngettext(self, msgid1: str, msgid2: str, n: int) -> str:
+            raise TranslationNotFoundException(f"Unable to translate '{msgid1 if n == 1 else msgid2}'")
 
         def pgettext(self, *args: Any) -> Any:
             raise NotImplementedError()
@@ -39,7 +40,7 @@ class TranslationRaiseException(gettext.GNUTranslations):
         return message_translated
 
     def ngettext(self, *args: Any) -> Any:
-        raise NotImplementedError()
+        return super().ngettext(*args)
 
     def pgettext(self, *args: Any) -> Any:
         raise NotImplementedError()
@@ -59,7 +60,21 @@ def install_translations(
 
     We do this as late as possible in order to allow the user to mount additional files as Docker volumes.
     """
+    plural = get_plural(language.value)
     with open(save_translations_to, "w") as all_translations_file:
+        # The module .po files have no catalog header, so without this header
+        # pybabel compile assumes the default two-form English plural rule and
+        # drops languages that use more forms (for example Polish uses three).
+        all_translations_file.write(
+            'msgid ""\n'
+            'msgstr ""\n'
+            f'"Language: {language.value}\\n"\n'
+            '"MIME-Version: 1.0\\n"\n'
+            '"Content-Type: text/plain; charset=UTF-8\\n"\n'
+            '"Content-Transfer-Encoding: 8bit\\n"\n'
+            f'"Plural-Forms: {plural.plural_forms}\\n"\n'
+            "\n"
+        )
         for translation_path in Path(__file__).parents[1].glob(f"**/{language.value}/**/*.po"):
             with open(translation_path, "r") as translation_file:
                 all_translations_file.write(translation_file.read() + "\n")

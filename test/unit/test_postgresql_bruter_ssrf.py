@@ -43,7 +43,7 @@ class PostgreSQLBruterSSRFProtectionTest(unittest.TestCase):
 
         connect.assert_not_called()
         module.save_task_result.assert_called_once_with(
-            task=task, status=TaskStatus.OK, status_reason="Not scanned due to SSRF protection"
+            task=task, status=TaskStatus.ERROR, status_reason="Not scanned due to SSRF protection"
         )
 
     def test_unresolvable_host_is_not_scanned(self) -> None:

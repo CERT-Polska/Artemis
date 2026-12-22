@@ -1,38 +1,52 @@
-# Workers need access to fixtures only during E2E tests.
-# Replace the entire group on each service so Compose cannot merge in extra networks.
-x-net-backend: &net-backend
-  networks: !override [backend]
-  depends_on: &backend-checks
-    check-backend: {condition: service_completed_successfully}
-x-net-backend-egress: &net-backend-egress
-  networks: !override [backend, egress]
-  depends_on:
-    check-backend-egress: {condition: service_completed_successfully}
-x-net-karton-test: &net-karton-test
-  networks: !override [backend, karton-egress, test_targets]
-  depends_on:
-    check-karton: {condition: service_completed_successfully}
-
 x-artemis-build:
   &artemis-build
   build:
      context: .
      dockerfile: docker/Dockerfile
 
+x-test-redis-ready: &test-redis-ready
+  test-redis: {condition: service_healthy}
+
+# Workers need access to fixtures only during E2E tests.
+# Replace the entire group on each service so Compose cannot merge in extra networks.
+x-net-backend: &net-backend
+  networks: &backend-networks !override [backend]
+  depends_on: *test-redis-ready
+x-net-backend-egress: &net-backend-egress
+  networks: &backend-egress-networks !override [backend, egress]
+  depends_on: *test-redis-ready
+x-net-karton-test: &net-karton-test
+  networks: &karton-test-networks !override [backend, karton-egress, test_targets]
+  depends_on: *test-redis-ready
+
 services:
-  check-karton:
-    <<: [*net-karton-test]
+  check-firewall-backend:
+    networks: *backend-networks
+
+  check-firewall-backend-egress:
+    networks: *backend-egress-networks
+
+  check-firewall-karton:
+    networks: *karton-test-networks
     depends_on:
       test-grafana: {condition: service_healthy}
     command: [karton-test]
 
+  # Services don't check the firewall themselves at runtime. They depend on Redis.
+  # Both Redis instances must wait for all production and test firewall checks to pass.
+  redis:
+    depends_on:
+      check-firewall-test-fixture: {condition: service_completed_successfully}
+      check-firewall-test-runner: {condition: service_completed_successfully}
+
+  test-redis:
+    depends_on:
+      check-firewall-backend-egress: {condition: service_completed_successfully}
+      check-firewall-karton: {condition: service_completed_successfully}
+
   recover-started-tasks:
     <<: [*net-backend]
     env_file: env.test
-    depends_on:
-      <<: *backend-checks
-      test-redis:
-        condition: service_healthy
 
   web:
     <<: [*net-backend-egress]

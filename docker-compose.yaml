@@ -12,19 +12,6 @@ networks:
       # Service-to-service traffic belongs on backend.
       com.docker.network.bridge.enable_icc: "false"
 
-x-net-backend: &net-backend
-  networks: [backend]
-  depends_on: &backend-checks
-    check-backend: {condition: service_completed_successfully}
-x-net-backend-egress: &net-backend-egress
-  networks: [backend, egress]
-  depends_on:
-    check-backend-egress: {condition: service_completed_successfully}
-x-net-karton: &net-karton
-  networks: [backend, karton-egress]
-  depends_on:
-    check-karton: {condition: service_completed_successfully}
-
 x-artemis-build-or-image:
   &artemis-build-or-image
   image: "${ARTEMIS_BUILD_IMAGE:-certpl/artemis:latest}"
@@ -52,28 +39,45 @@ x-firewall-check: &firewall-check
   volumes:
     - ./docker/check_firewall.py:/opt/check_firewall.py:ro
 
-services:
-  check-backend:
-    <<: [*net-backend, *firewall-check]
-    depends_on: {}
-    command: [backend]  # Pass 'backend' as an argument to check_firewall.
+# Services don't check the firewall themselves at runtime. They depend on Redis,
+# which starts only after all firewall checks pass.
+x-redis-ready: &redis-ready
+  redis: {condition: service_healthy}
 
-  check-backend-egress:
-    <<: [*net-backend-egress, *firewall-check]
-    depends_on:
-      redis: {condition: service_healthy}
+x-net-backend: &net-backend
+  networks: &backend-networks [backend]
+  depends_on: *redis-ready
+x-net-backend-egress: &net-backend-egress
+  networks: &backend-egress-networks [backend, egress]
+  depends_on: *redis-ready
+x-net-karton: &net-karton
+  networks: &karton-networks [backend, karton-egress]
+  depends_on: *redis-ready
+
+services:
+  check-firewall-backend:
+    <<: *firewall-check
+    networks: *backend-networks
+    command: [backend]
+
+  check-firewall-backend-egress:
+    <<: *firewall-check
+    networks: *backend-egress-networks
     env_file: .env
     command: [backend-egress]
 
-  check-karton:
-    <<: [*net-karton, *firewall-check]
-    depends_on:
-      redis: {condition: service_healthy}
+  check-firewall-karton:
+    <<: *firewall-check
+    networks: *karton-networks
     env_file: .env
     command: [karton]
 
   redis:
     <<: [*net-backend, *logging]
+    depends_on:
+      check-firewall-backend: {condition: service_completed_successfully}
+      check-firewall-backend-egress: {condition: service_completed_successfully}
+      check-firewall-karton: {condition: service_completed_successfully}
     # Valkey (BSD-licensed Redis fork) - the service keeps the "redis" name so that hostnames and volumes stay unchanged
     image: valkey/valkey:9.2.2
     command: valkey-server --io-threads 4
@@ -452,10 +456,6 @@ services:
   recover-started-tasks:
     <<: [*net-backend, *logging, *artemis-build-or-image]
     restart: "no"
-    depends_on:
-      <<: *backend-checks
-      redis:
-        condition: service_healthy
     env_file: .env
     entrypoint: ["python3", "-m", "artemis.recover_started_tasks"]
 

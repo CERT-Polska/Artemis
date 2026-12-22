@@ -18,7 +18,7 @@ repos:
   - id: isort
     name: isort (python)
 - repo: https://github.com/pre-commit/mirrors-mypy
-  rev: v2.4.0
+  rev: v2.5.0
   hooks:
   - id: mypy
     args: [--strict]

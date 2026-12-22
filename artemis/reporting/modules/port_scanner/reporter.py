@@ -11,6 +11,8 @@ from artemis.reporting.base.reporter import Reporter
 from artemis.reporting.base.templating import ReportEmailTemplateFragment
 from artemis.reporting.utils import get_top_level_target
 
+KNOWN_FALSE_POSITIVES = frozenset(("111", service) for service in ("rdp", "vnc"))
+
 
 class PortScannerReporter(Reporter):
     OPEN_PORT_REMOTE_DESKTOP = ReportType("open_port_remote_desktop")
@@ -19,7 +21,12 @@ class PortScannerReporter(Reporter):
     OPEN_PORT_TELNET = ReportType("open_port_telnet")
 
     @staticmethod
-    def create_reports(task_result: Dict[str, Any], language: Language) -> List[Report]:
+    def create_reports(
+        task_result: Dict[str, Any],
+        language: Language,
+        *,
+        false_positives: frozenset[tuple[str, str]] = KNOWN_FALSE_POSITIVES,
+    ) -> List[Report]:
         if task_result["headers"]["receiver"] != "port_scanner":
             return []
 
@@ -32,6 +39,9 @@ class PortScannerReporter(Reporter):
 
             for port, port_data in data.items():
                 service = port_data["service"].lower()
+                if (str(port), service) in false_positives:
+                    continue
+
                 if service in ["telnet"]:
                     result.append(
                         Report(
@@ -72,9 +82,6 @@ class PortScannerReporter(Reporter):
                         )
                     )
                 if service in ["rdp", "vnc"]:
-                    if int(port) == 111:
-                        continue  # RDPs on this port are false positives
-
                     result.append(
                         Report(
                             top_level_target=get_top_level_target(task_result),
@@ -107,7 +114,11 @@ class PortScannerReporter(Reporter):
         ]
 
     @staticmethod
-    def get_assets(task_result: Dict[str, Any]) -> List[Asset]:
+    def get_assets(
+        task_result: dict[str, Any],
+        *,
+        false_positives: frozenset[tuple[str, str]] = KNOWN_FALSE_POSITIVES,
+    ) -> list[Asset]:
         if task_result["headers"]["receiver"] != "port_scanner":
             return []
 
@@ -131,9 +142,7 @@ class PortScannerReporter(Reporter):
                     )
                 )
                 # Web technologies come from webapp_identifier.
-                if service not in {"", "unknown", "n/a", "http", "https"} and not (
-                    service in {"rdp", "vnc"} and port == "111"
-                ):
+                if service not in {"", "unknown", "n/a", "http", "https"} and (port, service) not in false_positives:
                     result.append(
                         Asset(asset_type=AssetType.TECHNOLOGY, name=host + ":" + port, additional_type=service)
                     )

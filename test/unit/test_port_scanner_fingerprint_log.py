@@ -1,0 +1,44 @@
+import json
+import subprocess
+import unittest
+from typing import Any, Callable, List
+from unittest.mock import MagicMock, patch
+
+from artemis.config import Config
+from artemis.modules.port_scanner import PortScanner
+
+
+class TestPortScannerFingerprintLog(unittest.TestCase):
+    @patch.object(Config.Modules.PortScanner, "ADD_PORTS_FROM_SHODAN_INTERNETDB", False)
+    @patch("artemis.modules.port_scanner.check_output_log_on_error")
+    @patch("artemis.modules.port_scanner.subprocess.Popen")
+    def test_failed_fingerprint_logs_the_failed_port(self, mock_popen: MagicMock, mock_fingerprintx: MagicMock) -> None:
+        """When fingerprinting one of several ports fails, the log names that port, not the last naabu line."""
+        mock_process = MagicMock()
+        mock_process.communicate.return_value = (b"8.8.8.8:22\n8.8.8.8:80\n", b"")
+        mock_process.returncode = 0
+        mock_popen.return_value = mock_process
+
+        def fingerprintx(command: List[str], logger: Any, input: bytes) -> bytes:
+            if input == b"8.8.8.8:22":
+                raise subprocess.CalledProcessError(1, command)
+            return json.dumps({"port": 80, "tls": False, "protocol": "http"}).encode()
+
+        mock_fingerprintx.side_effect = fingerprintx
+
+        scanner = MagicMock()
+        scanner.cache.get.return_value = None
+        scanner.requests_per_second_for_current_tasks = 0
+        scanner.PortResult = PortScanner.PortResult
+
+        def throttle_request(f: Callable[[], Any]) -> Any:
+            return f()
+
+        scanner.throttle_request.side_effect = throttle_request
+
+        result = PortScanner._scan(scanner, ["8.8.8.8"])
+
+        scanner.log.exception.assert_called_once()
+        message, *args = scanner.log.exception.call_args.args
+        self.assertEqual(message % tuple(args), "Unable to fingerprint 8.8.8.8:22")
+        self.assertEqual(list(result["8.8.8.8"].keys()), ["80"])

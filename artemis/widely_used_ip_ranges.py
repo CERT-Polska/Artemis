@@ -6,7 +6,7 @@ from typing import Any
 
 import requests
 
-from artemis import utils
+from artemis import ip_utils, utils
 from artemis.config import Config
 
 logger = utils.build_logger(__name__)
@@ -109,8 +109,8 @@ def get_custom_ips() -> list[Any]:
     hosts = Config.Miscellaneous.CUSTOM_WIDELY_USED_HOSTS
     result = []
     for host in hosts:
-        if is_ip_address(host):
-            result.append(host)
+        if ip_utils.is_ip_address(host):
+            result.append(ipaddress.ip_network(host + "/32"))
         else:
             try:
                 result.append(ipaddress.ip_network(socket.gethostbyname(host) + "/32"))

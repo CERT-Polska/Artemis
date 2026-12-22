@@ -16,7 +16,6 @@ from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
 from artemis.module_base import ArtemisBase
 from artemis.password_utils import get_passwords, username_passwords
-from artemis.ssrf import ssrf_fence
 from artemis.task_utils import get_target_url
 
 
@@ -146,18 +145,11 @@ class AdminPanelLoginBruter(ArtemisBase):
 
         for payload in payloads:
             try:
-                # http_requests takes no json= argument, so session.post is called directly here, under
-                # the same ssrf_fence() that http_requests uses. The fence is per thread and
-                # throttle_request runs the request in the calling thread.
-                with ssrf_fence():
-                    post_response = self.throttle_request(
-                        lambda: session.post(
-                            login_url,
-                            json=payload,
-                            timeout=Config.Limits.REQUEST_TIMEOUT_SECONDS,
-                            verify=False,
-                        )
+                post_response = self.throttle_request(
+                    lambda: http_requests.request(
+                        "post", login_url, session=session, json_body=payload, logger=self.log
                     )
+                )
                 if post_response is None:
                     continue
 

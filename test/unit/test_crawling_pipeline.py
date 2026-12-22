@@ -186,9 +186,9 @@ class TestCrawlAndFilter(unittest.TestCase):
 
 class CrawlAndFilterIntegrationTest(unittest.TestCase):
     """Real integration test: runs the full pipeline (Katana + uro + Redis cache)
-    against a live test container reached via a .local network alias."""
+    against a live test container."""
 
-    target = "http://test-apache-with-sql-injection-postgres.local/"
+    target = "http://apache-with-sql-injection-postgres.test/"
 
     def setUp(self) -> None:
         key = _cache_key(_normalize_url(self.target))

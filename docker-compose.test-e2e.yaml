@@ -1,29 +1,8 @@
-# Network groups duplicated from docker-compose.yaml because YAML anchors are file-local.
+# Workers need access to fixtures only during E2E tests.
 # Replace the entire group on each service so Compose cannot merge in extra networks.
 x-net-backend: &net-backend !override [backend]
 x-net-backend-egress: &net-backend-egress !override [backend, egress]
-x-net-karton: &net-karton !override [backend, karton-egress, test_targets]
-
-x-test-networks:
-  - &test-runner [backend, egress, test_targets]
-  - &test-fixture [test_targets]
-  # Compose stores DNS aliases on the network attachment.
-  - &net-test-target-alias-dast {test_targets: {aliases: [test-dast-vuln-app.local]}}
-  - &net-test-target-alias-redirect-reflect {test_targets: {aliases: [test-redirect-reflect-app.local]}}
-  - &net-test-target-alias-apache-config {test_targets: {aliases: [test-service-with-exposed-apache-config.local]}}
-  - &net-test-target-alias-mock-cve-2020-28976 {test_targets: {aliases: [test-php-mock-CVE-2020-28976.local]}}
-  - &net-test-target-alias-mock-nvd {test_targets: {aliases: [test-mock-nvd.local]}}
-  - &net-test-target-alias-xss-subpage {test_targets: {aliases: [test-php-xss-but-not-on-homepage.local]}}
-  - &net-test-target-alias-xss-second-param {test_targets: {aliases: [test-php-xss-requiring-second-param.local]}}
-  - &net-test-target-alias-open-redirect {test_targets: {aliases: [test-php-open-redirect-in-site-param.local]}}
-  - &net-test-target-alias-static-redirect {test_targets: {aliases: [test-static-redirect-to-example-com.local]}}
-  - &net-test-target-alias-trailing-slash-redirect {test_targets: {aliases: [test-php-trailing-slash-open-redirect.local]}}
-  - &net-test-target-alias-lfi-rce {test_targets: {aliases: [test-apache-with-lfi-and-rce.local]}}
-  - &net-test-target-alias-command-injection {test_targets: {aliases: [test-apache-with-command-injection.local]}}
-  - &net-test-target-alias-sql-injection-postgres {test_targets: {aliases: [test-apache-with-sql-injection-postgres.local]}}
-  - &net-test-target-alias-sql-injection-mysql {test_targets: {aliases: [test-apache-with-sql-injection-mysql.local]}}
-  # A name this nginx doesn't serve over TLS, like a domain without a certificate on a shared hosting server
-  - &net-test-target-alias-nginx-sni {test_targets: {aliases: [test-nginx-with-sni-tls-other-name]}}
+x-net-karton-test: &net-karton-test !override [backend, karton-egress, test_targets]
 
 x-artemis-build:
   &artemis-build
@@ -33,6 +12,7 @@ x-artemis-build:
 
 services:
   recover-started-tasks:
+    networks: *net-backend
     env_file: env.test
     depends_on:
       test-redis:
@@ -54,9 +34,45 @@ services:
     networks: *net-backend-egress
     env_file: env.test
 
+  karton-admin_panel_login_bruter: {networks: *net-karton-test}
+  karton-cve_lookup: {networks: *net-karton-test}
+  karton-dangling-dns-detector: {networks: *net-karton-test}
+  karton-device_identifier: {networks: *net-karton-test}
+  karton-directory_index: {networks: *net-karton-test}
+  karton-dns_scanner: {networks: *net-karton-test}
+  karton-domain_expiration_scanner: {networks: *net-karton-test}
+  karton-drupal_scanner: {networks: *net-karton-test}
+  karton-example: {networks: *net-karton-test}
+  karton-humble: {networks: *net-karton-test}
+  karton-identifier: {networks: *net-karton-test}
+  karton-ip_lookup: {networks: *net-karton-test}
+  karton-joomla_extensions: {networks: *net-karton-test}
+  karton-joomla_scanner: {networks: *net-karton-test}
+  karton-logger: {networks: *net-karton-test}
+  karton-mysql_bruter: {networks: *net-karton-test}
+  karton-ntlm_recon: {networks: *net-karton-test}
+  karton-nuclei: {networks: *net-karton-test}
+  karton-nuclei-router: {networks: *net-karton-test}
+  karton-postgresql_bruter: {networks: *net-karton-test}
+  karton-removed_domain_existing_vhost: {networks: *net-karton-test}
+  karton-reverse_dns: {networks: *net-karton-test}
+  karton-robots: {networks: *net-karton-test}
+  karton-scripts_unregistered_domains: {networks: *net-karton-test}
+  karton-shodan_vulns: {networks: *net-karton-test}
+  karton-command_injection_detector: {networks: *net-karton-test}
+  karton-orm_injection_detector: {networks: *net-karton-test}
+  karton-ssh_bad_keys: {networks: *net-karton-test}
+  karton-ssh_bruter: {networks: *net-karton-test}
+  karton-subdomain_enumeration: {networks: *net-karton-test}
+  karton-vcs: {networks: *net-karton-test}
+  karton-wordpress_bruter: {networks: *net-karton-test}
+  karton-wordpress_plugins: {networks: *net-karton-test}
+  karton-wp_scanner: {networks: *net-karton-test}
+  karton-lfi_detector: {networks: *net-karton-test}
+
   karton-bruter:
     <<: *artemis-build
-    networks: *net-karton
+    networks: *net-karton-test
     env_file: env.test
     environment:
       REQUESTS_PER_SECOND: 20
@@ -64,22 +80,22 @@ services:
 
   karton-classifier:
     <<: *artemis-build
-    networks: *net-karton
+    networks: *net-karton-test
     env_file: env.test
 
   karton-ftp_bruter:
     <<: *artemis-build
-    networks: *net-karton
+    networks: *net-karton-test
     env_file: env.test
 
   karton-mail_dns_scanner:
     <<: *artemis-build
-    networks: *net-karton
+    networks: *net-karton-test
     env_file: env.test
 
   karton-port_scanner:
     <<: *artemis-build
-    networks: *net-karton
+    networks: *net-karton-test
     env_file: env.test
     environment:
         SCANNING_PACKETS_PER_SECOND: 5
@@ -87,7 +103,7 @@ services:
 
   karton-sql_injection_detector:
     <<: *artemis-build
-    networks: *net-karton
+    networks: *net-karton-test
     env_file: env.test
     environment:
       SQL_INJECTION_STOP_ON_FIRST_MATCH: "false"

@@ -15,6 +15,7 @@ NETWORKS = {"backend", "egress", "karton-egress", "test_targets"}
 ALLOWED_GROUPS = (
     {"backend"},
     {"backend", "egress"},
+    {"backend", "karton-egress"},
     {"backend", "karton-egress", "test_targets"},
     {"backend", "egress", "test_targets"},
     {"test_targets"},
@@ -45,7 +46,7 @@ def network_names(node: Node) -> set[str]:
 
 class ComposeNetworksTest(TestCase):
     def test_network_definitions(self) -> None:
-        self.assertEqual(set(fields(document(BASE)["networks"])), NETWORKS)
+        self.assertEqual(set(fields(document(BASE)["networks"])), NETWORKS - {"test_targets"})
         for filename in (TEST, E2E):
             with self.subTest(file=filename):
                 doc = document(filename)
@@ -91,14 +92,16 @@ class ComposeNetworksTest(TestCase):
         return result
 
     def test_shared_network_anchors(self) -> None:
-        canonical = self.network_anchors(BASE)
-        for filename in (TEST, E2E):
+        shared: dict[str, dict[str, list[str]]] = {}
+        for filename in COMPOSE_FILES:
             with self.subTest(file=filename):
-                anchors = self.network_anchors(filename)
-                self.assertEqual(set(anchors), set(canonical))
-                self.assertEqual(anchors, canonical)
+                for name, networks in self.network_anchors(filename).items():
+                    if name in shared:
+                        self.assertEqual(networks, shared[name], name)
+                    shared[name] = networks
 
     def test_karton_egress(self) -> None:
+        workers: dict[str, set[str]] = {BASE: set(), E2E: set()}
         for filename in (BASE, E2E):
             doc = document(filename)
             for service, node in fields(doc["services"]).items():
@@ -107,9 +110,15 @@ class ComposeNetworksTest(TestCase):
                     if service in {"karton-system", "karton-dashboard"}:
                         self.assertEqual(networks, {"backend"})
                     elif service.startswith("karton-"):
-                        self.assertEqual(networks, {"backend", "karton-egress", "test_targets"})
+                        workers[filename].add(service)
+                        if filename == BASE:
+                            self.assertEqual(networks, {"backend", "karton-egress"})
+                        else:
+                            self.assertEqual(networks, {"backend", "karton-egress", "test_targets"})
                     else:
                         self.assertTrue(networks.isdisjoint({"karton-egress", "test_targets"}))
+
+        self.assertEqual(workers[BASE], workers[E2E])
 
     def test_explicit_network_groups(self) -> None:
         declared: dict[str, set[str]] = {}

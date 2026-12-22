@@ -10,37 +10,10 @@ networks:
       com.docker.network.bridge.name: artemis-out
       # Service-to-service traffic belongs on backend.
       com.docker.network.bridge.enable_icc: "false"
-  # Workers always join this bridge. Only tests start fixtures on it.
-  test_targets:
-    internal: true
-    driver_opts:
-      com.docker.network.bridge.gateway_mode_ipv4: isolated
 
-# Keep the copies in docker-compose.test.yaml and docker-compose.test-e2e.yaml in sync.
 x-net-backend: &net-backend [backend]
 x-net-backend-egress: &net-backend-egress [backend, egress]
-x-net-karton: &net-karton [backend, karton-egress, test_targets]
-
-x-test-networks:
-  - &test-runner [backend, egress, test_targets]
-  - &test-fixture [test_targets]
-  # Compose stores DNS aliases on the network attachment.
-  - &net-test-target-alias-dast {test_targets: {aliases: [test-dast-vuln-app.local]}}
-  - &net-test-target-alias-redirect-reflect {test_targets: {aliases: [test-redirect-reflect-app.local]}}
-  - &net-test-target-alias-apache-config {test_targets: {aliases: [test-service-with-exposed-apache-config.local]}}
-  - &net-test-target-alias-mock-cve-2020-28976 {test_targets: {aliases: [test-php-mock-CVE-2020-28976.local]}}
-  - &net-test-target-alias-mock-nvd {test_targets: {aliases: [test-mock-nvd.local]}}
-  - &net-test-target-alias-xss-subpage {test_targets: {aliases: [test-php-xss-but-not-on-homepage.local]}}
-  - &net-test-target-alias-xss-second-param {test_targets: {aliases: [test-php-xss-requiring-second-param.local]}}
-  - &net-test-target-alias-open-redirect {test_targets: {aliases: [test-php-open-redirect-in-site-param.local]}}
-  - &net-test-target-alias-static-redirect {test_targets: {aliases: [test-static-redirect-to-example-com.local]}}
-  - &net-test-target-alias-trailing-slash-redirect {test_targets: {aliases: [test-php-trailing-slash-open-redirect.local]}}
-  - &net-test-target-alias-lfi-rce {test_targets: {aliases: [test-apache-with-lfi-and-rce.local]}}
-  - &net-test-target-alias-command-injection {test_targets: {aliases: [test-apache-with-command-injection.local]}}
-  - &net-test-target-alias-sql-injection-postgres {test_targets: {aliases: [test-apache-with-sql-injection-postgres.local]}}
-  - &net-test-target-alias-sql-injection-mysql {test_targets: {aliases: [test-apache-with-sql-injection-mysql.local]}}
-  # A name this nginx doesn't serve over TLS, like a domain without a certificate on a shared hosting server
-  - &net-test-target-alias-nginx-sni {test_targets: {aliases: [test-nginx-with-sni-tls-other-name]}}
+x-net-karton: &net-karton [backend, karton-egress]
 
 x-artemis-build-or-image:
   &artemis-build-or-image
@@ -489,7 +462,7 @@ services:
   recover-started-tasks:
     <<: [*logging, *artemis-build-or-image]
     restart: "no"
-    networks: [backend]
+    networks: *net-backend
     depends_on:
       redis:
         condition: service_healthy

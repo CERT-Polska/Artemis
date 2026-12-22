@@ -14,29 +14,12 @@ networks:
 
 # Network groups duplicated from docker-compose.yaml because YAML anchors are file-local.
 x-net-backend: &net-backend !override [backend]
-x-net-backend-egress: &net-backend-egress [backend, egress]
-x-net-karton: &net-karton [backend, karton-egress, test_targets]
 
 x-test-networks:
   - &test-runner [backend, egress, test_targets]
   - &test-fixture [test_targets]
-  # Compose stores DNS aliases on the network attachment.
-  - &net-test-target-alias-dast {test_targets: {aliases: [test-dast-vuln-app.local]}}
-  - &net-test-target-alias-redirect-reflect {test_targets: {aliases: [test-redirect-reflect-app.local]}}
-  - &net-test-target-alias-apache-config {test_targets: {aliases: [test-service-with-exposed-apache-config.local]}}
-  - &net-test-target-alias-mock-cve-2020-28976 {test_targets: {aliases: [test-php-mock-CVE-2020-28976.local]}}
-  - &net-test-target-alias-mock-nvd {test_targets: {aliases: [test-mock-nvd.local]}}
-  - &net-test-target-alias-xss-subpage {test_targets: {aliases: [test-php-xss-but-not-on-homepage.local]}}
-  - &net-test-target-alias-xss-second-param {test_targets: {aliases: [test-php-xss-requiring-second-param.local]}}
-  - &net-test-target-alias-open-redirect {test_targets: {aliases: [test-php-open-redirect-in-site-param.local]}}
-  - &net-test-target-alias-static-redirect {test_targets: {aliases: [test-static-redirect-to-example-com.local]}}
-  - &net-test-target-alias-trailing-slash-redirect {test_targets: {aliases: [test-php-trailing-slash-open-redirect.local]}}
-  - &net-test-target-alias-lfi-rce {test_targets: {aliases: [test-apache-with-lfi-and-rce.local]}}
-  - &net-test-target-alias-command-injection {test_targets: {aliases: [test-apache-with-command-injection.local]}}
-  - &net-test-target-alias-sql-injection-postgres {test_targets: {aliases: [test-apache-with-sql-injection-postgres.local]}}
-  - &net-test-target-alias-sql-injection-mysql {test_targets: {aliases: [test-apache-with-sql-injection-mysql.local]}}
   # A name this nginx doesn't serve over TLS, like a domain without a certificate on a shared hosting server
-  - &net-test-target-alias-nginx-sni {test_targets: {aliases: [test-nginx-with-sni-tls-other-name]}}
+  - &test-nginx-sni {test_targets: {aliases: [test-nginx-with-sni-tls-other-name]}}
 
 services:
   test-e2e:
@@ -83,7 +66,7 @@ services:
 
       # Point cve_lookup at the local mock NVD service so its integration test exercises the real
       # HTTP path without hitting (and being throttled by) the live NVD API.
-      CVE_LOOKUP_NVD_API_URL: http://test-mock-nvd.local/
+      CVE_LOOKUP_NVD_API_URL: http://mock-nvd.test/
       CVE_LOOKUP_NVD_REQUESTS_PER_SECOND: 100
 
       # Point the CPE lookups at a small stand-in dictionary (mounted with the rest of ./test/), so that
@@ -138,21 +121,21 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: root
 
-  test-dast-vuln-app:
+  dast-vuln-app.test:
     build:
       context: .
       dockerfile: test/data/dast_vuln_app/Dockerfile
     volumes:
       - ./test/data/dast_vuln_app/:/app/
-    networks: *net-test-target-alias-dast
+    networks: *test-fixture
 
-  test-redirect-reflect-app:
+  redirect-reflect-app.test:
     build:
       context: .
       dockerfile: test/data/redirect_reflect_app/Dockerfile
     volumes:
       - ./test/data/redirect_reflect_app/:/app/
-    networks: *net-test-target-alias-redirect-reflect
+    networks: *test-fixture
 
   test-flask-vulnerable-api:
     networks: *test-fixture
@@ -162,11 +145,11 @@ services:
     volumes:
       - ./test/data/flask_vulnerable_api/:/app/
 
-  test-service-with-exposed-apache-config:
+  service-with-exposed-apache-config.test:
     image: php:7.4-apache
     volumes:
       - ./test/data/exposed_apache_config/:/var/www/html/
-    networks: *net-test-target-alias-apache-config
+    networks: *test-fixture
 
   test-service-with-bruteable-files:
     networks: *test-fixture
@@ -247,17 +230,17 @@ services:
     volumes:
       - ./test/data/php_autocomplete_login/:/var/www/html/
 
-  test-php-mock-CVE-2020-28976:
+  php-mock-CVE-2020-28976.test:
     image: php:8.0-apache
     volumes:
       - ./test/data/mock_CVE-2020-28976/:/var/www/html/
-    networks: *net-test-target-alias-mock-cve-2020-28976
+    networks: *test-fixture
 
-  test-mock-nvd:
+  mock-nvd.test:
     image: php:8.0-apache
     volumes:
       - ./test/data/mock_nvd/:/var/www/html/
-    networks: *net-test-target-alias-mock-nvd
+    networks: *test-fixture
 
   test-php-rate-limited:
     networks: *test-fixture
@@ -271,36 +254,36 @@ services:
     volumes:
       - ./test/data/php_rate_limited_discovery/:/var/www/html/
 
-  test-php-xss-but-not-on-homepage:
+  php-xss-but-not-on-homepage.test:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_xss_but_not_on_homepage/:/var/www/html/
-    networks: *net-test-target-alias-xss-subpage
+    networks: *test-fixture
 
-  test-php-xss-requiring-second-param:
+  php-xss-requiring-second-param.test:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_xss_requiring_second_param/:/var/www/html/
-    networks: *net-test-target-alias-xss-second-param
+    networks: *test-fixture
 
-  test-php-open-redirect-in-site-param:
+  php-open-redirect-in-site-param.test:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_open_redirect_in_site_param/:/var/www/html/
-    networks: *net-test-target-alias-open-redirect
+    networks: *test-fixture
 
-  test-static-redirect-to-example-com:
+  static-redirect-to-example-com.test:
     image: nginx:latest
     volumes:
       - ./test/data/static_redirect_to_example_com/default.conf:/etc/nginx/conf.d/default.conf
-    networks: *net-test-target-alias-static-redirect
+    networks: *test-fixture
 
-  test-php-trailing-slash-open-redirect:
+  php-trailing-slash-open-redirect.test:
     image: php:8.0-apache
     volumes:
       - ./test/data/php_trailing_slash_open_redirect/:/var/www/html/
       - ./test/data/php_trailing_slash_open_redirect/front-controller.conf:/etc/apache2/conf-enabled/front-controller.conf
-    networks: *net-test-target-alias-trailing-slash-redirect
+    networks: *test-fixture
 
   test-ftp-server-with-easy-password:
     networks: *test-fixture
@@ -459,17 +442,17 @@ services:
     volumes:
       - ./test/reporting/data/bruteable_files/htpasswd/:/var/www/html/
 
-  test-apache-with-lfi-and-rce:
+  apache-with-lfi-and-rce.test:
     image: php:7.4-apache
     volumes:
       - ./test/data/lfi-rce/:/var/www/html/
-    networks: *net-test-target-alias-lfi-rce
+    networks: *test-fixture
 
-  test-apache-with-command-injection:
+  apache-with-command-injection.test:
     image: php:7.4-apache
     volumes:
       - ./test/data/command_injection/:/var/www/html/
-    networks: *net-test-target-alias-command-injection
+    networks: *test-fixture
 
   test-django-with-orm-injection:
     networks: *test-fixture
@@ -478,27 +461,27 @@ services:
       dockerfile: Dockerfile
     restart: on-failure
 
-  test-apache-with-sql-injection-postgres:
+  apache-with-sql-injection-postgres.test:
     build:
       dockerfile: test/images/php-postgres/Dockerfile
     command: systemctl start apache2.service
     volumes:
       - ./test/data/sql_injection_postgres/:/var/www/html/
-    networks: *net-test-target-alias-sql-injection-postgres
+    networks: *test-fixture
 
-  test-apache-with-sql-injection-mysql:
+  apache-with-sql-injection-mysql.test:
     build:
       dockerfile: test/images/php-mysql/Dockerfile
     command: systemctl start apache2.service
     volumes:
       - ./test/data/sql_injection_mysql/:/var/www/html/
-    networks: *net-test-target-alias-sql-injection-mysql
+    networks: *test-fixture
 
   test-nginx-with-sni-tls:
     build:
       context: test/images/nginx-with-sni-tls
       dockerfile: Dockerfile
-    networks: *net-test-target-alias-nginx-sni
+    networks: *test-nginx-sni
 
   test-grafana:
     networks: *test-fixture

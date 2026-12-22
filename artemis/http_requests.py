@@ -115,6 +115,7 @@ def request(
     timeout: Optional[float] = None,
     *,
     logger: Optional[logging.Logger] = None,
+    json_body: Optional[Any] = None,
     **kwargs: Any,
 ) -> HTTPResponse:
     if "RUNNING_TESTS" in os.environ:
@@ -164,6 +165,7 @@ def request(
                     url,
                     allow_redirects=allow_redirects,
                     data=data,
+                    json=json_body,
                     cookies=cookies,
                     verify=False,
                     stream=True,

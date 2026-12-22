@@ -146,11 +146,8 @@ class AdminPanelLoginBruter(ArtemisBase):
         for payload in payloads:
             try:
                 post_response = self.throttle_request(
-                    lambda: session.post(
-                        login_url,
-                        json=payload,
-                        timeout=Config.Limits.REQUEST_TIMEOUT_SECONDS,
-                        verify=False,
+                    lambda: http_requests.request(
+                        "post", login_url, session=session, json_body=payload, logger=self.log
                     )
                 )
                 if post_response is None:

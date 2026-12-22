@@ -14,7 +14,7 @@ from artemis.binds import TaskType
 from artemis.config import DEFAULTS, Config
 from artemis.modules.nuclei import build_common_nuclei_command
 from artemis.modules.port_scanner import PortScanner
-from artemis.ssrf import SSRFDetected, ssrf_fence
+from artemis.ssrf import SSRFDetected, resolve_for_connection, ssrf_fence
 
 
 class _TestHTTPHandler(BaseHTTPRequestHandler):
@@ -185,3 +185,49 @@ class TestPortScannerSSRFProtection(unittest.TestCase):
 
         scanner.cache.get.assert_called_once_with("127.0.0.1")
         self.assertIn("80", result["127.0.0.1"])
+
+
+class TestResolveForConnection(unittest.TestCase):
+    @staticmethod
+    def _infos(*addresses: str) -> list[tuple[Any, ...]]:
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 21)) for address in addresses]
+
+    def test_returns_first_address_when_all_are_public(self) -> None:
+        with (
+            patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", True),
+            patch("artemis.ssrf._getaddrinfo", return_value=self._infos("9.9.9.9", "8.8.8.8")),
+        ):
+            self.assertEqual(resolve_for_connection("ftp.test", 21), "9.9.9.9")
+
+    def test_blocks_when_any_address_is_private(self) -> None:
+        with (
+            patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", True),
+            patch("artemis.ssrf._getaddrinfo", return_value=self._infos("9.9.9.9", "10.0.0.1")),
+        ):
+            with self.assertRaises(SSRFDetected):
+                resolve_for_connection("ftp.test", 21)
+
+    def test_returns_first_address_when_protection_disabled(self) -> None:
+        with (
+            patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", False),
+            patch("artemis.ssrf._getaddrinfo", return_value=self._infos("10.0.0.1", "9.9.9.9")),
+        ):
+            self.assertEqual(resolve_for_connection("ftp.test", 21), "10.0.0.1")
+
+    def test_resolves_once(self) -> None:
+        with (
+            patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", True),
+            patch("artemis.ssrf._getaddrinfo", return_value=self._infos("9.9.9.9", "8.8.8.8")) as getaddrinfo,
+        ):
+            resolve_for_connection("ftp.test", 21)
+        getaddrinfo.assert_called_once()
+
+    def test_propagates_gaierror_unchanged(self) -> None:
+        error = socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+        with (
+            patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", True),
+            patch("artemis.ssrf._getaddrinfo", side_effect=error),
+        ):
+            with self.assertRaises(socket.gaierror) as context:
+                resolve_for_connection("ftp.test", 21)
+        self.assertIs(context.exception, error)

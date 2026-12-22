@@ -106,13 +106,16 @@ def get_bunnycdn_ips() -> list[Any]:
 
 
 def get_custom_ips() -> list[Any]:
-    hosts = ["ssl0.ovh.net"] + Config.Miscellaneous.CUSTOM_WIDELY_USED_HOSTS
+    hosts = Config.Miscellaneous.CUSTOM_WIDELY_USED_HOSTS
     result = []
     for host in hosts:
-        try:
-            result.append(ipaddress.ip_network(socket.gethostbyname(host) + "/32"))
-        except socket.gaierror:
-            pass
+        if is_ip_address(host):
+            result.append(host)
+        else:
+            try:
+                result.append(ipaddress.ip_network(socket.gethostbyname(host) + "/32"))
+            except socket.gaierror:
+                pass
     return result
 
 

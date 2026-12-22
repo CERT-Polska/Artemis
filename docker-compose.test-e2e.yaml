@@ -54,6 +54,8 @@ services:
     environment:
         SCANNING_PACKETS_PER_SECOND: 5
         CUSTOM_PORT_SCANNER_PORTS: 21,80,6379
+        # The Redis fixture uses a private Docker address.
+        SSRF_PROTECTION_ENABLED: "false"
 
   karton-sql_injection_detector:
     <<: *artemis-build

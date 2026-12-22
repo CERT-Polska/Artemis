@@ -7,7 +7,9 @@ from artemis.resolvers import ResolutionException
 WILDCARD_IPS = {"192.0.2.1"}
 
 
-def _run_filter(subdomains: set[str], dns_results: dict[str, set[str]]) -> set[str]:
+def _run_filter(
+    subdomains: set[str], dns_results: dict[str, set[str]], wildcard_ips: set[str] = WILDCARD_IPS
+) -> set[str]:
     with patch("artemis.modules.subdomain_enumeration.lookup") as mock_lookup:
 
         def _lookup(domain: str) -> set[str]:
@@ -17,7 +19,7 @@ def _run_filter(subdomains: set[str], dns_results: dict[str, set[str]]) -> set[s
 
         mock_lookup.side_effect = _lookup
         stub = SimpleNamespace(log=MagicMock())
-        return SubdomainEnumeration._filter_wildcard_subdomains(stub, WILDCARD_IPS, subdomains, "example.com")  # type: ignore[arg-type]
+        return SubdomainEnumeration._filter_wildcard_subdomains(stub, wildcard_ips, subdomains, "example.com")  # type: ignore[arg-type]
 
 
 def test_www_subdomain_is_kept_when_everything_resolves_to_wildcard_ips() -> None:
@@ -70,3 +72,30 @@ def test_nothing_is_kept_from_an_empty_subdomain_set() -> None:
     result = _run_filter(set(), {})
 
     assert result == set()
+
+
+def test_all_subdomains_are_kept_when_no_wildcard_exists() -> None:
+    # No wildcard DNS for the domain, so there is nothing to filter against: a subdomain with no
+    # A record (NXDOMAIN, NoAnswer, a dangling CNAME) has to survive so that it can become a
+    # DOMAIN_THAT_MAY_NOT_EXIST task and reach the dangling DNS detector.
+    subdomains = {"api.example.com", "dangling.example.com", "gone.example.com", "old.example.com"}
+    dns_results = {"api.example.com": {"203.0.113.5"}}
+
+    result = _run_filter(subdomains, dns_results, wildcard_ips=set())
+
+    assert result == subdomains
+
+
+def test_non_resolving_subdomain_is_kept_when_a_wildcard_exists() -> None:
+    # lookup() returns an empty set for NXDOMAIN and NoAnswer, so an empty candidate set is not a
+    # wildcard artifact: a dangling CNAME under a wildcard domain has to survive the filter too.
+    subdomains = {"api.example.com", "dangling.example.com", "gone.example.com"}
+    dns_results = {
+        "api.example.com": {"203.0.113.5"},
+        "dangling.example.com": set(),
+        "gone.example.com": set(),
+    }
+
+    result = _run_filter(subdomains, dns_results)
+
+    assert result == subdomains

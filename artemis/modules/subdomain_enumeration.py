@@ -229,6 +229,18 @@ class SubdomainEnumeration(ArtemisBase):
         return subdomains
 
     def _filter_wildcard_subdomains(self, wildcard_ips: Set[str], subdomains: Set[str], parent_domain: str) -> Set[str]:
+        if not wildcard_ips:
+            # No wildcard DNS configuration for this domain, so there are no wildcard IPs to filter
+            # against. Subdomains without an A record (NXDOMAIN, NoAnswer, a dangling CNAME) are
+            # meaningful here: they are what the dangling DNS detector looks for, so they must reach
+            # the DOMAIN_THAT_MAY_NOT_EXIST tasks instead of being dropped.
+            self.log.info(
+                "No wildcard DNS detected for %s, keeping all %d subdomains",
+                parent_domain,
+                len(subdomains),
+            )
+            return set(subdomains)
+
         kept: set[str] = set()
         for subdomain in subdomains:
             try:
@@ -236,7 +248,7 @@ class SubdomainEnumeration(ArtemisBase):
             except ResolutionException:
                 self.log.info("Subdomain %s no longer resolves, filtering out", subdomain)
                 continue
-            if candidate_ips - wildcard_ips:
+            if not candidate_ips or candidate_ips - wildcard_ips:
                 kept.add(subdomain)
             else:
                 self.log.info("Subdomain %s resolves only to wildcard IPs, filtering out", subdomain)

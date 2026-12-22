@@ -27,13 +27,13 @@ x-test-redis-ready: &test-redis-ready
   test-redis: {condition: service_healthy}
 
 x-net-backend: &net-backend
-  networks: &backend-networks [backend]
+  networks: [backend]
   depends_on: *test-redis-ready
 x-net-test-fixture: &net-test-fixture
-  networks: &test-fixture-networks [test_targets]
+  networks: [test_targets]
   depends_on: *test-redis-ready
 x-net-test-runner: &net-test-runner
-  networks: &test-runner-networks [backend, egress, test_targets]
+  networks: [backend, egress, test_targets]
   depends_on: *test-redis-ready
 # Docker resolves the service name and this alias to the same container IP.
 # This lets us test nginx's SNI handling. The TLS handshake succeeds with the service name and fails with the alias.
@@ -44,21 +44,23 @@ x-net-test-nginx-sni: &net-test-nginx-sni
 services:
   check-firewall-backend:
     <<: *firewall-check
-    networks: *backend-networks
+    networks: [backend]
     command: [backend]
 
   check-firewall-test-fixture:
     <<: *firewall-check
-    networks: *test-fixture-networks
+    networks: [test_targets]
     command: [test-fixture]
 
   check-firewall-test-runner:
     <<: *firewall-check
-    networks: *test-runner-networks
+    networks: [backend, egress, test_targets]
     depends_on:
       test-grafana: {condition: service_healthy}
     env_file: env.test
     command: [test-runner]
+
+  # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 
   test-redis:
     <<: [*net-backend]

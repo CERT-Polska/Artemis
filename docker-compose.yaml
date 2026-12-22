@@ -45,32 +45,34 @@ x-redis-ready: &redis-ready
   redis: {condition: service_healthy}
 
 x-net-backend: &net-backend
-  networks: &backend-networks [backend]
+  networks: [backend]
   depends_on: *redis-ready
 x-net-backend-egress: &net-backend-egress
-  networks: &backend-egress-networks [backend, egress]
+  networks: [backend, egress]
   depends_on: *redis-ready
 x-net-karton: &net-karton
-  networks: &karton-networks [backend, karton-egress]
+  networks: [backend, karton-egress]
   depends_on: *redis-ready
 
 services:
   check-firewall-backend:
     <<: *firewall-check
-    networks: *backend-networks
+    networks: [backend]
     command: [backend]
 
   check-firewall-backend-egress:
     <<: *firewall-check
-    networks: *backend-egress-networks
+    networks: [backend, egress]
     env_file: .env
     command: [backend-egress]
 
   check-firewall-karton:
     <<: *firewall-check
-    networks: *karton-networks
+    networks: [backend, karton-egress]
     env_file: .env
     command: [karton]
+
+  # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 
   redis:
     <<: [*net-backend, *logging]

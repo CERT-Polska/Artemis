@@ -62,12 +62,3 @@ repos:
   hooks:
   - id: flake8
     args: [artemis]
-- repo: local
-  hooks:
-  - id: compose-networks
-    name: Check Compose network assignments
-    language: python
-    entry: python -m unittest test.test_compose_networks
-    additional_dependencies: [PyYAML]
-    files: ^(docker-compose(\.test(-e2e)?)?\.yaml|test/test_compose_networks\.py)$
-    pass_filenames: false

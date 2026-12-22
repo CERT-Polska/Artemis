@@ -10,27 +10,29 @@ x-test-redis-ready: &test-redis-ready
 # Workers need access to fixtures only during E2E tests.
 # Replace the entire group on each service so Compose cannot merge in extra networks.
 x-net-backend: &net-backend
-  networks: &backend-networks !override [backend]
+  networks: !override [backend]
   depends_on: *test-redis-ready
 x-net-backend-egress: &net-backend-egress
-  networks: &backend-egress-networks !override [backend, egress]
+  networks: !override [backend, egress]
   depends_on: *test-redis-ready
 x-net-karton-test: &net-karton-test
-  networks: &karton-test-networks !override [backend, karton-egress, test_targets]
+  networks: !override [backend, karton-egress, test_targets]
   depends_on: *test-redis-ready
 
 services:
   check-firewall-backend:
-    networks: *backend-networks
+    networks: !override [backend]
 
   check-firewall-backend-egress:
-    networks: *backend-egress-networks
+    networks: !override [backend, egress]
 
   check-firewall-karton:
-    networks: *karton-test-networks
+    networks: !override [backend, karton-egress, test_targets]
     depends_on:
       test-grafana: {condition: service_healthy}
     command: [karton-test]
+
+  # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 
   # Services don't check the firewall themselves at runtime. They depend on Redis.
   # Both Redis instances must wait for all production and test firewall checks to pass.

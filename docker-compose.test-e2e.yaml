@@ -43,11 +43,15 @@ services:
       retries: 45
     image: gitea/gitea:1.22.6-rootless
     volumes:
-      - ./test/e2e/data/login/app.ini:/tmp/fixture.ini:ro
-    entrypoint: ["/bin/sh", "-ec"]
+      - ./test/e2e/data/login/app.ini:/fixture.ini:ro
+    # Start with a fresh SQLite database even when Compose restarts the container.
+    tmpfs:
+      - /tmp
     command:
+      - /bin/sh
+      - -ec
       - |
-        cp /tmp/fixture.ini /tmp/app.ini
+        cp /fixture.ini /tmp/app.ini
         gitea --config /tmp/app.ini migrate
         gitea --config /tmp/app.ini admin user create --username admin --password 'admin123!' --email admin@example.org --admin --must-change-password=false
         exec gitea --config /tmp/app.ini web

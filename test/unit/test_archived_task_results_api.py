@@ -39,6 +39,12 @@ class TestArchivedTaskResultsAPI(unittest.TestCase):
         self.addCleanup(self.client.close)
         self.url = "/api/archived-task-results"
 
+    def test_archive_tag_without_timezone(self) -> None:
+        with patch("artemis.api.db") as api_db:
+            response = self.client.post("/api/archive-tag?tag=t&time_to=2026-12-23T00:00:00")
+            self.assertEqual(response.status_code, 200)
+            api_db.create_tag_archive_request.assert_called_once_with("t", datetime.datetime(2026, 12, 23))
+
     def test_archive_tag_time_to(self) -> None:
         with patch("artemis.api.db") as api_db:
             response = self.client.post(

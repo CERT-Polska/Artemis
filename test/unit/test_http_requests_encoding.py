@@ -42,6 +42,16 @@ class TestHTTPResponseEncoding(unittest.TestCase):
                 self.assertEqual(response.content, text)
                 self.assertEqual(response.text, text)
 
+    def test_unusable_encoding_falls_back_to_chardet_and_utf8(self) -> None:
+        # Python has codecs named "undefined" and "idna", but they raise UnicodeError here.
+        # A name with a NUL character raises ValueError.
+        text = "zażółć gęślą jaźń"
+        for unusable_encoding in ("undefined", "idna", "utf-8\x00"):
+            with self.subTest(encoding=unusable_encoding):
+                response = _make_response(text.encode("utf-8"), unusable_encoding)
+                self.assertEqual(response.content, text)
+                self.assertEqual(response.text, text)
+
     def test_unknown_encoding_uses_chardet_detected_encoding(self) -> None:
         text = "zażółć gęślą jaźń"
         payload = text.encode("iso-8859-2")

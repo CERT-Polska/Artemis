@@ -5,9 +5,9 @@ from typing import Any, DefaultDict, Dict, List, Optional, Set, Tuple
 from karton.core import Task
 from tqdm import tqdm
 
+from artemis.autoreporter_db import AutoreporterDB
 from artemis.blocklist import BlocklistItem, blocklist_reports
 from artemis.config import Config
-from artemis.db import DB
 from artemis.reporting.base.asset import Asset
 from artemis.reporting.base.asset_type import AssetType
 from artemis.reporting.base.language import Language
@@ -50,7 +50,7 @@ class DataLoader:
 
     def __init__(
         self,
-        db: DB,
+        db: AutoreporterDB,
         blocklist: List[BlocklistItem],
         language: Language,
         tag: Optional[str],

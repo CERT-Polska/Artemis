@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Optional, cast
 from unittest.mock import MagicMock, patch
 
-from artemis.db import ReportGenerationTask
+from artemis.autoreporter_db import ReportJob
 from artemis.reporting.task_handler import handle_single_task
 
 
@@ -22,7 +22,6 @@ class FakeReportGenerationTask:
         skip_hooks: bool = False,
         skip_suspicious_reports: bool = False,
         include_only_results_since: Optional[str] = None,
-        output_location: Optional[str] = None,
     ) -> None:
         self.tag = tag
         self.language = language
@@ -31,11 +30,10 @@ class FakeReportGenerationTask:
         self.skip_hooks = skip_hooks
         self.skip_suspicious_reports = skip_suspicious_reports
         self.include_only_results_since = include_only_results_since
-        self.output_location = output_location
 
 
-def _as_task(fake: FakeReportGenerationTask) -> ReportGenerationTask:
-    return cast(ReportGenerationTask, fake)
+def _as_task(fake: FakeReportGenerationTask) -> ReportJob:
+    return cast(ReportJob, fake)
 
 
 class TestHandleSingleTask(unittest.TestCase):
@@ -72,17 +70,7 @@ class TestHandleSingleTask(unittest.TestCase):
             skip_suspicious_reports=True,
         )
 
-        other_output_dir = self._create_fake_output_dir()
-        other_task = FakeReportGenerationTask(
-            tag="org-B",
-            language="en_US",
-            skip_previously_exported=False,
-            skip_hooks=False,
-            skip_suspicious_reports=False,
-            output_location=other_output_dir,
-        )
-
-        mock_db.list_report_generation_tasks.return_value = [other_task]
+        mock_db.previous_output_locations.return_value = [self._create_fake_output_dir()]
 
         handle_single_task(_as_task(task))
 
@@ -112,7 +100,7 @@ class TestHandleSingleTask(unittest.TestCase):
 
         handle_single_task(_as_task(task))
 
-        mock_db.list_report_generation_tasks.assert_not_called()
+        mock_db.previous_output_locations.assert_not_called()
         call_kwargs = mock_export.call_args[1]
         self.assertEqual(call_kwargs["tag"], "baseline-tag")
         self.assertIsNone(call_kwargs["previous_reports_directory"])
@@ -137,7 +125,7 @@ class TestHandleSingleTask(unittest.TestCase):
             skip_suspicious_reports=True,
         )
 
-        mock_db.list_report_generation_tasks.return_value = []
+        mock_db.previous_output_locations.return_value = []
 
         handle_single_task(_as_task(task))
 

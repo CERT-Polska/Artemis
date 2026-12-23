@@ -22,9 +22,9 @@ from jinja2 import (
 from jinja2.nodes import EvalContext
 from markupsafe import Markup
 
+from artemis.autoreporter_db import AutoreporterDB
 from artemis.blocklist import load_blocklist
 from artemis.config import Config
-from artemis.db import DB
 from artemis.json_utils import JSONEncoderAdditionalTypes
 from artemis.reporting.base.language import Language
 from artemis.reporting.base.templating import build_message_template
@@ -244,7 +244,7 @@ def export(
         else:
             previous_reports = []
 
-        db = DB()
+        db = AutoreporterDB()
         export_db_connector = DataLoader(
             db, blocklist, language, tag, silent, include_only_results_since=include_only_results_since
         )

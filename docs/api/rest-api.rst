@@ -330,6 +330,11 @@ Response:
 
    {"ok": true}
 
+To archive only older results, append ``&before=2025-02-01T00:00:00Z`` to the URL.
+Results created exactly at or after this timestamp stay in the database for this request.
+Timestamps without an offset are interpreted as UTC. With or without ``before``,
+results must be at least 24 hours old to be archived.
+
 The archive will be stored as a JSON file on disk.
 
 Checking the blocklist

@@ -123,11 +123,15 @@ class TestAutoArchiver(unittest.TestCase):
             patch(f"{module}.time.sleep"),
             self.assertLogs(module, level="ERROR"),
         ):
-            mock_db.list_tag_archive_requests.return_value = [{"tag": "first"}, {"tag": "second"}]
+            cutoff = datetime.datetime(2025, 1, 1)
+            mock_db.list_tag_archive_requests.return_value = [
+                {"id": 1, "tag": "scan", "before": None},
+                {"id": 2, "tag": "scan", "before": cutoff},
+            ]
             main()
 
-        self.assertEqual(mock_archive_tag.call_args_list, [call("first"), call("second")])
-        mock_db.delete_tag_archive_request.assert_called_once_with("second")
+        self.assertEqual(mock_archive_tag.call_args_list, [call("scan", None), call("scan", cutoff)])
+        mock_db.delete_tag_archive_request.assert_called_once_with(2)
         self.assertEqual(mock_archive_old_results.call_args_list, [call(True), call(False)])
 
 
@@ -238,6 +242,20 @@ class TestAutoArchiverWithDB(unittest.TestCase):
 
         self.assertEqual(_ids_in_db_with_tag(self.db, self.tag), inserted_ids)
         self.assertEqual([f for f in os.listdir(self.tmpdir) if f.endswith(".json.gz")], [])
+
+    def test_archive_tag_before_is_exclusive(self) -> None:
+        _insert_task_result(self.db, tag=self.tag, status="OK", age_days=60)
+        boundary = _insert_task_result(self.db, tag=self.tag, status="OK", age_days=30)
+        newer = _insert_task_result(self.db, tag=self.tag, status="OK", age_days=10)
+        with self.db.session() as session:
+            cutoff = session.query(TaskResult.created_at).filter(TaskResult.id == boundary).one()[0]
+
+        with self._patch_config(pack_size=100):
+            self.assertEqual(archive_tag(self.tag, before=cutoff), 1)
+            self.assertEqual(archive_tag(self.tag, before=cutoff), 0)
+
+        self.assertEqual(_ids_in_db_with_tag(self.db, self.tag), {boundary, newer})
+        self.assertEqual(len(os.listdir(self.tmpdir)), 1)
 
     def test_archive_tag_only_archives_rows_with_matching_tag(self) -> None:
         {_insert_task_result(self.db, tag=self.tag, status="OK") for _ in range(3)}

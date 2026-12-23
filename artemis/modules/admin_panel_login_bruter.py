@@ -449,7 +449,7 @@ class AdminPanelLoginBruter(ArtemisBase):
         Returns (results, rate_limited); rate_limited is True if the target responded
         with HTTP 429 and the scan was aborted before completing.
         """
-        results: List[AdminPanelLoginBruterResult] = []
+        results: dict[tuple[str, str, str], AdminPanelLoginBruterResult] = {}
         credential_pairs = set()
         rate_limited = False
 
@@ -503,7 +503,13 @@ class AdminPanelLoginBruter(ArtemisBase):
                                 break
 
                         if rechecked:
-                            results.append(result)
+                            # Different discovery paths can submit to the same login form.
+                            key = (result.url, result.username, result.password)
+                            if key in results:
+                                existing = results[key]
+                                existing.indicators = list(dict.fromkeys(existing.indicators + result.indicators))
+                            else:
+                                results[key] = result
                             credential_pairs.add((username, password))
                             self.log.info("rechecked - works!")
                         else:
@@ -518,9 +524,9 @@ class AdminPanelLoginBruter(ArtemisBase):
         if len(credential_pairs) > 1:
             # More than one successful working credential pair is most probably a FP. We do
             # accept working credentials on different paths though.
-            results = []
+            results.clear()
 
-        return results, rate_limited
+        return list(results.values()), rate_limited
 
     def run(self, current_task: Task) -> None:
         url = get_target_url(current_task)

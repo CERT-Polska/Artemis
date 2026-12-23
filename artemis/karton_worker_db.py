@@ -1,36 +1,39 @@
 from typing import Any
 
 from karton.core import Task
+from pydantic import BaseModel
 
 from artemis.binds import TaskStatus
-from artemis.db import DB, Analysis, TaskResult
+from artemis.db_proxy_client import DBProxy
 
 
 class KartonWorkerDB:
     def __init__(self) -> None:
-        self._db = DB()
+        self._proxy = DBProxy("scanner-db")
 
     def analysis_stopped(self, analysis_id: str) -> bool:
-        with self._db.session() as session:
-            return bool(session.query(Analysis.stopped).filter(Analysis.id == analysis_id).scalar())
+        return self._proxy.call_bool("analysis-stopped", analysis_id=analysis_id)
 
     def analysis_target(self, analysis_id: str) -> str | None:
-        with self._db.session() as session:
-            target: str | None = session.query(Analysis.target).filter(Analysis.id == analysis_id).scalar()
-            return target
+        target = self._proxy.call("analysis-target", analysis_id=analysis_id)
+        if target is not None and not isinstance(target, str):
+            raise ValueError("Invalid analysis target")
+        return target
 
     def task_failed(self, task_id: str) -> bool:
-        with self._db.session() as session:
-            status: str | None = session.query(TaskResult.status).filter(TaskResult.id == task_id).scalar()
-            return status == TaskStatus.ERROR
+        return self._proxy.call_bool("task-failed", task_id=task_id)
 
     def save_module_started_task(self, module_identity: str, task: Task) -> bool:
-        return self._db.save_module_started_task(module_identity, task)
+        return self._proxy.call_bool("start", module_identity=module_identity, task=task.to_dict())
 
     def save_task_result(
         self, task: Task, *, status: TaskStatus, status_reason: str | None = None, data: Any = None
     ) -> None:
-        self._db.save_task_result(task, status=status, status_reason=status_reason, data=data)
+        if isinstance(data, BaseModel):
+            data = data.dict()
+        elif isinstance(data, Exception):
+            data = str(data)
+        self._proxy.call("result", task=task.to_dict(), status=status, status_reason=status_reason, data=data)
 
     def save_task_logs(self, task_id: str, logs: bytes) -> None:
-        self._db.save_task_logs(task_id, logs)
+        self._proxy.call("logs", task_id=task_id, logs=logs.decode("utf-8", errors="replace"))

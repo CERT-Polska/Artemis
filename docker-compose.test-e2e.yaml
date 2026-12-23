@@ -63,8 +63,24 @@ services:
       test-redis:
         condition: service_healthy
 
+  cleanup:
+    env_file: !override [.env, postgres.env.example]
+  metrics:
+    env_file: !override [.env, postgres.env.example]
+  autoarchiver:
+    env_file: !override [.env, postgres.env.example]
+
+  scanner-db:
+    depends_on: !override [postgres-test]
+    entrypoint: ["/wait-for-it.sh", "--quiet", "--timeout=30", "postgres-test:5432", "--"]
+    env_file: !override [.env, env.test, postgres.env.test]
+  reporting-db:
+    depends_on: !override [postgres-test]
+    entrypoint: ["/wait-for-it.sh", "--quiet", "--timeout=30", "postgres-test:5432", "--"]
+    env_file: !override [.env, env.test, postgres.env.test]
+
   web:
-    env_file: env.test
+    env_file: !override [.env, env.test, postgres.env.test]
     environment:
       API_TOKEN: api-token
       FRONTEND_USERNAME: testuser

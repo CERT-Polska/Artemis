@@ -23,6 +23,12 @@ fi
 
 /wait-for-it.sh --quiet --timeout=30 -h s3mock -p 9090
 /wait-for-it.sh --quiet --timeout=30 -h redis -p 6379
-/wait-for-it.sh --quiet --timeout=30 -h postgres -p 5432
+if [[ -n "$POSTGRES_CONN_STR" ]]; then
+    /wait-for-it.sh --quiet --timeout=30 -h postgres -p 5432
+elif [[ "$*" == *artemis.modules.* ]]; then
+    /wait-for-it.sh --quiet --timeout=30 -h scanner-db -p 8000
+elif [[ "$*" == *artemis.reporting.* ]]; then
+    /wait-for-it.sh --quiet --timeout=30 -h reporting-db -p 8000
+fi
 
 exec "$@"

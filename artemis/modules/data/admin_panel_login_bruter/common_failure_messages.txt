@@ -80,3 +80,56 @@ Incorrect username, email or password.
 Invalid credentials
 # Netdata
 wrong username or password
+# Gitea / Gogs
+Username or password is incorrect.
+Nazwa użytkownika lub hasło jest nieprawidłowe.
+# GLPI
+Incorrect username or password
+Nieprawidłowy login lub hasło
+# Grafana
+Niepoprawna nazwa użytkownika lub hasło
+# Keycloak
+Invalid username.
+Invalid password.
+Nieprawidłowa nazwa użytkownika.
+Nieprawidłowe hasło.
+# Roundcube
+Błąd logowania!
+# Webmin
+Logowanie nie powiodło się. Spróbuj ponownie.
+# Zabbix
+Podany login i/lub hasło są niepoprawne.
+Incorrect user name or password or account is temporarily blocked.
+# Nextcloud
+Wrong login or password.
+Błędny login lub hasło.
+Too many failed login attempts from your location. Try again in 30 seconds.
+Zbyt wiele nieudanych prób logowania z Twojej lokalizacji. Spróbuj ponownie za 30 sekund.
+# Matomo
+Wrong username and/or password.
+Nazwa użytkownika i hasło nie są poprawne.
+# MediaWiki
+Podany login lub hasło są nieprawidłowe. Spróbuj jeszcze raz.
+# File Browser
+Wrong credentials
+Błędne dane logowania
+# Cockpit
+Authentication failed
+Uwierzytelnienie się nie powiodło
+# phpMyAdmin
+Nie udało się zalogować na serwer MySQL
+# Laravel
+These credentials do not match our records.
+# Spring Security
+Bad credentials
+User credentials have expired
+# Strapi
+Identifier or password invalid.
+# OpenCart
+No match for Username and/or Password.
+# Redmine
+Invalid user or password
+# Directus
+Failed to authenticate user
+# DVWA
+Username and/or password incorrect.

@@ -452,11 +452,12 @@ class AdminPanelLoginBruter(ArtemisBase):
         results: List[AdminPanelLoginBruterResult] = []
         credential_pairs = set()
         rate_limited = False
-        usernames = scanned_assets_api.get_assets(task.priority, "get_usernames", task_utils.get_target_url(task))
 
         try:
             for path in login_paths:
                 self.log.info("Checking login path: %s", path)
+                login_url = urllib.parse.urljoin(base_url, path)
+                usernames = scanned_assets_api.get_assets(task.priority, "get_usernames", login_url)
                 num_rechecked_credentials = 0
                 passwords = get_passwords(task)
                 credentials = [

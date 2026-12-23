@@ -13,45 +13,41 @@ from typing import Optional
 import psutil
 
 from artemis import utils
+from artemis.autoreporter_db import AutoreporterDB, ReportJob
 from artemis.config import Config
-from artemis.db import DB, ReportGenerationTask, ReportGenerationTaskStatus
 from artemis.reporting.base.language import Language
 from artemis.reporting.export.main import export
 
 from . import api
 
-db = DB()
+db = AutoreporterDB()
 logger = utils.build_logger(__name__)
 
 
 DUMP_TRACEBACKS_IF_RUNNING_LONGER_THAN__SECONDS = 300
 
 
-def handle_single_task(report_generation_task: ReportGenerationTask) -> Path:
+def handle_single_task(report_generation_task: ReportJob) -> Path:
     previous_reports_directory: Optional[str] = None
     try:
         if report_generation_task.skip_previously_exported:
             previous_reports_directory = tempfile.mkdtemp()
             # We want to treat only the reports visible from web as already known
-            for existing_task in db.list_report_generation_tasks():
-                if existing_task.output_location:
-                    try:
-                        shutil.copy(
-                            Path(existing_task.output_location) / "advanced" / "output.json",
-                            Path(previous_reports_directory)
-                            / (hashlib.sha256(existing_task.output_location.encode("utf-8")).hexdigest() + ".json"),
-                        )
-                    except FileNotFoundError:
-                        logger.warning(
-                            "Previous export output missing at %s, skipping for deduplication",
-                            existing_task.output_location,
-                        )
+            for location in db.previous_output_locations():
+                try:
+                    shutil.copy(
+                        Path(location) / "advanced" / "output.json",
+                        Path(previous_reports_directory)
+                        / (hashlib.sha256(location.encode("utf-8")).hexdigest() + ".json"),
+                    )
+                except FileNotFoundError:
+                    logger.warning("Previous export output missing at %s, skipping for deduplication", location)
 
         return export(
             previous_reports_directory=Path(previous_reports_directory) if previous_reports_directory else None,
             tag=report_generation_task.tag,
             language=Language(report_generation_task.language),
-            custom_template_arguments=report_generation_task.custom_template_arguments or {},  # type: ignore
+            custom_template_arguments=report_generation_task.custom_template_arguments or {},
             silent=True,
             skip_hooks=report_generation_task.skip_hooks,
             skip_suspicious_reports=report_generation_task.skip_suspicious_reports,
@@ -95,17 +91,13 @@ def main() -> None:
                         output_data = json.load(output_file)
                         alerts = output_data["alerts"]
 
-                    db.save_report_generation_task_results(
-                        task, ReportGenerationTaskStatus.DONE, output_location=str(output_location), alerts=alerts
-                    )
+                    db.complete_task(task.id, str(output_location), alerts)
                     logger.info("Reporting task succeeded")
                 except Exception:
                     logger.exception("Reporting task failed")
 
                     try:
-                        db.save_report_generation_task_results(
-                            task, ReportGenerationTaskStatus.FAILED, error=traceback.format_exc()
-                        )
+                        db.fail_task(task.id, traceback.format_exc())
                     except Exception:
                         # Catch all exceptions (not just ObjectDeletedError) to prevent
                         # crashing the main loop. This covers both the case where someone

@@ -636,13 +636,14 @@ class DB:
 
     def save_report_generation_task_results(
         self,
-        task: ReportGenerationTask,
+        task_id: int,
         status: ReportGenerationTaskStatus,
         output_location: Optional[str] = None,
         error: Optional[str] = None,
         alerts: Optional[List[str]] = None,
     ) -> None:
         with self.session() as session:
+            task = session.query(ReportGenerationTask).filter(ReportGenerationTask.id == task_id).one()
             task.status = status.value
             if output_location:
                 task.output_location = output_location
@@ -650,7 +651,6 @@ class DB:
                 task.error = error
             if alerts:
                 task.alerts = alerts
-            session.add(task)
             session.commit()
 
     def create_report_generation_task(

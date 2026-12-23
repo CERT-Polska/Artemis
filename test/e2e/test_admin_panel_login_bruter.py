@@ -6,7 +6,7 @@ from artemis.db import DB
 
 
 class AdminPanelLoginBruterE2ETestCase(BaseE2ETestCase):
-    def _check_login(self, host: str, port: int, path: str) -> None:
+    def _check_login(self, host: str, port: int, path: str, credentials: tuple[str, str]) -> None:
         target = f"{socket.gethostbyname(host)}:{port}"
         self.submit_tasks_with_modules_enabled(
             [target], host, ["classifier", "port_scanner", "admin_panel_login_bruter"]
@@ -25,13 +25,13 @@ class AdminPanelLoginBruterE2ETestCase(BaseE2ETestCase):
         self.assertEqual(len(results), 1, results)
         login = results[0]
         self.assertEqual(login["url"], f"http://{target}{path}")
-        self.assertEqual((login["username"], login["password"]), ("admin", "admin123!"))
+        self.assertEqual((login["username"], login["password"]), credentials)
         self.assertIn("session_cookie", login["indicators"])
         self.assertIn("logout_link", login["indicators"])
         self.assertIn("no_failure_messages", login["indicators"])
 
     def test_django_admin(self) -> None:
-        self._check_login("test-django", 8000, "/admin/login/")
+        self._check_login("test-django", 8000, "/admin/login/", ("admin", "admin123!"))
 
     def test_gitea(self) -> None:
-        self._check_login("test-gitea", 3000, "/user/login")
+        self._check_login("test-gitea", 3000, "/user/login", ("administrator", "password"))

@@ -44,6 +44,7 @@ services:
     image: gitea/gitea:1.22.6-rootless
     volumes:
       - ./test/e2e/data/login/app.ini:/fixture.ini:ro
+    # Gitea reserves 'admin'. Use a pair from common_credential_pairs.txt.
     # Start with a fresh SQLite database even when Compose restarts the container.
     tmpfs:
       - /tmp
@@ -53,7 +54,7 @@ services:
       - |
         cp /fixture.ini /tmp/app.ini
         gitea --config /tmp/app.ini migrate
-        gitea --config /tmp/app.ini admin user create --username admin --password 'admin123!' --email admin@example.org --admin --must-change-password=false
+        gitea --config /tmp/app.ini admin user create --username administrator --password 'password' --email admin@example.org --admin --must-change-password=false
         exec gitea --config /tmp/app.ini web
 
   recover-started-tasks:

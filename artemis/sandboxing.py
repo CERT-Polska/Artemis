@@ -75,10 +75,11 @@ class SandboxProfile(Enum):
             ]
         elif self is SandboxProfile.INTERNET:
             args = command + [
+                # Grant only the needed /usr subtrees: /sbin can be a symlink to /usr/sbin.
                 "--rox",
-                "/usr,/bin,/sbin,/lib",
+                "/usr/bin,/usr/lib,/usr/libexec,/usr/local/bin,/usr/local/lib,/bin,/lib",
                 "--ro",
-                "/opt,/etc",
+                "/etc,/usr/share",
                 "--rw",
                 "/dev/null,{scratch_dir}",
                 "--connect-tcp",

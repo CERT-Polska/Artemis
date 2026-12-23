@@ -187,7 +187,7 @@ class VCSReporter(Reporter):
                     [
                         "sh",
                         "-c",
-                        'git clone --depth 1 --filter=blob:none --no-checkout -- "$REMOTE_URL" "$SANDBOX_TMP"',
+                        'git -c credential.helper= clone --depth 1 --filter=blob:none --no-checkout -- "$REMOTE_URL" "$SANDBOX_TMP"',
                     ],
                     profile=SandboxProfile.INTERNET,
                     timeout=30,

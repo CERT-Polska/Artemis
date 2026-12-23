@@ -8,7 +8,6 @@ on ABI 4, but blocked by default on kernel 7.2 (ABI 10). We manually re-enable
 such newly-blocked accessors per ABI, which keeps behaviour roughly the same
 across kernel versions (ABI 4 - 10). To test that, we use ephemeral VMs.
 
-TODO: restrict TCP egress on per-domain basis
 TODO: block UDP egress at Docker networks level, as landlock abi <10 doesn't support UDP filtering
 TODO: also block all traffic like ICMP etc., as it's not supported by **any** landlock version
 TODO: check if io_uring is a bypass for this sandboxing.
@@ -31,7 +30,6 @@ class SandboxProfile(Enum):
     NOTCP_STRICT = auto()
     NOTCP_VCS = auto()
     NOTCP_PYTHON = auto()
-    INTERNET = auto()
 
     def landrun_env(self, scratch_dir: str) -> Dict[str, str]:
         env = {"PATH": SANDBOX_PATH}
@@ -72,17 +70,6 @@ class SandboxProfile(Enum):
                 "/opt",
                 "--rw",
                 "/dev/null,{scratch_dir}",
-            ]
-        elif self is SandboxProfile.INTERNET:
-            args = command + [
-                "--rox",
-                "/usr,/bin,/sbin,/lib",
-                "--ro",
-                "/opt,/etc",
-                "--rw",
-                "/dev/null,{scratch_dir}",
-                "--connect-tcp",
-                "1-65535",
             ]
         else:
             assert False

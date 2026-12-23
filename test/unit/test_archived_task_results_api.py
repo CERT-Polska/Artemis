@@ -39,15 +39,15 @@ class TestArchivedTaskResultsAPI(unittest.TestCase):
         self.addCleanup(self.client.close)
         self.url = "/api/archived-task-results"
 
-    def test_archive_tag_before(self) -> None:
+    def test_archive_tag_time_to(self) -> None:
         with patch("artemis.api.db") as api_db:
             response = self.client.post(
-                "/api/archive-tag", params={"tag": "scan", "before": "2025-02-01T01:00:00+01:00"}
+                "/api/archive-tag", params={"tag": "scan", "time_to": "2025-02-01T01:00:00+01:00"}
             )
             self.assertEqual(response.status_code, 200)
             api_db.create_tag_archive_request.assert_called_once_with("scan", datetime.datetime(2025, 2, 1))
 
-            response = self.client.post("/api/archive-tag", params={"tag": "scan", "before": "invalid"})
+            response = self.client.post("/api/archive-tag", params={"tag": "scan", "time_to": "invalid"})
             self.assertEqual(response.status_code, 422)
             api_db.create_tag_archive_request.assert_called_once()
 

@@ -227,12 +227,12 @@ def stop_and_delete_analysis(analysis_id: str) -> Dict[str, bool]:
 
 @router.post("/archive-tag", dependencies=[Depends(verify_api_token)])
 def archive_tag(
-    tag: str = Query(pattern=TAG_WITHOUT_PATH_SEPARATORS), before: datetime.datetime | None = None
+    tag: str = Query(pattern=TAG_WITHOUT_PATH_SEPARATORS), time_to: datetime.datetime | None = None
 ) -> Dict[str, bool]:
     """Archive eligible results created strictly before the optional timestamp."""
-    if before is not None and before.tzinfo is not None:
-        before = before.astimezone(datetime.timezone.utc).replace(tzinfo=None)
-    db.create_tag_archive_request(tag, before)
+    if time_to is not None and time_to.tzinfo is not None:
+        time_to = time_to.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    db.create_tag_archive_request(tag, time_to)
     return {"ok": True}
 
 

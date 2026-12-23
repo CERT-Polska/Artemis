@@ -38,11 +38,15 @@ def username_passwords(username: str) -> List[str]:
     # Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt
     suffixes = [""] + "1 123 2 12 1234 99 98 12345 5 3 11 97 8 2000 01 777 22 2012 9".split()
     suffixes.extend(["!", "1!", "123!", "@123"])
-    passwords = [username + suffix for suffix in suffixes]
+    suffixes.extend(["123456", "1234!", "01!", "007"])
+    year = datetime.datetime.now().year
+    years = [str(year - offset) for offset in range(4)]
+    passwords = [username + suffix for suffix in suffixes + years]
     local_part, _, domain = username.partition("@")
     if local_part and domain and "@" not in domain:
         passwords.extend([local_part, local_part + "1", local_part + "123", local_part + "!"])
-    return passwords
+        passwords.extend(local_part + suffix for suffix in years)
+    return list(dict.fromkeys(passwords))
 
 
 def get_service_credentials(task: Task, defaults: list[tuple[str, str]]) -> set[tuple[str, str]]:

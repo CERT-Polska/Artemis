@@ -1,0 +1,37 @@
+import socket
+from test.e2e.base import BaseE2ETestCase
+
+from artemis.binds import TaskStatus
+from artemis.db import DB
+
+
+class AdminPanelLoginBruterE2ETestCase(BaseE2ETestCase):
+    def _check_login(self, host: str, path: str) -> None:
+        target = socket.gethostbyname(host) + ":80"
+        self.submit_tasks_with_modules_enabled(
+            [target], host, ["classifier", "port_scanner", "admin_panel_login_bruter"]
+        )
+        self.wait_for_tasks_finished()
+
+        scans = [
+            row
+            for row in DB().get_paginated_task_results(0, 1000, []).data
+            if row["tag"] == host and row["receiver"] == "admin_panel_login_bruter"
+        ]
+        self.assertEqual(len(scans), 1)
+        scan = scans[0]
+        self.assertEqual(scan["status"], TaskStatus.INTERESTING, scan["status_reason"])
+        results = scan["result"]["results"]
+        self.assertEqual(len(results), 1, results)
+        login = results[0]
+        self.assertEqual(login["url"], f"http://{target}{path}")
+        self.assertEqual((login["username"], login["password"]), ("admin", "admin123!"))
+        self.assertIn("session_cookie", login["indicators"])
+        self.assertIn("logout_link", login["indicators"])
+        self.assertIn("no_failure_messages", login["indicators"])
+
+    def test_django_admin(self) -> None:
+        self._check_login("test-django-login", "/admin/login/")
+
+    def test_gitea(self) -> None:
+        self._check_login("test-gitea-login", "/user/login")

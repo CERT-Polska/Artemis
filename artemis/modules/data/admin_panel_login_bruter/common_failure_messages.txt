@@ -75,7 +75,7 @@ Invalid Login or password.
 # Rocket.Chat
 Your credentials are incorrect or do not match any user in the system
 # Discourse
-Incorrect username, email or password.
+Incorrect username, email or password
 # Portainer
 Invalid credentials
 # Netdata
@@ -100,9 +100,9 @@ Logowanie nie powiodło się. Spróbuj ponownie.
 # Zabbix
 Podany login i/lub hasło są niepoprawne.
 Incorrect user name or password or account is temporarily blocked.
-# Nextcloud
+# Nextcloud / Odoo
 Wrong login or password.
-Błędny login lub hasło.
+Błędny login lub hasło
 Too many failed login attempts from your location. Try again in 30 seconds.
 Zbyt wiele nieudanych prób logowania z Twojej lokalizacji. Spróbuj ponownie za 30 sekund.
 # Matomo
@@ -133,3 +133,25 @@ Invalid user or password
 Failed to authenticate user
 # DVWA
 Username and/or password incorrect.
+# Odoo
+Wrong login/password
+# Frappe
+Invalid login credentials
+Incorrect password
+# Joomla
+Incorrect username/password
+Username and password do not match or you do not have an account yet.
+# Auth0 Lock
+Wrong email or password.
+Niepoprawny email lub hasło.
+Niepoprawne dane logowania.
+# Discourse
+Niepoprawna nazwa użytkownika, email lub hasło
+# Redmine
+Nieprawidłowy użytkownik lub hasło
+# Strapi
+Identyfikator lub hasło jest nieprawidłowe.
+# Magento
+The account sign-in was incorrect or your account is disabled temporarily.
+# Pterodactyl
+No account matching those credentials could be found.

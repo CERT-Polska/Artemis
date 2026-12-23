@@ -1,0 +1,22 @@
+# A new cookie is a positive signal even on a failed login. The application's
+# error message must override it, including on the random-password recheck.
+map $request_method $attempt_cookie {
+    POST "attempt=1; Path=/";
+}
+
+server {
+    listen 80;
+    # Keep the other application's discovery path from redirecting to this login.
+    location = ${LOGIN_PATH} {
+        proxy_set_header Host $http_host;
+        proxy_pass http://${UPSTREAM};
+        add_header Set-Cookie $attempt_cookie always;
+    }
+    location ~ ^/(admin/login/|user/login)$ {
+        return 404;
+    }
+    location / {
+        proxy_set_header Host $http_host;
+        proxy_pass http://${UPSTREAM};
+    }
+}

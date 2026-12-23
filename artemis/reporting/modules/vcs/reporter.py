@@ -10,7 +10,7 @@ from artemis.reporting.base.report_type import ReportType
 from artemis.reporting.base.reporter import Reporter
 from artemis.reporting.base.templating import ReportEmailTemplateFragment
 from artemis.reporting.utils import cached_get, get_target_url, get_top_level_target
-from artemis.sandboxing import SandboxProfile, run_sandboxed
+from artemis.sandboxing import SANDBOX_PAYLOADS_DIR, SandboxProfile, run_sandboxed
 
 logger = utils.build_logger(__name__)
 
@@ -58,9 +58,10 @@ class VCSReporter(Reporter):
                 os.fsync(f.fileno())
 
                 # wc.db is attacker-controlled - parse it in the sandboxed worker, not here.
+                worker = os.path.join(SANDBOX_PAYLOADS_DIR, "read_remote_url_from_repository_sqlite.py")
                 remote_url: str = (
                     run_sandboxed(
-                        ["python3", "-m", "artemis.sandboxing_payloads.read_remote_url_from_repository_sqlite", f.name],
+                        ["python3", worker, f.name],
                         profile=SandboxProfile.NOTCP_PYTHON,
                         additional_readonly_paths=[f.name],
                     )

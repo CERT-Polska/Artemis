@@ -4,6 +4,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from artemis.sandboxing import (
     SANDBOX_CHECKS_SH,
@@ -14,6 +15,22 @@ from artemis.sandboxing import (
 
 
 class TestSandbox(unittest.TestCase):
+    def test_env_values_stay_out_of_landrun_flags(self) -> None:
+        value = "https://example.org/repo,EXTRA=1"
+        with patch("artemis.sandboxing.get_landlock_abi", return_value=4), patch("subprocess.check_output") as run:
+            run_sandboxed(["true"], SandboxProfile.NOTCP_VCS, env={"REMOTE_URL": value})
+        command = run.call_args.args[0]
+        forwarded = [command[i + 1] for i, arg in enumerate(command) if arg == "--env"]
+        self.assertCountEqual(forwarded, ["PATH", "SANDBOX_TMP", "REMOTE_URL"])
+        self.assertEqual(run.call_args.kwargs["env"]["REMOTE_URL"], value)
+        self.assertCountEqual(run.call_args.kwargs["env"], forwarded)
+
+    def test_invalid_env_keys(self) -> None:
+        with patch("artemis.sandboxing.get_landlock_abi", return_value=4):
+            for key in ("A,B", "A=B", "PATH", "SANDBOX_TMP"):
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    run_sandboxed(["true"], SandboxProfile.NOTCP_VCS, env={key: "value"})
+
     def test_checks_pass_under_every_profile(self) -> None:
         """
         Each profile's subset of the checks must pass inside the sandbox of that profile.
@@ -52,9 +69,13 @@ class TestSandbox(unittest.TestCase):
             # The INTERNET profile with abi=4, so that the UDP opt-out (added only for abi >= 10)
             # is not included and DNS resolution fails on kernels able to block UDP.
             command = SandboxProfile.INTERNET.landrun_args(sandbox_rw_folder=Path(scratch_dir), abi=4)
+            env = SandboxProfile.INTERNET.landrun_env(scratch_dir)
+            for key in env:
+                command += ["--env", key]
             with self.assertRaises(subprocess.CalledProcessError):
                 subprocess.check_output(
                     command + ["--", "sh", SANDBOX_CHECKS_SH, "INTERNET"],
+                    env=env,
                     stderr=subprocess.DEVNULL,
                     timeout=60,
                 )

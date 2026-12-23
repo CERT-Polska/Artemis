@@ -71,10 +71,6 @@ def _save_and_delete_items(items: Iterator[dict[str, Any]], path_suffix: str) ->
 
 
 def archive_tag(tag: str, time_to: datetime.datetime | None = None) -> int:
-    age_limit = datetime.datetime.now() - MIN_TASK_AGE_BEFORE_ARCHIVING
-    if time_to is None or time_to > age_limit:
-        time_to = age_limit
-
     return _save_and_delete_items(
         db.iter_oldest_task_results_with_tag(
             tag=tag,

@@ -8,7 +8,6 @@ on ABI 4, but blocked by default on kernel 7.2 (ABI 10). We manually re-enable
 such newly-blocked accessors per ABI, which keeps behaviour roughly the same
 across kernel versions (ABI 4 - 10). To test that, we use ephemeral VMs.
 
-TODO: restrict TCP egress on per-domain basis
 TODO: block UDP egress at Docker networks level, as landlock abi <10 doesn't support UDP filtering
 TODO: also block all traffic like ICMP etc., as it's not supported by **any** landlock version
 TODO: check if io_uring is a bypass for this sandboxing.
@@ -16,6 +15,7 @@ TODO: check if io_uring is a bypass for this sandboxing.
 
 import ctypes
 import os
+import re
 import subprocess
 import tempfile
 from enum import Enum, auto
@@ -30,10 +30,18 @@ class SandboxProfile(Enum):
     NOTCP_STRICT = auto()
     NOTCP_VCS = auto()
     NOTCP_PYTHON = auto()
-    INTERNET = auto()
+
+    def landrun_env(self, scratch_dir: str) -> Dict[str, str]:
+        env = {"PATH": SANDBOX_PATH}
+        if self is not SandboxProfile.NOTCP_STRICT:
+            env["SANDBOX_TMP"] = scratch_dir
+        if self is SandboxProfile.NOTCP_PYTHON:
+            # Keep the bytecode cache off the read-only module tree.
+            env["PYTHONPYCACHEPREFIX"] = scratch_dir
+        return env
 
     def landrun_args(self, sandbox_rw_folder: Path, abi: int) -> List[str]:
-        command = ["landrun", "--ro", os.path.dirname(SANDBOX_CHECKS_SH), "--env", f"PATH={SANDBOX_PATH}"]
+        command = ["landrun", "--ro", os.path.dirname(SANDBOX_CHECKS_SH)]
 
         # KNOWN LIMITATION: we might need more of these opt-outs if a module we use turns out to
         # rely on some feature that landrun disables by default in a newer kernel.
@@ -53,8 +61,6 @@ class SandboxProfile(Enum):
                 "--rw",
                 # {scratch_dir} is substituted for sandbox_rw_folder at the end of the function
                 "/dev/null,{scratch_dir}",
-                "--env",
-                "SANDBOX_TMP={scratch_dir}",
             ]
         elif self is SandboxProfile.NOTCP_PYTHON:
             args = command + [
@@ -64,24 +70,6 @@ class SandboxProfile(Enum):
                 "/opt",
                 "--rw",
                 "/dev/null,{scratch_dir}",
-                "--env",
-                "SANDBOX_TMP={scratch_dir}",
-                # redirect the bytecode cache of the read-only /opt module code into the scratch dir
-                "--env",
-                "PYTHONPYCACHEPREFIX={scratch_dir}",
-            ]
-        elif self is SandboxProfile.INTERNET:
-            args = command + [
-                "--rox",
-                "/usr,/bin,/sbin,/lib",
-                "--ro",
-                "/opt,/etc",
-                "--rw",
-                "/dev/null,{scratch_dir}",
-                "--connect-tcp",
-                "1-65535",
-                "--env",
-                "SANDBOX_TMP={scratch_dir}",
             ]
         else:
             assert False
@@ -121,16 +109,20 @@ def run_sandboxed(
     assert_supported_landlock_abi(abi)
     with tempfile.TemporaryDirectory() as scratch_dir:
         command = profile.landrun_args(sandbox_rw_folder=Path(scratch_dir), abi=abi)
+        landrun_env = profile.landrun_env(scratch_dir)
         for key, value in (env or {}).items():
-            command += ["--env", f"{key}={value}"]
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) or key in landrun_env:
+                raise ValueError(f"Invalid or reserved sandbox environment key: {key!r}")
+            landrun_env[key] = value
+        # Keep values out of Landrun's comma-separated flag parser.
+        for key in landrun_env:
+            command += ["--env", key]
         for path in additional_readonly_paths or []:
             command += ["--ro", path]
         # TODO: the discarded stderr makes every sandbox failure opaque - perhaps we want to pass stderr to caller
         return subprocess.check_output(
             command + ["--"] + args,
-            # Not sure where we want to pass env by --env, and where by actual env;
-            # but it makes sense to strip the env that gets to landrun at all.
-            env={"PATH": SANDBOX_PATH},
+            env=landrun_env,
             stderr=subprocess.DEVNULL,
             timeout=timeout,
         )

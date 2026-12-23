@@ -7,8 +7,9 @@ from unittest.mock import MagicMock, Mock, call, patch
 from karton.core.backend.direct import KARTON_TASK_NAMESPACE, KartonBackend
 from karton.core.task import Task, TaskState
 
+from artemis.module_base import ArtemisBase
 from artemis.recover_started_tasks import recover_started_tasks
-from artemis.task_utils import dequeue_task, should_process_task
+from artemis.task_utils import dequeue_task
 
 
 class TestRecoverStartedTasks(unittest.TestCase):
@@ -49,14 +50,14 @@ class TestRecoverStartedTasks(unittest.TestCase):
         routed = self.backend.produce_routed_task.call_args.args[1]
         recovered = Task.unserialize(routed.serialize())
         duplicate = Task(headers=self.task.headers, payload=recovered.payload)
-        db = Mock()
-        db.save_module_started_task.return_value = False
+        worker = Mock(identity="worker")
+        worker.db.save_module_started_task.return_value = False
 
-        self.assertFalse(should_process_task(db, "worker", duplicate))
-        self.assertTrue(should_process_task(db, "worker", recovered))
+        self.assertFalse(ArtemisBase._should_process_task(worker, duplicate))
+        self.assertTrue(ArtemisBase._should_process_task(worker, recovered))
         self.assertEqual(recovered.payload, self.task.payload)
-        db.save_module_started_task.assert_called_with("worker", recovered)
-        self.assertFalse(should_process_task(db, "worker", recovered))
+        worker.db.save_module_started_task.assert_called_with("worker", recovered)
+        self.assertFalse(ArtemisBase._should_process_task(worker, recovered))
 
     def test_skips_tasks_that_changed_during_scan(self) -> None:
         finished = copy(self.task)

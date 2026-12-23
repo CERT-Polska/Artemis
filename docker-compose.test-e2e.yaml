@@ -11,9 +11,9 @@ x-artemis-build:
 services:
   test-e2e:
     depends_on:
-      test-django-login:
+      test-django:
         condition: service_healthy
-      test-gitea-login:
+      test-gitea:
         condition: service_healthy
 
   karton-admin_panel_login_bruter:
@@ -23,16 +23,24 @@ services:
       SSRF_PROTECTION_ENABLED: "false"
       REQUESTS_PER_SECOND: 0
       ADMIN_PANEL_LOGIN_BRUTER_NUM_RECHECKS: 1
-    volumes:
-      - ./test/e2e/data/login/login_paths.txt:/opt/artemis/modules/data/admin_panel_login_bruter/common_login_paths.txt:ro
 
   # Django admin (BSD-3-Clause) and Gitea (MIT) use their own login forms and SQLite.
   test-django:
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/admin/login/')"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
     build: ./test/e2e/data/login
     environment:
       DJANGO_SUPERUSER_PASSWORD: "admin123!"
 
   test-gitea:
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/user/login"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
     image: gitea/gitea:1.22.6-rootless
     volumes:
       - ./test/e2e/data/login/app.ini:/tmp/fixture.ini:ro
@@ -43,27 +51,6 @@ services:
         gitea --config /tmp/app.ini migrate
         gitea --config /tmp/app.ini admin user create --username admin --password 'admin123!' --email admin@example.org --admin --must-change-password=false
         exec gitea --config /tmp/app.ini web
-
-  test-django-login: &login-proxy
-    image: nginx:1.27-alpine
-    depends_on: [test-django]
-    environment:
-      UPSTREAM: test-django:8000
-      LOGIN_PATH: /admin/login/
-    volumes:
-      - ./test/e2e/data/login/default.conf.template:/etc/nginx/templates/default.conf.template:ro
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1$$LOGIN_PATH | grep -q 'type=\"password\"'"]
-      interval: 2s
-      timeout: 5s
-      retries: 45
-
-  test-gitea-login:
-    <<: *login-proxy
-    depends_on: [test-gitea]
-    environment:
-      UPSTREAM: test-gitea:3000
-      LOGIN_PATH: /user/login
 
   recover-started-tasks:
     env_file: env.test

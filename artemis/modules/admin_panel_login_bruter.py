@@ -11,7 +11,7 @@ from karton.core import Task
 from karton.core.task import TaskPriority
 from pydantic import BaseModel
 
-from artemis import http_requests, load_risk_class, scanned_assets_api, task_utils
+from artemis import http_requests, load_risk_class, scanned_assets_api
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
 from artemis.module_base import ArtemisBase

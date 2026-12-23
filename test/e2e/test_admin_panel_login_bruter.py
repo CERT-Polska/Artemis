@@ -6,8 +6,8 @@ from artemis.db import DB
 
 
 class AdminPanelLoginBruterE2ETestCase(BaseE2ETestCase):
-    def _check_login(self, host: str, path: str) -> None:
-        target = socket.gethostbyname(host) + ":80"
+    def _check_login(self, host: str, port: int, path: str) -> None:
+        target = f"{socket.gethostbyname(host)}:{port}"
         self.submit_tasks_with_modules_enabled(
             [target], host, ["classifier", "port_scanner", "admin_panel_login_bruter"]
         )
@@ -31,7 +31,7 @@ class AdminPanelLoginBruterE2ETestCase(BaseE2ETestCase):
         self.assertIn("no_failure_messages", login["indicators"])
 
     def test_django_admin(self) -> None:
-        self._check_login("test-django-login", "/admin/login/")
+        self._check_login("test-django", 8000, "/admin/login/")
 
     def test_gitea(self) -> None:
-        self._check_login("test-gitea-login", "/user/login")
+        self._check_login("test-gitea", 3000, "/user/login")

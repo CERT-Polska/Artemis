@@ -1,2 +1,0 @@
-/admin/login/
-/user/login

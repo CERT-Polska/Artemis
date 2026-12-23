@@ -40,9 +40,7 @@ class KartonBackendMockWithRedis(BackendMock):
 class ArtemisModuleTestCase(KartonTestCase):
     def setUp(self) -> None:
         self.mock_db = MagicMock()
-        self.mock_db.analysis_stopped.return_value = False
-        self.mock_db.analysis_target.return_value = None
-        self.mock_db.task_failed.return_value = False
+        self.mock_db.get_analysis_by_id.return_value = {}
         self.mock_db.save_module_started_task.return_value = True
         self.karton = self.karton_class(  # type: ignore
             config=ConfigMock(), backend=KartonBackendMockWithRedis(), db=self.mock_db

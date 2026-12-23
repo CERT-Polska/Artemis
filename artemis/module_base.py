@@ -30,9 +30,9 @@ from artemis import http_requests
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.blocklist import load_blocklist, should_block_scanning
 from artemis.config import Config
+from artemis.db import DB
 from artemis.domains import is_domain
 from artemis.ip_utils import is_ip_address
-from artemis.karton_worker_db import KartonWorkerDB
 from artemis.log_context import (
     RunContextFilter,
     run_hash_scope,
@@ -52,7 +52,7 @@ from artemis.task_utils import (
     increase_analysis_num_finished_tasks,
     increase_analysis_num_in_progress_tasks,
     increment_interesting_tasks_number,
-    pop_recovery_marker,
+    should_process_task,
 )
 from artemis.utils import throttle_request
 from artemis.widely_used_ip_ranges import is_widely_used_ip
@@ -112,7 +112,7 @@ class ArtemisBase(Karton):
     _forgiven_http_requests: int = 0
     _forgiven_http_requests_max: int = 10
 
-    def __init__(self, db: KartonWorkerDB | None = None, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, db: Optional[DB] = None, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
         super().__init__(*args, **kwargs)
         self.cache = RedisCache(REDIS, self.identity)
         self.lock = ResourceLock(res_name=self.identity)
@@ -142,7 +142,7 @@ class ArtemisBase(Karton):
         if db:
             self.db = db
         else:
-            self.db = KartonWorkerDB()
+            self.db = DB()
 
         if self.batch_tasks:
             assert (
@@ -182,7 +182,8 @@ class ArtemisBase(Karton):
         return self._get_requests_per_second_batch_key(task)
 
     def add_task(self, current_task: Task, new_task: Task) -> None:
-        if self.db.analysis_stopped(current_task.root_uid):
+        analysis = self.db.get_analysis_by_id(current_task.root_uid)
+        if analysis and analysis.get("stopped", False):
             # Don't add tasks to stopped analyses
             return
 
@@ -674,12 +675,6 @@ class ArtemisBase(Karton):
     def process(self, task: Task) -> None:
         self.process_multiple([task])
 
-    def _should_process_task(self, task: Task) -> bool:
-        # Remove the marker before hashing the payload or passing it to the module.
-        recovered = pop_recovery_marker(task)
-        # STARTED can precede the original insert, so always try to record the task.
-        return self.db.save_module_started_task(self.identity, task) or recovered
-
     def process_multiple(self, tasks: List[Task]) -> None:
         if len(tasks) == 0:
             return
@@ -689,7 +684,7 @@ class ArtemisBase(Karton):
         tasks_to_release_lock = []
         tasks_not_yet_started = []
         for task in tasks:
-            if self._should_process_task(task):
+            if should_process_task(self.db, self.identity, task):
                 tasks_not_yet_started.append(task)
             else:
                 self.log.info("Task %s already started or processed by module %s, skipping", task.uid, self.identity)
@@ -738,7 +733,9 @@ class ArtemisBase(Karton):
 
                     has_errors = False
                     for task in tasks:
-                        if self.db.task_failed(task.uid):
+                        task_result = self.db.get_task_by_id(task.uid)
+
+                        if task_result and task_result.get("status", None) == "ERROR":
                             has_errors = True
                     if has_errors:
                         if i < self.num_retries - 1:

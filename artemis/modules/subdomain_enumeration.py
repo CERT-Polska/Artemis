@@ -16,8 +16,8 @@ from publicsuffixlist import PublicSuffixList
 from artemis import load_risk_class, scanned_assets_api
 from artemis.binds import TaskStatus, TaskType
 from artemis.config import Config
+from artemis.db import DB
 from artemis.domains import is_domain, is_subdomain, to_ascii_domain
-from artemis.karton_worker_db import KartonWorkerDB
 from artemis.module_base import ArtemisBase
 from artemis.resolvers import ResolutionException, lookup
 from artemis.task_utils import has_ip_range, is_in_ip_range
@@ -43,7 +43,7 @@ class SubdomainEnumeration(ArtemisBase):
     ]
     lock_target = False
 
-    def __init__(self, db: KartonWorkerDB | None = None, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, db: Optional[DB] = None, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
         super().__init__(db, *args, **kwargs)
 
         self._ensure_subfinder_provider_config()

@@ -1,6 +1,6 @@
 import urllib
 from datetime import datetime, timezone
-from typing import Callable, List, Optional, Set
+from typing import TYPE_CHECKING, Callable, List, Optional, Set
 
 from karton.core import Task
 from karton.core.backend import KartonBackend
@@ -9,6 +9,9 @@ from redis import Redis
 
 from artemis.binds import Service, TaskType
 from artemis.ip_utils import is_ip_in_range
+
+if TYPE_CHECKING:
+    from artemis.db import DB
 
 # Hash of module identity to Unix consumption time, shared by workers and /health.
 # Use a separate key from the legacy global string timestamp for safe upgrades.
@@ -31,9 +34,11 @@ def mark_task_for_recovery(task: Task) -> None:
     task.payload[_RECOVERY_UID] = task.uid
 
 
-def pop_recovery_marker(task: Task) -> bool:
-    recovery_uid: str | None = task.payload.pop(_RECOVERY_UID, None)
-    return recovery_uid == task.uid
+def should_process_task(db: "DB", module_identity: str, task: Task) -> bool:
+    # Remove the marker before hashing the payload or passing it to the module.
+    recovered = task.payload.pop(_RECOVERY_UID, None) == task.uid
+    # STARTED can precede the original insert, so always try to record the task.
+    return db.save_module_started_task(module_identity, task) or recovered
 
 
 def get_target_host(task: Task) -> str:

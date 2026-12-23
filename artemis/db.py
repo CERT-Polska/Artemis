@@ -267,9 +267,16 @@ class DB:
 
     def save_task_logs(self, task_id: str, logs: bytes) -> None:
         with self.session() as session:
-            session.query(TaskResult).filter(TaskResult.id == task_id).update(
-                {TaskResult.logs: logs.decode("utf-8", errors="replace")}
-            )
+            try:
+                task = session.query(TaskResult).get(task_id)
+            except NoResultFound:
+                return
+
+            if not task:
+                return
+
+            task.logs = logs.decode("utf-8", errors="replace")
+            session.add(task)
             session.commit()
 
     def create_analysis(self, analysis: Task) -> None:

@@ -197,7 +197,8 @@ class DanglingDnsDetector(ArtemisBase):
         domain = current_task.get_payload("last_domain")
         task_type = current_task.headers["type"]
 
-        root_domain = self.db.analysis_target(current_task.root_uid)
+        analysis = self.db.get_analysis_by_id(current_task.root_uid)
+        root_domain = analysis.get("target") if analysis else None
 
         if Config.Modules.DanglingDnsDetector.DANGLING_DNS_SKIP_ROOT_DOMAIN and domain == root_domain:
             self.save_task_result(

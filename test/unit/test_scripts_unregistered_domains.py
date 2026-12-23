@@ -20,7 +20,7 @@ class ScriptsUnregisteredDomainsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.module = ScriptsUnregisteredDomains(config=ConfigMock(), backend=MagicMock(), db=MagicMock())  # type: ignore[no-untyped-call]
+        cls.module = ScriptsUnregisteredDomains(config=ConfigMock(), backend=MagicMock())  # type: ignore[no-untyped-call]
 
     def _scan(self, html: str) -> Any:
         task = Task(

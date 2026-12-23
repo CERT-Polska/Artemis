@@ -16,7 +16,6 @@ from publicsuffixlist import PublicSuffixList
 from artemis import load_risk_class, scanned_assets_api
 from artemis.binds import TaskStatus, TaskType
 from artemis.config import Config
-from artemis.db import DB
 from artemis.domains import is_domain, is_subdomain, to_ascii_domain
 from artemis.module_base import ArtemisBase
 from artemis.resolvers import ResolutionException, lookup
@@ -43,8 +42,8 @@ class SubdomainEnumeration(ArtemisBase):
     ]
     lock_target = False
 
-    def __init__(self, db: Optional[DB] = None, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
-        super().__init__(db, *args, **kwargs)
+    def __init__(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(*args, **kwargs)
 
         self._ensure_subfinder_provider_config()
 

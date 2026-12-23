@@ -9,6 +9,54 @@ x-artemis-build:
 # so services here inherit their `networks` from those files.
 
 services:
+  test-e2e:
+    depends_on:
+      test-django:
+        condition: service_healthy
+      test-gitea:
+        condition: service_healthy
+
+  karton-admin_panel_login_bruter:
+    <<: *artemis-build
+    env_file: env.test
+    environment:
+      SSRF_PROTECTION_ENABLED: "false"
+      REQUESTS_PER_SECOND: 0
+      ADMIN_PANEL_LOGIN_BRUTER_NUM_RECHECKS: 1
+
+  # Django admin (BSD-3-Clause) and Gitea (MIT) use their own login forms and SQLite.
+  test-django:
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/admin/login/')"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+    build: ./test/e2e/data/login
+    environment:
+      DJANGO_SUPERUSER_PASSWORD: "admin123!"
+
+  test-gitea:
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/user/login"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+    image: gitea/gitea:1.22.6-rootless
+    volumes:
+      - ./test/e2e/data/login/app.ini:/fixture.ini:ro
+    # Gitea reserves 'admin'. Use a pair from common_credential_pairs.txt.
+    # Start with a fresh SQLite database even when Compose restarts the container.
+    tmpfs:
+      - /tmp
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        cp /fixture.ini /tmp/app.ini
+        gitea --config /tmp/app.ini migrate
+        gitea --config /tmp/app.ini admin user create --username administrator --password 'password' --email admin@example.org --admin --must-change-password=false
+        exec gitea --config /tmp/app.ini web
+
   recover-started-tasks:
     env_file: env.test
     depends_on:
@@ -39,6 +87,12 @@ services:
   karton-classifier:
     <<: *artemis-build
     env_file: env.test
+
+  # Pure-FTPd delays failed logins, which can exhaust the E2E timeout.
+  # Keep the real FTP protocol and writable account without that delay.
+  test-ftp-server-with-easy-password:
+    image: artemis-e2e-ftp
+    build: ./test/data/e2e_ftp
 
   karton-ftp_bruter:
     <<: *artemis-build

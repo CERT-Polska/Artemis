@@ -6,7 +6,7 @@ from karton.core.test import ConfigMock, KartonTestCase
 
 from artemis import load_risk_class
 from artemis.binds import Service, TaskStatus, TaskType
-from artemis.db import DB, TestDB
+from artemis.db import TestDB
 from artemis.module_base import ArtemisBase
 
 
@@ -56,9 +56,7 @@ class FlakyModuleRaisingExceptionTest(KartonTestCase):
     karton_class = FlakyModuleRaisingException  # type: ignore
 
     def test_raising_exception(self) -> None:
-        self.karton = self.karton_class(
-            config=ConfigMock(), backend=KartonBackendMockWithRedis(), db=DB()  # type: ignore
-        )
+        self.karton = self.karton_class(config=ConfigMock(), backend=KartonBackendMockWithRedis())  # type: ignore
         task = Task(
             {"type": TaskType.SERVICE.value, "service": Service.HTTP},
             payload={"host": "cert.pl", "port": 80},
@@ -76,9 +74,7 @@ class FlakyModuleSavingErrorTest(KartonTestCase):
     karton_class = FlakyModuleSavingError  # type: ignore
 
     def test_saving_error(self) -> None:
-        self.karton = self.karton_class(
-            config=ConfigMock(), backend=KartonBackendMockWithRedis(), db=DB()  # type: ignore
-        )
+        self.karton = self.karton_class(config=ConfigMock(), backend=KartonBackendMockWithRedis())  # type: ignore
         task = Task(
             {"type": TaskType.SERVICE.value, "service": Service.HTTP},
             payload={"host": "cert.pl", "port": 80},

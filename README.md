@@ -35,7 +35,7 @@ Artemis was presented at BlackHat USA 2024 in Las Vegas and BlackHat Europe 2025
     <img alt="BlackHat" src="static/images/tf_csirt.png">
 </div>
 
-The project was also presented at the [71st TF-CSIRT Meeting in Copenhagen](https://tf-csirt.org/tf-csirt/meetings/71st/), [69th TF-CSIRT Meeting in Bucharest](https://tf-csirt.org/tf-csirt/meetings/69th/) and the [CONFidence](https://confidence-conference.org/) conference, among others.
+The project was also presented at the [71st TF-CSIRT Meeting in Copenhagen](https://web.archive.org/web/20250425152006/https://tf-csirt.org/tf-csirt/meetings/71st/), [69th TF-CSIRT Meeting in Bucharest](https://web.archive.org/web/20250328095654/https://tf-csirt.org/tf-csirt/meetings/69th/) and the [CONFidence](https://confidence-conference.org/) conference, among others.
 
 ### Cooperation
 ![Google Summer of Code](static/images/gsoc.png)

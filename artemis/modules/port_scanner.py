@@ -73,7 +73,9 @@ else:
         }
 
     PORTS_SET_SHORT = load_ports("ports-artemis-short.txt")
-    PORTS_SET_TOP10 = load_ports("ports-artemis-top10.txt")
+
+# Used also with CUSTOM_PORT_SCANNER_PORTS, to trim the results for hosts with too many open ports
+PORTS_SET_TOP10 = load_ports("ports-artemis-top10.txt")
 
 PORTS = sorted(list(PORTS_SET))
 

@@ -120,10 +120,7 @@ def archive_old_results(interesting: bool) -> None:
 def main() -> None:
     try:
         LOGGER.info("Archiving tags that need to be archived...")
-        for item in db.list_tag_archive_requests(
-            min_age=datetime.datetime.now()
-            - datetime.timedelta(seconds=Config.Data.Autoarchiver.AUTOARCHIVER_TAG_ARCHIVE_MIN_AGE_SECONDS)
-        ):
+        for item in db.list_tag_archive_requests(min_age=datetime.datetime.now()):
             tag = item["tag"]
             LOGGER.info("Archiving tag %r", tag)
             try:

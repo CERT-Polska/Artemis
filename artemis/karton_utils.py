@@ -6,6 +6,7 @@ from karton.core.inspect import KartonState
 from karton.core.task import TaskState
 
 from artemis import utils
+from artemis.task_utils import mark_task_for_recovery
 
 BINDS_THAT_CANNOT_BE_DISABLED = ["classifier", "webapp_identifier", "IPLookup"]
 
@@ -34,7 +35,18 @@ def restart_crashed_tasks() -> None:
 
     for queue in state.queues.values():
         for task in queue.crashed_tasks:
-            backend.restart_task(task)
+            # Same as backend.restart_task(), but the copy must bypass the started-task deduplication:
+            # it hashes to the row the crashed run saved, so modules would skip it.
+            new_task = task.fork_task()
+            new_task.orig_uid = task.orig_uid
+            new_task.status = TaskState.SPAWNED
+            mark_task_for_recovery(new_task)
+
+            pipe = backend.make_pipeline(transaction=True)
+            backend.register_task(new_task, pipe=pipe)
+            backend.produce_routed_task(new_task.headers["receiver"], new_task, pipe=pipe)
+            backend.set_task_status(task, status=TaskState.FINISHED, pipe=pipe)
+            pipe.execute()
 
 
 def get_num_pending_tasks(karton_backend: KartonBackend) -> Dict[str, int]:

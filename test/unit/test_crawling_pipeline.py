@@ -5,6 +5,8 @@ from typing import Iterable
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlparse
 
+import requests
+
 from artemis import crawling
 from artemis.config import Config
 from artemis.crawling import _CRAWL_CACHE, _cache_key, _normalize_url, crawl_and_filter
@@ -209,6 +211,29 @@ class CrawlAndFilterIntegrationTest(unittest.TestCase):
             second = crawl_and_filter(self.target)
         mock_katana.assert_not_called()
         self.assertEqual(sorted(second), sorted(first))
+
+
+class KatanaScopeIntegrationTest(unittest.TestCase):
+    """Runs Katana + uro against a live test container serving the target and a second host."""
+
+    def test_page_budget_is_not_spent_on_other_hosts_containing_target_label(self) -> None:
+        # crawl-scope-app.test links to fifty pages on crawl-scope-app-mirror.test before its
+        # own /own-page. The mirror's URLs are dropped after crawling, so pages fetched from it
+        # would only use up the KATANA_MAX_URLS budget of the target.
+        target = "http://crawl-scope-app.test/"
+        requests_before = self._requests_to_mirror()
+        with patch.object(Config.Modules.Crawling, "KATANA_MAX_URLS", 5):
+            urls, _ = crawling._run_katana_uro(target)
+
+        self.assertEqual(self._requests_to_mirror() - requests_before, 0)
+        self.assertIn("http://crawl-scope-app.test/own-page", urls)
+        for url in urls:
+            self.assertEqual(urlparse(url).hostname, "crawl-scope-app.test")
+
+    @staticmethod
+    def _requests_to_mirror() -> int:
+        response = requests.get("http://crawl-scope-app.test/requests-per-host", timeout=10)
+        return int(response.json().get("crawl-scope-app-mirror.test", 0))
 
 
 if __name__ == "__main__":

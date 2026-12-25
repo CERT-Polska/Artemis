@@ -24,6 +24,7 @@ from sqlalchemy import (  # type: ignore
     and_,
     create_engine,
     delete,
+    exists,
     func,
     or_,
 )
@@ -559,6 +560,15 @@ class DB:
             result = session.execute(query)
             session.commit()
             return int(result.rowcount)
+
+    def get_deleted_analysis_ids_with_module_started_tasks(self) -> List[str]:
+        query = (
+            select(ModuleStartedTask.analysis_id)  # type: ignore
+            .where(~exists().where(Analysis.id == ModuleStartedTask.analysis_id))
+            .distinct()
+        )
+        with self.session() as session:
+            return list(session.execute(query).scalars())
 
     def get_task_results_since(
         self, time_from: datetime, tag: Optional[str] = None, batch_size: int = 100

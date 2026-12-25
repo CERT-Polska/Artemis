@@ -5,10 +5,16 @@ import ipaddress
 import re
 from typing import List, Optional, Union
 
+import idna
 import yaml
 
 from artemis import utils
-from artemis.domains import is_domain, is_subdomain
+from artemis.domains import (
+    is_domain,
+    is_subdomain,
+    to_ascii_domain,
+    to_unicode_domain,
+)
 from artemis.reporting.base.report import Report
 from artemis.reporting.base.report_type import ReportType
 from artemis.widely_used_ip_ranges import is_widely_used_ip
@@ -88,11 +94,15 @@ def load_blocklist(file_path: Optional[str]) -> List[BlocklistItem]:
     blocklist_items = [
         BlocklistItem(
             mode=BlocklistMode(item["mode"]),
-            domain_and_subdomains=item.get("domain_and_subdomains", None),
-            allow_domains_and_subdomains=item.get("allow_domains_and_subdomains", None),
-            domain_only=item.get("domain_only", None),
+            domain_and_subdomains=_to_ascii_domain_if_set(item.get("domain_and_subdomains", None)),
+            allow_domains_and_subdomains=(
+                [_to_ascii_domain(domain) for domain in item["allow_domains_and_subdomains"]]
+                if item.get("allow_domains_and_subdomains", None)
+                else None
+            ),
+            domain_only=_to_ascii_domain_if_set(item.get("domain_only", None)),
             domain_regex=item.get("domain_regex", None),
-            subdomains=item.get("subdomains", None),
+            subdomains=_to_ascii_domain_if_set(item.get("subdomains", None)),
             ip_range=ipaddress.ip_network(item["ip_range"], strict=False) if item.get("ip_range", None) else None,
             until=datetime.datetime.strptime(str(item["until"]), "%Y-%m-%d") if item.get("until", None) else None,
             karton_name=item.get("karton_name", None),
@@ -106,10 +116,39 @@ def load_blocklist(file_path: Optional[str]) -> List[BlocklistItem]:
     return blocklist_items
 
 
+def _to_ascii_domain(domain: str) -> str:
+    # Rules and targets may name the same IDN domain as Unicode or punycode - compare A-labels only.
+    # A label IDNA rejects (e.g. "☃") is kept as written, so it neither raises nor stops the rest of the name
+    # from being converted.
+    labels = []
+    for label in domain.lower().split("."):
+        try:
+            labels.append(label if label.isascii() else to_ascii_domain(label))
+        except idna.IDNAError:
+            labels.append(label)
+    return ".".join(labels)
+
+
+def _to_ascii_domain_if_set(domain: Optional[str]) -> Optional[str]:
+    return _to_ascii_domain(domain) if domain else None
+
+
+def _domain_forms(domain: Optional[str]) -> List[str]:
+    # The checked domain may be in either form - rules are compared with its A-label form,
+    # and domain_regex with each form, as a regex may be written in either.
+    if not domain:
+        return []
+    ascii_domain = _to_ascii_domain(domain)
+    # dict.fromkeys drops repeated forms (e.g. for an ASCII domain all three are equal) and keeps their order.
+    return list(dict.fromkeys([ascii_domain, to_unicode_domain(ascii_domain), domain.lower()]))
+
+
 def should_block_scanning(
     domain: Optional[str], ip: Optional[str], karton_name: Optional[str], blocklist: List[BlocklistItem]
 ) -> bool:
     logger.info("checking whether scanning of domain=%s ip=%s by %s is filtered", domain, ip, karton_name)
+    domain_forms = _domain_forms(domain)
+    domain = domain_forms[0] if domain_forms else None
     if not domain and ip and is_widely_used_ip(ip):
         logger.info("Directly scanning CDN IPs is blocked.")
         return True
@@ -130,7 +169,7 @@ def should_block_scanning(
         if item.domain_regex:
             if not domain:
                 continue
-            if not re.fullmatch(item.domain_regex, domain.lower()):
+            if not any(re.fullmatch(item.domain_regex, form) for form in domain_forms):
                 continue
 
         if item.domain_only:
@@ -196,11 +235,12 @@ def blocklist_reports(reports: List[Report], blocklist: List[BlocklistItem]) -> 
     result = []
     for report in reports:
         filtered = False
+        domain = report.top_level_target if is_domain(report.top_level_target) else None
+        if report.last_domain:
+            domain = report.last_domain
+        domain_forms = _domain_forms(domain)
+        domain = domain_forms[0] if domain_forms else None
         for item in blocklist:
-            domain = report.top_level_target if is_domain(report.top_level_target) else None
-            if report.last_domain:
-                domain = report.last_domain
-
             # allow_domains_and_subdomains allows the rule user to forcefully exclude domains
             # and their subdomains from blocklist rule (e.g. "Don't scan example.com, but scan shop.example.com")
             if (
@@ -219,7 +259,7 @@ def blocklist_reports(reports: List[Report], blocklist: List[BlocklistItem]) -> 
             if item.domain_regex:
                 if not domain:
                     continue
-                if not re.fullmatch(item.domain_regex, domain.lower()):
+                if not any(re.fullmatch(item.domain_regex, form) for form in domain_forms):
                     continue
 
             if item.domain_and_subdomains:

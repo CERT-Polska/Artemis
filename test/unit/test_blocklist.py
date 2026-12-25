@@ -40,6 +40,43 @@ class LoadBlocklistTest(unittest.TestCase):
         (item,) = self._load("- mode: block_scanning_and_reporting\n  until: 2023-01-09\n")
         self.assertEqual(should_block_scanning("domain.com", "1.1.1.1", "nuclei", [item]), False)
 
+    def test_idn_domain_unicode_and_punycode_forms(self) -> None:
+        for rule_domain in ["żabka.pl", "xn--abka-99a.pl"]:
+            (item,) = self._load(f"- mode: block_scanning_and_reporting\n  domain_and_subdomains: {rule_domain}\n")
+            for domain in ["żabka.pl", "xn--abka-99a.pl", "www.żabka.pl", "www.xn--abka-99a.pl"]:
+                self.assertEqual(should_block_scanning(domain, None, "nuclei", [item]), True, (rule_domain, domain))
+            self.assertEqual(should_block_scanning("zabka.pl", None, "nuclei", [item]), False)
+
+            report = Report(
+                target="http://żabka.pl/",
+                top_level_target="xn--abka-99a.pl",
+                last_domain="żabka.pl",
+                report_type=ReportType("exposed_configuration_file"),
+                additional_data={},
+            )
+            self.assertEqual(blocklist_reports([report], [item]), [])
+
+    def test_idn_domain_regex_and_invalid_idna(self) -> None:
+        (item,) = self._load("- mode: block_scanning_and_reporting\n  domain_regex: '.*żabka\\.pl'\n")
+        self.assertEqual(should_block_scanning("www.żabka.pl", None, "nuclei", [item]), True)
+        # Passes is_domain(), but is rejected by IDNA 2008.
+        self.assertEqual(should_block_scanning("☃.net", None, "nuclei", [item]), False)
+
+    def test_idn_domain_regex_in_either_form_and_labels_idna_rejects(self) -> None:
+        for regex in [".*żabka\\.pl", ".*xn--abka-99a\\.pl"]:
+            (item,) = self._load(f"- mode: block_scanning_and_reporting\n  domain_regex: '{regex}'\n")
+            for domain in ["www.żabka.pl", "www.xn--abka-99a.pl"]:
+                self.assertEqual(should_block_scanning(domain, None, "nuclei", [item]), True, (regex, domain))
+
+        # A rule naming a label that IDNA 2008 rejects loads, and still matches that name.
+        (item,) = self._load("- mode: block_scanning_and_reporting\n  domain_and_subdomains: ☃.net\n")
+        self.assertEqual(should_block_scanning("www.☃.net", None, "nuclei", [item]), True)
+        self.assertEqual(should_block_scanning("example.net", None, "nuclei", [item]), False)
+
+        # Such a label in a subdomain does not stop the rest of the name from being normalized.
+        (item,) = self._load("- mode: block_scanning_and_reporting\n  domain_and_subdomains: żabka.pl\n")
+        self.assertEqual(should_block_scanning("☃.żabka.pl", None, "nuclei", [item]), True)
+
 
 class ScanningBlocklistTest(unittest.TestCase):
     def test_ip_range_matching(self) -> None:

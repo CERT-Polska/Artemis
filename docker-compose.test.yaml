@@ -241,6 +241,25 @@ services:
       - FTP_USER_PASS=12345
       - FTP_USER_HOME=/dev/shm
 
+  test-ftp-server-with-forced-tls:
+    build:
+      context: test/data/ftp_server
+      dockerfile: Dockerfile
+    command: forced-tls
+
+  test-ftp-server-with-listing-disabled:
+    build:
+      context: test/data/ftp_server
+      dockerfile: Dockerfile
+    command: listing-disabled
+
+  test-vsftpd-with-forced-ssl:
+    build:
+      context: test/data/vsftpd_forced_ssl
+      dockerfile: Dockerfile
+    # vsftpd exits after the first session when it runs as PID 1
+    init: true
+
   test-old-joomla:
     image: joomla:4.0.5-php8.0-apache # this is an old image on purpose
     environment:

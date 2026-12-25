@@ -3,8 +3,9 @@ import binascii
 import ftplib
 import io
 import os
+import socket
 import ssl
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Union
 
 from karton.core import Task
 from pydantic import BaseModel
@@ -25,6 +26,21 @@ BRUTE_CREDENTIALS = [
     ("root", "root"),
     ("root", "toor"),
 ]
+
+
+class SessionReusingFTP_TLS(ftplib.FTP_TLS):
+    """
+    ftplib.FTP_TLS that resumes the TLS session of the control connection on data connections. Servers that
+    require it (e.g. vsftpd by default) refuse data connections without it with "522 SSL connection failed:
+    session reuse required".
+    """
+
+    def ntransfercmd(self, cmd: str, rest: Union[int, str, None] = None) -> Tuple[socket.socket, Optional[int]]:
+        conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
+        if self._prot_p:  # type: ignore[attr-defined]
+            session = self.sock.session if isinstance(self.sock, ssl.SSLSocket) else None
+            conn = self.context.wrap_socket(conn, server_hostname=self.host, session=session)
+        return conn, size
 
 
 class FTPBruterResult(BaseModel):
@@ -66,19 +82,11 @@ class FTPBruter(ArtemisBase):
                         ssl_context = ssl.create_default_context()
                         ssl_context.check_hostname = False
                         ssl_context.verify_mode = ssl.VerifyMode.CERT_NONE
-                        ftp = ftplib.FTP_TLS(context=ssl_context)
+                        ftp = SessionReusingFTP_TLS(context=ssl_context)
                     else:
                         ftp = ftplib.FTP()  # type: ignore
 
                     ftp.connect(host=host, port=port, timeout=10)
-
-                    if tls:
-                        try:
-                            ftp.prot_p()
-                        except ftplib.error_temp:
-                            pass
-                        except ftplib.error_perm:
-                            pass
 
                     result.welcome = ftp.welcome
                     result.tls = tls
@@ -87,7 +95,26 @@ class FTPBruter(ArtemisBase):
                         self.throttle_request(lambda: ftp.login(username, password))
 
                         result.credentials.append((username, password))
-                        result.files.extend(ftp.nlst())
+
+                        if tls:
+                            # FTP_TLS sends AUTH TLS in login(), so PBSZ and PROT P have to come after it. Sent
+                            # earlier, they go over the cleartext control connection and get rejected, which leaves
+                            # the data channel unencrypted on servers that require it to be encrypted.
+                            try:
+                                ftp.prot_p()
+                            except ftplib.error_temp:
+                                pass
+                            except ftplib.error_perm:
+                                pass
+
+                        # Listing a directory may fail even when writing to it works (e.g. in an upload-only
+                        # directory), so that shouldn't stop us from checking STOR.
+                        try:
+                            result.files.extend(ftp.nlst())
+                        except ftplib.error_temp:
+                            pass
+                        except ftplib.error_perm:
+                            pass
 
                         if result.is_writable:
                             continue

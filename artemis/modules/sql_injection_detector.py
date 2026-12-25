@@ -63,7 +63,7 @@ class SqlInjectionDetector(ArtemisBase):
     @staticmethod
     def change_url_params(url: str, payload: str, param_batch: tuple[Any, ...]) -> str:
         parsed_url = urlparse(url)
-        query_params = parse_qs(parsed_url.query)
+        query_params = parse_qs(parsed_url.query, keep_blank_values=True)
         params = list(query_params.keys())
         new_query_params = {}
         assignments = {key: payload for key in param_batch}

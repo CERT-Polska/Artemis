@@ -100,8 +100,9 @@ def lookup(domain: str, query_type: str = "A") -> Set[str]:
     """
     if query_type == "A":
         try:
-            # First try socket.gethostbyname to lookup from hosts file
-            return {socket.gethostbyname(domain)}
+            # First ask the system resolver, so that entries from the hosts file are taken into account.
+            # getaddrinfo() returns every address, while gethostbyname() would return only one of them.
+            return {str(info[4][0]) for info in socket.getaddrinfo(domain, None, socket.AF_INET)}
         except socket.gaierror:
             pass
     try:

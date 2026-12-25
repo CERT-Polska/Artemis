@@ -18,6 +18,19 @@ MIN_TASK_AGE_BEFORE_ARCHIVING = datetime.timedelta(hours=24)
 
 
 def _save_and_delete_items(items: Iterator[dict[str, Any]], path_suffix: str) -> int:
+    if Config.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING:
+        ids = [str(item["id"]) for item in items]
+        LOGGER.info("Deleting %d documents without archiving", len(ids))
+    else:
+        ids = _save_items(items, path_suffix)
+
+    if ids:
+        db.delete_task_results_by_ids(ids)
+        LOGGER.info("Deleted %d documents", len(ids))
+    return len(ids)
+
+
+def _save_items(items: Iterator[dict[str, Any]], path_suffix: str) -> list[str]:
     output_dir = pathlib.Path(Config.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH)
     temp_path = str(
         output_dir / ("tmp_%s%s.json.gz" % (datetime.datetime.now().strftime("%Y-%m-%d_%H_%M_%S_%f"), path_suffix))
@@ -47,7 +60,7 @@ def _save_and_delete_items(items: Iterator[dict[str, Any]], path_suffix: str) ->
 
     if date_from is None or date_to is None:
         os.remove(temp_path)
-        return 0
+        return []
 
     output_path = str(
         output_dir
@@ -64,10 +77,7 @@ def _save_and_delete_items(items: Iterator[dict[str, Any]], path_suffix: str) ->
     LOGGER.info("Saving to %s", output_path)
     LOGGER.info("Saved %s megabytes", os.stat(output_path).st_size / (1024 * 1024 * 1.0))
 
-    db.delete_task_results_by_ids(ids)
-    LOGGER.info("Deleted %d documents", len(ids))
-
-    return len(ids)
+    return ids
 
 
 def archive_tag(tag: str, time_to: datetime.datetime | None = None) -> int:

@@ -34,6 +34,19 @@ class TestAutoArchiver(unittest.TestCase):
     def tearDown(self) -> None:
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
+    def test_delete_without_archiving(self) -> None:
+        module = "artemis.autoarchiver.autoarchiver"
+        with (
+            patch(f"{module}.db") as mock_db,
+            patch(f"{module}.Config.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING", True),
+            patch(f"{module}.gzip.open") as open_archive,
+        ):
+            mock_db.iter_oldest_task_results_with_tag.side_effect = [iter([{"id": "a"}, {"id": "b"}]), iter([])]
+            self.assertEqual(archive_tag("tag"), 2)
+            self.assertEqual(archive_tag("tag"), 0)
+            mock_db.delete_task_results_by_ids.assert_called_once_with(["a", "b"])
+            open_archive.assert_not_called()
+
     def test_simple(self) -> None:
         items = [
             self._make_result("a", datetime.datetime(2024, 1, 1)),
@@ -44,6 +57,7 @@ class TestAutoArchiver(unittest.TestCase):
             patch("artemis.autoarchiver.autoarchiver.db"),
             patch("artemis.autoarchiver.autoarchiver.Config") as mock_cfg,
         ):
+            mock_cfg.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING = False
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH = self.tmpdir
             result = _save_and_delete_items(iter(items), "_test")
 
@@ -73,6 +87,7 @@ class TestAutoArchiver(unittest.TestCase):
             patch("artemis.autoarchiver.autoarchiver.db"),
             patch("artemis.autoarchiver.autoarchiver.Config") as mock_cfg,
         ):
+            mock_cfg.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING = False
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH = self.tmpdir
             _save_and_delete_items(iter(items), "_test")
 
@@ -91,6 +106,7 @@ class TestAutoArchiver(unittest.TestCase):
             patch("artemis.autoarchiver.autoarchiver.db") as mock_db,
             patch("artemis.autoarchiver.autoarchiver.Config") as mock_cfg,
         ):
+            mock_cfg.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING = False
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH = self.tmpdir
             with self.assertRaises(RuntimeError):
                 _save_and_delete_items(bad_iterator(), "_test")
@@ -186,6 +202,7 @@ class TestAutoArchiverWithDB(unittest.TestCase):
     @contextmanager
     def _patch_config(self, pack_size: int, min_age_seconds: int = 1) -> Generator[None, None, None]:
         with patch("artemis.autoarchiver.autoarchiver.Config") as mock_cfg:
+            mock_cfg.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING = False
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH = self.tmpdir
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_PACK_SIZE = pack_size
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_MIN_AGE_SECONDS_INTERESTING = min_age_seconds

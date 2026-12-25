@@ -9,6 +9,7 @@ import dns
 import dns.flags
 import dns.rdatatype
 import dns.rdtypes.IN.A
+import dns.rdtypes.IN.AAAA
 import dns.resolver
 
 from artemis.config import Config
@@ -50,13 +51,28 @@ class WrappedResolver(dns.resolver.Resolver):
         if rdtype in ["A", dns.rdatatype.RdataType.A, "AAAA", dns.rdatatype.RdataType.AAAA]:
             try:
                 qname_str = str(qname).rstrip(".")
-                # First try socket.gethostbyname to lookup from hosts file
+                # First try the system resolver, so that names from the hosts file are found as well
 
-                host = socket.gethostbyname(qname_str)
+                rdatas: list[dns.rdata.Rdata]
+                if rdtype in ["A", dns.rdatatype.RdataType.A]:
+                    host = socket.gethostbyname(qname_str)
+                    rdatas = [dns.rdtypes.IN.A.A(dns.rdataclass.IN, dns.rdatatype.A, host)]  # type: ignore
+                    answer_rdtype = dns.rdatatype.A
+                else:
+                    # socket.gethostbyname() is IPv4-only, so AAAA queries need getaddrinfo() with AF_INET6
+                    # (the split drops the "%<interface>" scope of link-local addresses).
+                    hosts = dict.fromkeys(
+                        str(sockaddr[0]).split("%")[0]
+                        for *_, sockaddr in socket.getaddrinfo(qname_str, None, socket.AF_INET6)
+                    )
+                    rdatas = [
+                        dns.rdtypes.IN.AAAA.AAAA(dns.rdataclass.IN, dns.rdatatype.AAAA, host)  # type: ignore
+                        for host in hosts
+                    ]
+                    answer_rdtype = dns.rdatatype.AAAA
 
-                rdata = dns.rdtypes.IN.A.A(dns.rdataclass.IN, dns.rdatatype.A, host)  # type: ignore
-                rrset = dns.rrset.from_rdata(qname_str, 300, rdata)
-                response = dns.message.make_query(qname_str, dns.rdatatype.A, dns.rdataclass.IN)
+                rrset = dns.rrset.from_rdata_list(qname_str, 300, rdatas)
+                response = dns.message.make_query(qname_str, answer_rdtype, dns.rdataclass.IN)
                 response.flags |= dns.flags.QR
                 response.answer.append(rrset)
                 answer = dns.resolver.Answer(qname, rdtype, dns.rdataclass.IN, response, "127.0.0.1", 53)

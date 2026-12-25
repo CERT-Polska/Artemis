@@ -75,6 +75,10 @@ class Config:
         ] = get_config("DB_CONN_STR")
 
         class Autoarchiver:
+            AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING: Annotated[
+                bool,
+                "Permanently delete task results selected by age or tag without writing an archive.",
+            ] = get_config("AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING", default=False, cast=bool)
             AUTOARCHIVER_INTERVAL_SECONDS: Annotated[
                 int, "How frequently the archive process is triggered (in seconds)"
             ] = get_config("AUTOARCHIVER_INTERVAL_SECONDS", default=3600, cast=int)

@@ -204,7 +204,7 @@ def get_add_form(request: Request, csrf_protect: CsrfProtect = Depends()) -> Res
 async def post_add(
     request: Request,
     targets: str = Form(),
-    tag: Optional[str] = Form(None),
+    tag: Optional[str] = Form(None, pattern=TAG_WITHOUT_PATH_SEPARATORS),
     priority: Optional[str] = Form(None),
     choose_modules_to_enable: Optional[bool] = Form(None),
     redirect: bool = Form(True),

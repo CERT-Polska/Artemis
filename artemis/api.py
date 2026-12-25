@@ -77,7 +77,7 @@ class ReportGenerationTaskModel(BaseModel):
 @router.post("/add", dependencies=[Depends(verify_api_token)])
 def add(
     targets: list[str],
-    tag: Optional[str] = Body(default=None),
+    tag: Optional[str] = Body(default=None, pattern=TAG_WITHOUT_PATH_SEPARATORS),
     disabled_modules: Optional[list[str]] = Body(default=None),
     enabled_modules: Optional[list[str]] = Body(default=None),
     requests_per_second_override: Optional[float] = Body(default=None),

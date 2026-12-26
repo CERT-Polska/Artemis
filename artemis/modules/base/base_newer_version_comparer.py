@@ -50,6 +50,11 @@ class BaseNewerVersionComparerModule(ArtemisBase):
             if not (version == release["releaseCycle"] or version.startswith(release["releaseCycle"] + ".")):
                 continue
 
+            # If we know only the minor version (e.g. from Joomla README.txt) and it's the newest one in this cycle, we
+            # can't tell whether the latest patch is installed, so let's check only the end of life date.
+            if version.count(".") == 1 and release["latest"].startswith(version + "."):
+                return release["eol"] <= datetime.datetime.now().date()  # type: ignore
+
             # Semver compare returns 1 if the latter version is greater, 0 if they are equal, and -1 if
             # the latter version is smaller.
             comparison_result = semver.VersionInfo.parse(release["latest"]).compare(version_parsed)

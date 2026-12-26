@@ -136,6 +136,19 @@ def _cleanup_module_started_tasks() -> None:
         )
 
 
+def _cleanup_module_started_tasks_of_deleted_analyses() -> None:
+    # _cleanup_module_started_tasks() goes through the existing analyses, so it never reaches these rows. An analysis is
+    # saved before its first task is sent, so the rows of a new analysis aren't matched.
+    analysis_ids = db.get_deleted_analysis_ids_with_module_started_tasks()
+
+    # The same batches as in _cleanup_module_started_tasks()
+    BATCH = 100
+    removed_rows = 0
+    for i in range(0, len(analysis_ids), BATCH):
+        removed_rows += db.delete_module_started_tasks_for_analyses(analysis_ids[i : i + BATCH])
+    logger.info("Removed %d rows in ModuleStartedTask table for %d deleted analyses", removed_rows, len(analysis_ids))
+
+
 def _cleanup_orphaned_analysis_counters() -> None:
     num_deleted = delete_orphaned_analysis_counters(REDIS, db.get_analysis_ids)
     logger.info("Deleted %d task counters of analyses that no longer exist", num_deleted)
@@ -160,6 +173,11 @@ if __name__ == "__main__":
             cleanup()
         except Exception:
             logger.exception("Error during cleanup")
+
+        try:
+            _cleanup_module_started_tasks_of_deleted_analyses()
+        except Exception:
+            logger.exception("Error during cleanup of started tasks of deleted analyses")
 
         try:
             _cleanup_orphaned_analysis_counters()

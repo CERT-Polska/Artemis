@@ -24,6 +24,7 @@ from sqlalchemy import (  # type: ignore
     and_,
     create_engine,
     delete,
+    exists,
     func,
     or_,
 )
@@ -234,6 +235,7 @@ class PaginatedResults:
 
 class TagArchiveRequest(Base):  # type: ignore
     __tablename__ = "tag_archive_request"
+    time_to = Column(DateTime, nullable=True)
     id = Column(Integer, primary_key=True)
     tag = Column(String, index=True)
     created_at = Column(DateTime, server_default=text("NOW()"))
@@ -559,6 +561,15 @@ class DB:
             session.commit()
             return int(result.rowcount)
 
+    def get_deleted_analysis_ids_with_module_started_tasks(self) -> List[str]:
+        query = (
+            select(ModuleStartedTask.analysis_id)  # type: ignore
+            .where(~exists().where(Analysis.id == ModuleStartedTask.analysis_id))
+            .distinct()
+        )
+        with self.session() as session:
+            return list(session.execute(query).scalars())
+
     def get_task_results_since(
         self, time_from: datetime, tag: Optional[str] = None, batch_size: int = 100
     ) -> Generator[Dict[str, Any], None, None]:
@@ -572,7 +583,7 @@ class DB:
     ) -> Generator[Dict[str, Any], None, None]:
         query = select(TaskResult).filter(TaskResult.tag == tag).order_by(TaskResult.created_at).limit(max_length)  # type: ignore
         if time_to is not None:
-            query = query.filter(TaskResult.created_at <= time_to)
+            query = query.filter(TaskResult.created_at < time_to)
         for item in self._iter_results(query, batch_size):
             yield self._strip_internal_db_info(dict(item))
 
@@ -796,18 +807,16 @@ class DB:
                 for item in session.query(TagArchiveRequest).filter(TagArchiveRequest.created_at <= min_age)
             ]
 
-    def create_tag_archive_request(self, tag: str) -> None:
-        tag_archive_request = TagArchiveRequest(tag=tag)
+    def create_tag_archive_request(self, tag: str, time_to: datetime | None = None) -> None:
+        tag_archive_request = TagArchiveRequest(tag=tag, time_to=time_to)
         with self.session() as session:
             session.add(tag_archive_request)
             session.commit()
 
-    def delete_tag_archive_request(self, tag: str) -> None:
+    def delete_tag_archive_request(self, request_id: int) -> None:
         with self.session() as session:
-            tag_archive_requests = session.query(TagArchiveRequest).filter(TagArchiveRequest.tag == tag)
-            for tag_archive_request in tag_archive_requests:
-                session.delete(tag_archive_request)
-                session.commit()
+            session.query(TagArchiveRequest).filter(TagArchiveRequest.id == request_id).delete()
+            session.commit()
 
 
 class TestDB:

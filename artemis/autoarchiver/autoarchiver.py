@@ -46,7 +46,7 @@ def _save_and_delete_items(items: Iterator[dict[str, Any]], path_suffix: str) ->
         raise
 
     if date_from is None or date_to is None:
-        LOGGER.warning("Couldn't properly extract date range.")
+        os.remove(temp_path)
         return 0
 
     output_path = str(
@@ -70,12 +70,12 @@ def _save_and_delete_items(items: Iterator[dict[str, Any]], path_suffix: str) ->
     return len(ids)
 
 
-def archive_tag(tag: str) -> int:
+def archive_tag(tag: str, time_to: datetime.datetime | None = None) -> int:
     return _save_and_delete_items(
         db.iter_oldest_task_results_with_tag(
             tag=tag,
             max_length=Config.Data.Autoarchiver.AUTOARCHIVER_PACK_SIZE,
-            time_to=datetime.datetime.now() - MIN_TASK_AGE_BEFORE_ARCHIVING,
+            time_to=time_to,
         ),
         # Leave space for the date range, prefix, and extension in the archive filename.
         "_tag_" + utils.tag_to_filename(tag, max_length=200),
@@ -127,9 +127,9 @@ def main() -> None:
             tag = item["tag"]
             LOGGER.info("Archiving tag %r", tag)
             try:
-                num_items_archived = archive_tag(tag)
+                num_items_archived = archive_tag(tag, item["time_to"])
                 if num_items_archived == 0:  # maybe more batches
-                    db.delete_tag_archive_request(tag)
+                    db.delete_tag_archive_request(item["id"])
             except Exception:
                 LOGGER.exception("Error archiving tag %r, will retry", tag)
 

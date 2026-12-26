@@ -1,5 +1,6 @@
 import re
 import urllib.parse
+from datetime import datetime
 
 import bs4
 
@@ -64,6 +65,18 @@ def is_log_file(found_url: FoundURL) -> bool:
     if _is_html(found_url.content_prefix):
         return False
 
+    if path.endswith("/laravel.log"):
+        for line in found_url.content_prefix.splitlines():
+            if not line.startswith("[") or line[20:22] != "] ":
+                continue
+            try:
+                datetime.fromisoformat(line[1:20])
+            except ValueError:
+                continue
+            level = line[22:].partition(":")[0].split(".")[-1]
+            if level in {"DEBUG", "INFO", "NOTICE", "WARNING", "ERROR", "CRITICAL", "ALERT", "EMERGENCY"}:
+                return True
+
     match_strings = [
         "GET /",
         "HTTP/1.1",
@@ -125,6 +138,53 @@ def is_ini_file(found_url: FoundURL) -> bool:
 
 def is_configuration_file(found_url: FoundURL) -> bool:
     path = urllib.parse.urlparse(found_url.url).path
+    content = found_url.content_prefix.lstrip("\ufeff \r\n\t")
+    if _is_html(content):
+        return False
+
+    filename = path.rsplit("/", 1)[-1]
+    if filename == ".env" or filename.startswith(".env."):
+        for line in content.splitlines():
+            key, separator, value = line.strip().partition("=")
+            key = key.removeprefix("export ").strip()
+            if separator and key.isidentifier() and not value.startswith(("=", ">")):
+                return True
+        return False
+
+    if path.endswith(
+        ("/.aws/credentials", "/.aws/credential", "/.aws/config", "/.env/aws/credential", "/.env/aws/config")
+    ):
+        aws_keys = {
+            "aws_access_key_id",
+            "aws_secret_access_key",
+            "aws_session_token",
+            "region",
+            "role_arn",
+            "sso_start_url",
+        }
+        for line in content.splitlines():
+            key, _, value = line.partition("=")
+            if key.strip().lower() in aws_keys and value.strip():
+                return True
+        return False
+
+    if path.endswith("/actuator/env"):
+        return (
+            content.startswith("{")
+            and '"propertySources"' in content
+            and ('"activeProfiles"' in content or '"properties"' in content)
+        )
+
+    # Large API responses can be truncated at CONTENT_PREFIX_SIZE, so match their prefixes.
+    if path.endswith(("/api/v1/status/config", "/api/v1/status/flags")):
+        marker = '"yaml"' if path.endswith("/config") else '"web.'
+        return bool(
+            content.startswith("{")
+            and re.search(r'"status"\s*:\s*"success"', content)
+            and '"data"' in content
+            and marker in content
+        )
+
     if (
         "config" not in path.lower()
     ):  # let's assume everything that has config in the path is a config file: /config/prod.inc, /wp-config.php~ etc.
@@ -140,11 +200,52 @@ def is_configuration_file(found_url: FoundURL) -> bool:
     ):  # .php covers .php, but also e.g. .php5
         return False
 
-    if _is_html(found_url.content_prefix):
-        return False
-
     if "<?php" in found_url.content_prefix:
         return True
+
+    return False
+
+
+def is_exposed_cache(found_url: FoundURL) -> bool:
+    path = urllib.parse.urlparse(found_url.url).path
+    if "/wp-content/uploads/wp-staging/cache/" not in path or not path.endswith(".cache"):
+        return False
+
+    # Check the prefix only. Cache files can be truncated and PHP objects are unsafe to deserialize.
+    content = found_url.content_prefix.lstrip()
+    if content.startswith("{"):
+        key, separator, _ = content[1:].lstrip().partition(":")
+        key = key.rstrip()
+        return bool(
+            separator
+            and key.startswith('"')
+            and key.endswith('"')
+            and key.strip('"') not in {"error", "errors", "status", "message", "detail", "code"}
+        )
+    if content.startswith("["):
+        return content[1:].lstrip().startswith(('"', "{"))
+    parts = content.split(":", 2)
+    if len(parts) != 3 or not parts[1].isdigit():
+        return False
+    kind, _, payload = parts
+    return (kind == "a" and payload.startswith("{")) or (kind in {"s", "O"} and payload.startswith('"'))
+
+
+def is_exposed_diagnostics(found_url: FoundURL) -> bool:
+    path = urllib.parse.urlparse(found_url.url).path
+    content = found_url.content_prefix.strip()
+    if path.endswith("/debug/pprof/"):
+        return "goroutine" in content and "heap" in content and "/debug/pprof/" in content
+
+    if path.endswith("/api/v1/targets"):
+        return bool(
+            content.startswith("{")
+            and re.search(r'"status"\s*:\s*"success"', content)
+            and re.search(r'"activeTargets"\s*:\s*\[', content)
+        )
+
+    if path.endswith("/actuator/gateway/routes"):
+        return content.startswith("[") and '"uri"' in content and ('"route_id"' in content or '"routeId"' in content)
 
     return False
 

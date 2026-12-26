@@ -12,6 +12,8 @@ from artemis.reporting.modules.bruter.classifier import (
     is_configuration_file,
     is_dead_letter,
     is_exposed_archive,
+    is_exposed_cache,
+    is_exposed_diagnostics,
     is_exposed_file_with_listing,
     is_ini_file,
     is_log_file,
@@ -28,6 +30,8 @@ class BruterReporter(Reporter):
     EXPOSED_CONFIGURATION_FILE = ReportType("exposed_configuration_file")
     EXPOSED_DEAD_LETTER = ReportType("exposed_dead_letter")
     EXPOSED_FILE_WITH_LISTING = ReportType("exposed_file_with_listing")
+    EXPOSED_CACHE = ReportType("exposed_cache")
+    EXPOSED_DIAGNOSTICS = ReportType("exposed_diagnostics")
     EXPOSED_KEYS = ReportType("exposed_keys")
     EXPOSED_LOG_FILE = ReportType("exposed_log_file")
     EXPOSED_PASSWORD_FILE = ReportType("exposed_password_file")
@@ -93,6 +97,10 @@ class BruterReporter(Reporter):
                 add_report(found_url, BruterReporter.EXPOSED_LOG_FILE)
             elif is_exposed_file_with_listing(found_url):
                 add_report(found_url, BruterReporter.EXPOSED_FILE_WITH_LISTING)
+            elif is_exposed_cache(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_CACHE)
+            elif is_exposed_diagnostics(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_DIAGNOSTICS)
             elif is_dead_letter(found_url):
                 add_report(found_url, BruterReporter.EXPOSED_DEAD_LETTER)
             elif contains_crypto_keys(found_url):
@@ -107,6 +115,9 @@ class BruterReporter(Reporter):
     @staticmethod
     def get_email_template_fragments() -> List[ReportEmailTemplateFragment]:
         return [
+            ReportEmailTemplateFragment.from_file(
+                os.path.join(os.path.dirname(__file__), "template_exposed_internal_data.jinja2"), priority=4
+            ),
             ReportEmailTemplateFragment.from_file(
                 os.path.join(os.path.dirname(__file__), "template_exposed_password_file.jinja2"), priority=10
             ),

@@ -56,6 +56,8 @@ SEVERITY_MAP = {
     ReportType("exposed_http_server_info_status"): Severity.MEDIUM,
     ReportType("exposed_php_source"): Severity.MEDIUM,
     ReportType("zone_transfer_possible"): Severity.MEDIUM,
+    ReportType("exposed_cache"): Severity.MEDIUM,
+    ReportType("exposed_diagnostics"): Severity.MEDIUM,
     ReportType("exposed_file_with_listing"): Severity.MEDIUM,
     ReportType("directory_index"): Severity.MEDIUM,
     ReportType("open_port_remote_desktop"): Severity.MEDIUM,

@@ -90,7 +90,7 @@ pycparser==3.12
 pydantic==2.14.3
 pydantic-core==2.50.4
 pydantic-settings==2.16.4
-pygments==2.21.0
+pygments==2.21.1
 pyjwt==2.15.1
 pyleri==1.5.2
 pymysql==1.2.4
@@ -131,7 +131,7 @@ truststore==0.10.5
 typer==0.29.5
 typing-extensions==4.16.0
 typing-inspection==0.4.5
-unittest-parallel==1.8.6
+unittest-parallel==1.9.0
 url-normalize==4.0.0
 urllib3==2.8.1
 uro==1.0.2

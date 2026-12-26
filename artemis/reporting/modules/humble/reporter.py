@@ -25,13 +25,17 @@ class HumbleReporter(Reporter):
         if task_result["result"].get("message_data") is None:
             return []
 
+        message_data = HumbleReporter._filter_message_data(task_result["result"]["message_data"])
+        if not message_data:
+            return []
+
         return [
             Report(
                 top_level_target=get_top_level_target(task_result),
                 target=get_target_url(task_result),
                 report_type=HumbleReporter.MISSING_SECURITY_HEADERS,
                 additional_data={
-                    "message_data": HumbleReporter._filter_message_data(task_result["result"]["message_data"]),
+                    "message_data": message_data,
                 },
                 timestamp=task_result["created_at"],
             )
@@ -66,6 +70,4 @@ class HumbleReporter(Reporter):
                 problems = sorted(set(item["problems"]) & set(Config.Modules.Humble.HUMBLE_HEADERS_TO_REPORT))
                 if problems:
                     result.append({"category": item["category"], "problems": problems})
-            else:
-                result.append(item)
         return result

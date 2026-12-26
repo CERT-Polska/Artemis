@@ -119,7 +119,8 @@ def _run_katana_uro(normalized_url: str) -> Tuple[List[str], bool]:
         "-silent",
     ]
     if Config.Limits.REQUESTS_PER_SECOND:
-        katana_args.extend(["-rate-limit", str(int(Config.Limits.REQUESTS_PER_SECOND))])
+        # Katana accepts only whole numbers, and 0 means no limit.
+        katana_args.extend(["-rate-limit", str(max(1, int(Config.Limits.REQUESTS_PER_SECOND)))])
 
     if Config.Miscellaneous.CUSTOM_USER_AGENT:
         katana_args.extend(["-H", f"User-Agent: {Config.Miscellaneous.CUSTOM_USER_AGENT}"])

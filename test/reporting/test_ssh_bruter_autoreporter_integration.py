@@ -1,5 +1,6 @@
 import socket
 from test.base import BaseReportingTest
+from unittest.mock import patch
 
 from karton.core import Task
 
@@ -33,7 +34,12 @@ class SSHBruterAutoreporterIntegrationTest(BaseReportingTest):
             payload_persistent={"original_domain": host},
         )
 
-        self.run_task(task)
+        # Keep the integration test independent of the generated password list and its order.
+        with patch(
+            "artemis.modules.ssh_bruter.password_utils.get_service_credentials",
+            return_value=[("user", "password")],
+        ), patch("artemis.modules.ssh_bruter.Config.Modules.SSHBruter.ADDITIONAL_BRUTE_FORCE_SLEEP_SECONDS", 0):
+            self.run_task(task)
         (call,) = self.mock_db.save_task_result.call_args_list
         data = {
             "created_at": None,

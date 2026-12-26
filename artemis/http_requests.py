@@ -77,7 +77,9 @@ class HTTPResponse:
         if self.encoding and self.encoding != "binary":
             try:
                 return self.content_bytes.decode(self.encoding, errors="ignore")
-            except LookupError:
+            except (LookupError, ValueError):
+                # ValueError is for names such as "undefined" or "idna", which are Python codecs that
+                # raise UnicodeError here, and for names with a NUL character.
                 pass
 
         encoding = chardet.detect(self.content_bytes).get("encoding") or "utf-8"

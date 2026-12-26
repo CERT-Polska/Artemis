@@ -128,11 +128,21 @@ def extract_request_target(host: str, request: str | None) -> tuple[str, str] | 
     if target.startswith("sip:"):
         return None
 
-    # NONEXISTENT is used in some 403 circumvention templates
+    # NONEXISTENT is used in some 403 circumvention templates; WebDAV verbs are
+    # used by CalDAV/WebDAV templates such as radicale-unauth-access.
     assert method in [method.value for method in HTTPMethod] or method in [
         "NONEXISTENT",
         "DEBUG",
+        "PROPFIND",
+        "PROPPATCH",
+        "MKCOL",
+        "COPY",
+        "MOVE",
+        "LOCK",
+        "UNLOCK",
     ], f"{method} is not a standard HTTP verb"
+    if target == "*":
+        return None
     assert (
         target.startswith("http://")
         or target.startswith("https://")
@@ -140,9 +150,6 @@ def extract_request_target(host: str, request: str | None) -> tuple[str, str] | 
         or target.startswith("./")
     ), f"{target} should start with proto or /"
     assert protocol.startswith("HTTP/"), f"{protocol} should start with HTTP/"
-
-    if target == "*":
-        return None
 
     if target.startswith("/"):
         path, _, query = target.partition("?")

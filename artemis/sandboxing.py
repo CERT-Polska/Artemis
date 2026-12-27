@@ -67,8 +67,6 @@ class SandboxProfile(Enum):
             args = command + [
                 "--rox",
                 "/usr/local/bin/python3,/bin,/usr/bin,/usr/local/lib,/usr/lib,/lib",
-                "--ro",
-                "/opt",
                 "--rw",
                 "/dev/null,{scratch_dir}",
             ]

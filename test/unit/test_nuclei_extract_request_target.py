@@ -38,3 +38,9 @@ class TestExtractRequestTarget(unittest.TestCase):
     def test_unknown_method_still_fails(self) -> None:
         with self.assertRaises(AssertionError):
             extract_request_target("example.com", "BOGUSVERB / HTTP/1.1\r\n\r\n")
+
+    def test_absolute_url(self) -> None:
+        self.assertIsNone(extract_request_target("example.com", "GET http://other.example.org/x HTTP/1.1\r\n\r\n"))
+        self.assertEqual(
+            extract_request_target("example.com", "GET http://example.com/x?y=1 HTTP/1.1\r\n\r\n"), ("/x", "y=1")
+        )

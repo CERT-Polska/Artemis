@@ -300,13 +300,13 @@ class CveLookupIntegrationTest(ArtemisModuleTestCase):
 
     def test_queries_a_real_nvd_endpoint_and_filters_runs_on_cves(self) -> None:
         # Unlike the tests above this one does not patch http_requests: the module makes a real
-        # HTTP request to the test-mock-nvd service (CVE_LOOKUP_NVD_API_URL points at it), so it
+        # HTTP request to the mock-nvd.test service (CVE_LOOKUP_NVD_API_URL points at it), so it
         # exercises the whole pipeline - the framework reachability check, the throttled request,
         # JSON parsing, vulnerable-component filtering and the saved result.
         task = Task(
             {"type": TaskType.WEBAPP.value, "webapp": WebApplication.UNKNOWN.value},
             payload={
-                "url": "http://test-mock-nvd.local/",
+                "url": "http://mock-nvd.test/",
                 "technologies": [
                     {
                         "name": "Apache HTTP Server",

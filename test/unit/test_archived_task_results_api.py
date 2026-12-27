@@ -1,3 +1,4 @@
+import datetime
 import gzip
 import json
 import tempfile
@@ -38,6 +39,24 @@ class TestArchivedTaskResultsAPI(unittest.TestCase):
         self.addCleanup(self.client.close)
         self.url = "/api/archived-task-results"
 
+    def test_archive_tag_without_timezone(self) -> None:
+        with patch("artemis.api.db") as api_db:
+            response = self.client.post("/api/archive-tag?tag=t&time_to=2026-12-23T00:00:00")
+            self.assertEqual(response.status_code, 200)
+            api_db.create_tag_archive_request.assert_called_once_with("t", datetime.datetime(2026, 12, 23))
+
+    def test_archive_tag_time_to(self) -> None:
+        with patch("artemis.api.db") as api_db:
+            response = self.client.post(
+                "/api/archive-tag", params={"tag": "scan", "time_to": "2025-02-01T01:00:00+01:00"}
+            )
+            self.assertEqual(response.status_code, 200)
+            api_db.create_tag_archive_request.assert_called_once_with("scan", datetime.datetime(2025, 2, 1))
+
+            response = self.client.post("/api/archive-tag", params={"tag": "scan", "time_to": "invalid"})
+            self.assertEqual(response.status_code, 422)
+            api_db.create_tag_archive_request.assert_called_once()
+
     def test_export_and_archive_requests_reject_path_separators_in_tags(self) -> None:
         with patch("artemis.api.db") as api_db, patch("artemis.frontend.db") as frontend_db:
             for tag in ("division/team", r"division\team"):
@@ -54,6 +73,23 @@ class TestArchivedTaskResultsAPI(unittest.TestCase):
             api_db.create_tag_archive_request.assert_not_called()
             api_db.create_report_generation_task.assert_not_called()
             frontend_db.create_report_generation_task.assert_not_called()
+
+    def test_add_requests_reject_path_separators_in_tags(self) -> None:
+        # A tag that can't be exported or archived shouldn't be accepted when adding targets either.
+        with patch("artemis.api.create_tasks") as api_create_tasks, patch(
+            "artemis.frontend.create_tasks"
+        ) as frontend_create_tasks:
+            for tag in ("division/team", r"division\team"):
+                with self.subTest(tag=tag):
+                    response = self.client.post("/api/add", json={"targets": ["example.com"], "tag": tag})
+                    self.assertEqual(response.status_code, 422)
+                    self.assertEqual(response.json()["detail"][0]["loc"], ["body", "tag"])
+                    response = self.client.post("/ui/add", data={"targets": "example.com", "tag": tag})
+                    self.assertEqual(response.status_code, 422)
+                    self.assertEqual(response.json()["detail"][0]["loc"], ["body", "tag"])
+
+            api_create_tasks.assert_not_called()
+            frontend_create_tasks.assert_not_called()
 
     def test_list_download_and_delete_archive(self) -> None:
         response = self.client.get(self.url)

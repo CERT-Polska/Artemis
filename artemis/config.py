@@ -30,7 +30,8 @@ class Config:
     class SSRF:
         SSRF_PROTECTION_ENABLED: Annotated[
             bool,
-            "Whether to block HTTP requests and Nuclei scans targeting local or private networks (SSRF protection). "
+            "Whether to block HTTP requests, Nuclei scans, and port scans targeting local or private networks "
+            "(SSRF protection). "
             "Set to False only when scanning local networks intentionally.",
         ] = get_config("SSRF_PROTECTION_ENABLED", default=True, cast=bool)
         SSRF_ADDITIONAL_BLOCKED_NETWORKS: Annotated[
@@ -84,7 +85,7 @@ class Config:
                 int,
                 "How old the task results need to be to be archived (in seconds) for tasks that have status=INTERESTING",
             ] = get_config(
-                "AUTOARCHIVER_MIN_AGE_SECONDS_INTERESTING", default=365 * 24 * 60 * 60, cast=int
+                "AUTOARCHIVER_MIN_AGE_SECONDS_INTERESTING", default=180 * 24 * 60 * 60, cast=int
             )  # 180 days
             AUTOARCHIVER_MIN_AGE_SECONDS_NOT_INTERESTING: Annotated[
                 int,
@@ -338,6 +339,13 @@ class Config:
             "LOGGING_FORMAT_STRING",
             default="%(processName)s | [%(levelname)s] - [%(asctime)s] %(filename)s - in %(funcName)s() (line %(lineno)d): [%(run_hash)s] %(message)s",
         )
+
+        CUSTOM_WIDELY_USED_HOSTS: Annotated[
+            List[str],
+            "Additional hosts (comma-separated) that are used by multiple domains. For these hosts, if "
+            "LOCK_SCANNED_TARGETS is enabled, instead of ip-based blocking we will use private suffix-based blocking, "
+            "so that many tasks won't wait for a single CDN IP to be free, but rather limit the scanning of a given domain.",
+        ] = get_config("CUSTOM_WIDELY_USED_HOSTS", default="", cast=decouple.Csv(str))
 
         PASSWORD_BRUTER_ADDITIONAL_PASSWORDS: Annotated[
             List[str], "Additional passwords (besides the top10 ones) to be used in brute forcing."

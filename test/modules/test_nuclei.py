@@ -26,7 +26,7 @@ class NucleiTest(ArtemisModuleTestCase):
         task = Task(
             {"type": TaskType.NUCLEI_TARGET},
             payload={
-                "host": "test-dast-vuln-app.local",
+                "host": "dast-vuln-app.test",
                 "port": 5000,
             },
         )
@@ -78,7 +78,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
         task = Task(
             {"type": TaskType.NUCLEI_TARGET},
             payload={
-                "host": "test-service-with-exposed-apache-config.local",
+                "host": "service-with-exposed-apache-config.test",
                 "port": 80,
             },
             payload_persistent={
@@ -96,7 +96,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
         task = Task(
             {"type": TaskType.NUCLEI_TARGET},
             payload={
-                "host": "test-service-with-exposed-apache-config.local",
+                "host": "service-with-exposed-apache-config.test",
                 "port": 80,
             },
             payload_persistent={
@@ -111,7 +111,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
         task = Task(
             {"type": TaskType.NUCLEI_TARGET},
             payload={
-                "host": "test-php-mock-CVE-2020-28976.local",
+                "host": "php-mock-CVE-2020-28976.test",
                 "port": 80,
             },
             payload_persistent={
@@ -123,7 +123,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
         self.assertEqual(call.kwargs["status"], TaskStatus.INTERESTING)
         self.assertRegex(
             call.kwargs["status_reason"],
-            r"\[medium\] http://test-php-mock-CVE-2020-28976\.local:80/wp-content/plugins/canto/includes/lib/get\.php\?subdomain=[a-z0-9\.]+: WordPress Canto 1\.3\.0 - Blind Server-Side Request Forgery WordPress Canto plugin 1\.3\.0 is susceptible to blind server-side request forgery\. An attacker can make a request to any internal and external server via /includes/lib/detail\.php\?subdomain and thereby possibly obtain sensitive information, modify data, and/or execute unauthorized administrative operations in the context of the affected site\.",
+            r"\[medium\] http://php-mock-CVE-2020-28976\.test:80/wp-content/plugins/canto/includes/lib/get\.php\?subdomain=[a-z0-9\.]+: WordPress Canto 1\.3\.0 - Blind Server-Side Request Forgery WordPress Canto plugin 1\.3\.0 is susceptible to blind server-side request forgery\. An attacker can make a request to any internal and external server via /includes/lib/detail\.php\?subdomain and thereby possibly obtain sensitive information, modify data, and/or execute unauthorized administrative operations in the context of the affected site\.",
         )
 
     def test_poc_url_shortened_when_one_param_is_enough(self) -> None:
@@ -132,7 +132,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
         task = Task(
             {"type": TaskType.NUCLEI_TARGET},
             payload={
-                "host": "test-php-xss-but-not-on-homepage.local",
+                "host": "php-xss-but-not-on-homepage.test",
                 "port": 80,
             },
         )
@@ -152,7 +152,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
         task = Task(
             {"type": TaskType.NUCLEI_TARGET},
             payload={
-                "host": "test-php-xss-requiring-second-param.local",
+                "host": "php-xss-requiring-second-param.test",
                 "port": 80,
             },
         )
@@ -174,7 +174,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
         task = Task(
             {"type": TaskType.NUCLEI_TARGET},
             payload={
-                "host": "test-php-open-redirect-in-site-param.local",
+                "host": "php-open-redirect-in-site-param.test",
                 "port": 80,
             },
         )
@@ -195,7 +195,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
         task = Task(
             {"type": TaskType.NUCLEI_TARGET},
             payload={
-                "host": "test-php-xss-but-not-on-homepage.local",
+                "host": "php-xss-but-not-on-homepage.test",
                 "port": 80,
             },
         )
@@ -204,17 +204,17 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
         self.assertEqual(call.kwargs["status"], TaskStatus.INTERESTING)
         self.assertRegex(
             call.kwargs["status_reason"],
-            r"(?s)\[high\]\s+http://test-php-xss-but-not-on-homepage\.local/xss\.php/\?.*?"
+            r"(?s)\[high\]\s+http://php-xss-but-not-on-homepage\.test/xss\.php/\?.*?"
             r"Top 38 Parameters - Cross-Site Scripting",
         )
         self.assertRegex(
             call.kwargs["status_reason"],
-            r"(?s)\[medium\]\s+http://test-php-xss-but-not-on-homepage\.local/xss\.php/\?.*?"
+            r"(?s)\[medium\]\s+http://php-xss-but-not-on-homepage\.test/xss\.php/\?.*?"
             r"Fuzzing Parameters - Cross-Site Scripting",
         )
         self.assertRegex(
             call.kwargs["status_reason"],
-            r"(?s)\[medium\]\s+http://test-php-xss-but-not-on-homepage\.local/xss\.php\?.*?"
+            r"(?s)\[medium\]\s+http://php-xss-but-not-on-homepage\.test/xss\.php\?.*?"
             r"Reflected Cross-Site Scripting",
         )
 
@@ -236,7 +236,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
                 task = Task(
                     {"type": TaskType.NUCLEI_TARGET},
                     payload={
-                        "host": "test-static-redirect-to-example-com.local",
+                        "host": "static-redirect-to-example-com.test",
                         "port": port,
                     },
                 )
@@ -250,7 +250,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
         task = Task(
             {"type": TaskType.NUCLEI_TARGET},
             payload={
-                "host": "test-php-trailing-slash-open-redirect.local",
+                "host": "php-trailing-slash-open-redirect.test",
                 "port": 80,
             },
         )
@@ -258,7 +258,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
         (call,) = self.mock_db.save_task_result.call_args_list
         self.assertEqual(call.kwargs["status"], TaskStatus.INTERESTING)
         self.assertIn(
-            "[medium] http://test-php-trailing-slash-open-redirect.local:80//example.com/: "
+            "[medium] http://php-trailing-slash-open-redirect.test:80//example.com/: "
             "Open Redirect - Simplified Detection",
             call.kwargs["status_reason"],
         )

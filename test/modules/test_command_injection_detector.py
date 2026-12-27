@@ -78,7 +78,7 @@ class CommandInjectionDetectorIntegrationTestCase(ArtemisModuleTestCase):
     def test_command_injection_detector(self) -> None:
         task = Task(
             {"type": TaskType.SERVICE.value, "service": Service.HTTP.value},
-            payload={"host": "test-apache-with-command-injection.local", "port": 80},
+            payload={"host": "apache-with-command-injection.test", "port": 80},
         )
 
         with patch("artemis.config.Config.Modules.CommandInjectionDetector") as mocked_config:
@@ -97,12 +97,12 @@ class CommandInjectionDetectorIntegrationTestCase(ArtemisModuleTestCase):
         # The reported URL carries a per-request random marker, so it is matched on endpoint +
         # statement rather than in full.
         self.assertIn("It appears that this URL is vulnerable to OS command injection", status_reason)
-        self.assertIn("http://test-apache-with-command-injection.local/ping.php?host=", status_reason)
+        self.assertIn("http://apache-with-command-injection.test/ping.php?host=", status_reason)
 
         # Time-based blind: the injected sleep produced a reproducible delay. This URL is deterministic
         # after minimization, so match it in full (endpoint, vulnerable parameter, and statement).
         self.assertIn(
-            "http://test-apache-with-command-injection.local/ping.php?host=; sleep 5: "
+            "http://apache-with-command-injection.test/ping.php?host=; sleep 5: "
             "It appears that this URL is vulnerable to time-based (blind) OS command injection",
             status_reason,
         )

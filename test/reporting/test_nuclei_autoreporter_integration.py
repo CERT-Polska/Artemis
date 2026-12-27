@@ -69,7 +69,7 @@ class NucleiAutoreporterIntegrationTest(BaseReportingTest):
 
     def test_report_one_lfi_template(self) -> None:
         data = self.obtain_http_task_result(
-            "nuclei-module", "test-dast-vuln-app", 5000, filter={"type": TaskType.NUCLEI_TARGET}
+            "nuclei-module", "dast-vuln-app.test", 5000, filter={"type": TaskType.NUCLEI_TARGET}
         )
         reports = reports_from_task_result(data, Language.en_US)  # type: ignore
         count = 0
@@ -80,7 +80,7 @@ class NucleiAutoreporterIntegrationTest(BaseReportingTest):
 
     def test_dast_matched_at_url_is_minimized(self) -> None:
         data = self.obtain_http_task_result(
-            "nuclei-module", "test-dast-vuln-app", 5000, filter={"type": TaskType.NUCLEI_TARGET}
+            "nuclei-module", "dast-vuln-app.test", 5000, filter={"type": TaskType.NUCLEI_TARGET}
         )
         reports = reports_from_task_result(data, Language.en_US)  # type: ignore
 
@@ -101,7 +101,7 @@ class NucleiAutoreporterIntegrationTest(BaseReportingTest):
 
     def test_path_overridden_from_request_when_matched_at_redirects(self) -> None:
         data = self.obtain_http_task_result(
-            "nuclei-module", "test-redirect-reflect-app", 5000, filter={"type": TaskType.NUCLEI_TARGET}
+            "nuclei-module", "redirect-reflect-app.test", 5000, filter={"type": TaskType.NUCLEI_TARGET}
         )
         reports = reports_from_task_result(data, Language.en_US)  # type: ignore
 
@@ -123,5 +123,5 @@ class NucleiAutoreporterIntegrationTest(BaseReportingTest):
         self.assertRegex(
             " ".join(message.split()),
             # The parameter name depends on which XSS template matched first (some names contain hyphens).
-            r"http://test-redirect-reflect-app:5000 under /\?[^=&\s]+=%27%3E%22%3Csvg",
+            r"http://redirect-reflect-app\.test:5000 under /\?[^=&\s]+=%27%3E%22%3Csvg",
         )

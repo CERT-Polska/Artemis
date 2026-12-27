@@ -316,9 +316,15 @@ class AdminPanelLoginBruter(ArtemisBase):
             soup = BeautifulSoup(response.text, "html.parser")
             forms = soup.find_all("form")
 
+            # Form actions are relative to the page containing the form, which isn't login_url after a redirect
+            # (e.g. /admin -> /panel/login.php). The fragment is dropped, as requests carries it over.
+            page_url = login_url
+            if urllib.parse.urlsplit(response.url).hostname == urllib.parse.urlsplit(login_url).hostname:
+                page_url = urllib.parse.urldefrag(response.url).url
+
             for form in forms:
                 action = form.get("action")
-                form_url = urllib.parse.urljoin(login_url, action) if action else login_url
+                form_url = urllib.parse.urljoin(page_url, action) if action else page_url
                 inputs = form.find_all("input")
 
                 form_data = {}

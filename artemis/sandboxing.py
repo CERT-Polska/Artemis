@@ -22,7 +22,8 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Dict, List, Optional
 
-SANDBOX_CHECKS_SH = os.path.join(os.path.dirname(__file__), "sandboxing_payloads", "sandbox_checks.sh")
+SANDBOX_PAYLOADS_DIR = os.path.join(os.path.dirname(__file__), "sandboxing_payloads")
+SANDBOX_CHECKS_SH = os.path.join(SANDBOX_PAYLOADS_DIR, "sandbox_checks.sh")
 SANDBOX_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 
@@ -41,7 +42,7 @@ class SandboxProfile(Enum):
         return env
 
     def landrun_args(self, sandbox_rw_folder: Path, abi: int) -> List[str]:
-        command = ["landrun", "--ro", os.path.dirname(SANDBOX_CHECKS_SH)]
+        command = ["landrun", "--ro", SANDBOX_PAYLOADS_DIR]
 
         # KNOWN LIMITATION: we might need more of these opt-outs if a module we use turns out to
         # rely on some feature that landrun disables by default in a newer kernel.
@@ -66,8 +67,6 @@ class SandboxProfile(Enum):
             args = command + [
                 "--rox",
                 "/usr/local/bin/python3,/bin,/usr/bin,/usr/local/lib,/usr/lib,/lib",
-                "--ro",
-                "/opt",
                 "--rw",
                 "/dev/null,{scratch_dir}",
             ]

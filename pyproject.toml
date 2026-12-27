@@ -19,6 +19,7 @@ authorized_licenses = [
     "isc",
     "isc license (iscl)",
     "LGPL-2.1",
+    "LGPL-2.1-or-later",
     "LGPL-3.0-or-later",
     "GNU Lesser General Public License v3 or later (LGPLv3+)",
     "gnu lesser general public license v2 or later (lgplv2+)",
@@ -33,7 +34,6 @@ authorized_licenses = [
     "Apache-2.0 AND BSD-2-Clause",
     "MPL-2.0",
     "MPL-2.0 AND MIT",
-    "MPL-1.1 OR GPL-2.0-only OR LGPL-2.1-or-later",
 ]
 
 [tool.liccheck.authorized_packages]

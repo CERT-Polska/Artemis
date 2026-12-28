@@ -47,7 +47,7 @@ repos:
     - types-Markdown==3.11.4.20261206
     - types-paramiko==5.1.0.20261125
     - types-psutil==7.2.2.20261122
-    - types-psycopg2==2.9.21.20261122
+    - types-psycopg2==2.9.21.20261224
     - types-PyMySQL==1.2.4.20261216
     - types-pytz==2026.6.0.20261223
     - types-PyYAML==6.0.12.11

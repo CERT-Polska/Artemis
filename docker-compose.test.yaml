@@ -6,7 +6,8 @@ services:
     entrypoint: ""
     env_file: [env.test, postgres.env.test]
     command: python -m unittest discover test.e2e
-    networks: [default, backend, postgres]
+    # env.test points at test-redis/postgres-test, which are on `backend` only.
+    networks: [default, backend]
     volumes:
       # We don't copy the test code into the image so that we don't pollute production image
       # with test data.
@@ -55,7 +56,7 @@ services:
       # with test data.
       - ./test/:/opt/test/
       - data-test:/data/
-    networks: [default, backend, postgres, scanner-api]
+    networks: [default, backend]
     depends_on:
       scanner-db:
         condition: service_healthy
@@ -69,12 +70,14 @@ services:
     entrypoint: ""
     command: uvicorn artemis.db_proxy:karton --host 0.0.0.0
     env_file: [env.test, postgres.env.test]
-    networks: [scanner-api, postgres]
+    networks: [backend]
     healthcheck:
       test: ["CMD", "/wait-for-it.sh", "--quiet", "--timeout=1", "localhost:8000"]
       interval: 2s
       retries: 30
 
+  # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
+  # in docker-compose.yaml), so the test runners join `backend` to reach them.
   test-redis:
     # The same image and settings as the production redis service (docker-compose.yaml), so that they can't drift
     # apart: Dependabot only updates docker-compose.yaml. Its data volume is dropped, as tests need a fresh database.
@@ -88,7 +91,7 @@ services:
     image: postgres
     restart: always
     shm_size: 256mb
-    networks: [postgres]
+    networks: [backend]
     environment:
       POSTGRES_DB: artemis
       POSTGRES_USER: postgres
@@ -448,9 +451,8 @@ networks:
       driver: default
       config:
         - subnet: 240.0.0.0/24  # use a reserved, but non-private IP range, as (some) modules are not allowed to connect to local networks
+  # Declared because scripts/test-unit runs the stack from this file alone - services here
+  # reference `backend`, and compose rejects references to undeclared networks. internal: true
+  # matches docker-compose.yaml, so the merge in the e2e tests (scripts/test-e2e) is trivial.
   backend:
-    internal: true
-  postgres:
-    internal: true
-  scanner-api:
     internal: true

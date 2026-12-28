@@ -51,7 +51,9 @@ class JoomlaScannerTest(ArtemisModuleTestCase):
     def test_is_newer_version_available(self) -> None:
         with unittest.mock.patch("yaml.load_all", return_value=self.endoflife_data.__iter__()):
             # Recreate the karton with mocked endoflife data
-            self.karton = self.karton_class(config=ConfigMock(), backend=KartonBackendMockWithRedis())  # type: ignore
+            self.karton = self.karton_class(  # type: ignore
+                config=ConfigMock(), backend=KartonBackendMockWithRedis(), db=self.mock_db  # type: ignore
+            )
 
             self.assertTrue(self.karton.is_version_obsolete("2.8.6"))
             self.assertTrue(self.karton.is_version_obsolete("2.99999.99999"))
@@ -76,7 +78,9 @@ class JoomlaScannerTest(ArtemisModuleTestCase):
     def test_version_from_readme(self) -> None:
         with unittest.mock.patch("yaml.load_all", return_value=self.endoflife_data.__iter__()):
             # Recreate the karton with mocked endoflife data
-            self.karton = self.karton_class(config=ConfigMock(), backend=KartonBackendMockWithRedis())  # type: ignore
+            self.karton = self.karton_class(  # type: ignore
+                config=ConfigMock(), backend=KartonBackendMockWithRedis(), db=self.mock_db  # type: ignore
+            )
 
         for version, expected_status in [
             ("3.10", TaskStatus.INTERESTING),

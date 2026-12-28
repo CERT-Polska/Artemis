@@ -112,7 +112,7 @@ class ArtemisBase(Karton):
     _forgiven_http_requests: int = 0
     _forgiven_http_requests_max: int = 10
 
-    def __init__(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, db: KartonWorkerDBClient | None = None, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
         super().__init__(*args, **kwargs)
         self.cache = RedisCache(REDIS, self.identity)
         self.lock = ResourceLock(res_name=self.identity)
@@ -139,7 +139,7 @@ class ArtemisBase(Karton):
         else:
             self._blocklist = []
 
-        self.db = KartonWorkerDBClient()
+        self.db = db if db is not None else KartonWorkerDBClient()
 
         if self.batch_tasks:
             assert (

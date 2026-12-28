@@ -3,7 +3,7 @@ import tempfile
 import urllib
 from pathlib import Path
 from typing import Any, Dict, List
-from unittest.mock import patch
+from unittest.mock import MagicMock
 
 from jinja2 import BaseLoader, Environment, StrictUndefined, Template
 from karton.core import Task
@@ -39,12 +39,14 @@ class KartonBackendMockWithRedis(BackendMock):
 
 class ArtemisModuleTestCase(KartonTestCase):
     def setUp(self) -> None:
-        self.mock_db = self.enterContext(patch("artemis.module_base.KartonWorkerDBClient", autospec=True)).return_value
+        self.mock_db = MagicMock()
         self.mock_db.analysis_stopped.return_value = False
         self.mock_db.analysis_target.return_value = None
         self.mock_db.task_failed.return_value = False
         self.mock_db.save_module_started_task.return_value = True
-        self.karton = self.karton_class(config=ConfigMock(), backend=KartonBackendMockWithRedis())  # type: ignore
+        self.karton = self.karton_class(  # type: ignore
+            config=ConfigMock(), backend=KartonBackendMockWithRedis(), db=self.mock_db
+        )
 
 
 class BaseReportingTest(ArtemisModuleTestCase):

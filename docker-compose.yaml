@@ -94,7 +94,7 @@ services:
   karton-db-proxy:
     networks: [backend]
     <<: [*logging, *artemis-build-or-image]
-    env_file: .env
+    env_file: [.env, postgres.env]
     entrypoint: ""
     restart: always
     depends_on:
@@ -110,7 +110,7 @@ services:
     <<: [*logging, *artemis-build-or-image]
     networks: [default, backend]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
-    env_file: .env
+    env_file: [.env, postgres.env]
     restart: always
     environment:
       - CPE_NVD_DIR=/data/cpe-nvd
@@ -123,13 +123,13 @@ services:
     <<: [*logging, *artemis-build-or-image]
     networks: [default, backend]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.cleanup'"
-    env_file: .env
+    env_file: [.env, postgres.env]
     restart: always
 
   metrics:
     <<: [*logging, *artemis-build-or-image]
     networks: [default, backend]
-    env_file: .env
+    env_file: [.env, postgres.env]
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
     command: "python3 -m artemis.metrics"
@@ -148,7 +148,7 @@ services:
   autoarchiver:
     <<: [*logging, *artemis-build-or-image]
     networks: [default, backend]
-    env_file: .env
+    env_file: [.env, postgres.env]
     volumes:
       - ./archived-task-results/:/opt/archived-task-results/
     command: "bash -c 'alembic upgrade head && python3 -m artemis.autoarchiver.autoarchiver'"
@@ -157,7 +157,7 @@ services:
   web:
     <<: [*logging, *artemis-build-or-image]
     networks: [default, backend]
-    env_file: .env
+    env_file: [.env, postgres.env, web.env]
     ports: ["5000:5000"]
     restart: always
     volumes:

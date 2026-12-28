@@ -52,8 +52,10 @@ class VolumeDevelopStrategy(YamlProcessor):
             if service in services_to_create_volume:
                 if "volumes" not in data["services"][service]:
                     data["services"][service]["volumes"] = []
-                if "./:/opt" not in data["services"][service]["volumes"]:
-                    data["services"][service]["volumes"].append("./:/opt")
+                volumes = data["services"][service]["volumes"]
+                mount = "./:/opt" if service == "web" else "./artemis:/opt/artemis"
+                if mount not in volumes:
+                    volumes.append(mount)
         return data
 
 

@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile
     entrypoint: ""
-    env_file: env.test
+    env_file: [env.test, postgres.env.test]
     command: python -m unittest discover test.e2e
     # env.test points at test-redis/postgres-test, which are on `backend` only.
     networks: [default, backend]
@@ -50,7 +50,7 @@ services:
       # the reporters that name an asset's software have something to resolve against. Without it the
       # directory is empty in CI, every lookup returns None and the assertions check nothing.
       CPE_NVD_DIR: /opt/test/data/mock_nvd_cpe
-    env_file: env.test
+    env_file: [env.test, postgres.env.test]
     volumes:
       # We don't copy the test code into the image so that we don't pollute production image
       # with test data.
@@ -72,7 +72,7 @@ services:
     depends_on:
       postgres-test:
         condition: service_healthy
-    env_file: env.test
+    env_file: [env.test, postgres.env.test]
     networks: [backend]
     healthcheck:
       test: ["CMD", "/wait-for-it.sh", "--quiet", "--timeout=1", "localhost:8000"]

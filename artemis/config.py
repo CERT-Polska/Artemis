@@ -17,15 +17,6 @@ def get_config(name: str, **kwargs) -> Any:  # type: ignore
     return decouple.config(name, **kwargs)
 
 
-if "POSTGRES_CONN_STR" not in os.environ:
-    raise Exception(
-        "Unable to find the POSTGRES_CONN_STR environment variable. Artemis was migrated to store task results in "
-        "PostgreSQL - you might have an old .env file where a PostgreSQL connection string is not provided. To use "
-        "the default PostgreSQL container started by Artemis, add "
-        "POSTGRES_CONN_STR=postgresql+psycopg2://postgres:postgres@postgres/artemis to the .env file."
-    )
-
-
 class Config:
     class SSRF:
         SSRF_PROTECTION_ENABLED: Annotated[
@@ -58,10 +49,11 @@ class Config:
     class Data:
         POSTGRES_CONN_STR: Annotated[
             str,
-            "PostgreSQL connection string. Docker Compose currently requires PostgreSQL on the internal "
+            "PostgreSQL connection string for trusted services. Leave empty on workers. "
+            "Docker Compose currently requires PostgreSQL on the internal "
             "``backend`` network. The Karton database proxy is isolated from the internet by design, "
             "so external PostgreSQL servers are unsupported.",
-        ] = get_config("POSTGRES_CONN_STR")
+        ] = get_config("POSTGRES_CONN_STR", default="")
         REDIS_CONN_STR: Annotated[str, "Connection string to Redis."] = get_config("REDIS_CONN_STR")
 
         SAVE_LOGS_IN_DATABASE: Annotated[

@@ -10,7 +10,7 @@ All API endpoints are prefixed with ``/api`` and require authentication via an A
 Authentication
 --------------
 
-To use the API, set the ``API_TOKEN`` variable in your ``web.env`` file (see :doc:`/user-guide/configuration` for details on configuration). All API requests must include this token in the ``X-API-Token`` header.
+To use the API, set the ``API_TOKEN`` variable in your ``.env`` file (see :doc:`/user-guide/configuration` for details on configuration). All API requests must include this token in the ``X-API-Token`` header.
 
 Requests with a missing or invalid token will receive a ``401`` response:
 

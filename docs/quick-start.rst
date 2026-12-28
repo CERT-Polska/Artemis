@@ -14,8 +14,8 @@ First, you need to prepare a machine. The recommended configuration for the scan
 To start Artemis:
 
 - clone the ``https://github.com/CERT-Polska/Artemis/`` repository,
-- copy ``web.env.example`` to ``web.env``,
-- set ``FRONTEND_USERNAME`` and ``FRONTEND_PASSWORD`` in ``web.env`` (these credentials will be required when logging in at ``localhost:5000``),
+- copy the ``.env.example`` file to ``.env``,
+- set ``FRONTEND_USERNAME`` and ``FRONTEND_PASSWORD`` in ``.env`` (these credentials will be required when logging in at ``localhost:5000``),
 - execute the following command in your terminal in the ``Artemis`` directory:
 
   .. code-block:: console
@@ -25,7 +25,7 @@ To start Artemis:
 
 After that you should be able to access the Artemis dashboard at ``localhost:5000``.
 
-The above command will automatically create missing ``.env`` and ``postgres.env`` files from their examples. You can edit ``.env`` later to configure various settings, including customizing the user-agent by setting the ``CUSTOM_USER_AGENT`` variable, as well as other relevant parameters.
+The above command will automatically create a ``.env`` file with default settings if it doesn't exist. You can edit this file later to configure various settings, including customizing the user-agent by setting the ``CUSTOM_USER_AGENT`` variable, as well as other relevant parameters.
 
 We strongly recommend setting the ``CUSTOM_USER_AGENT`` and configuring rate-limiting for scanning (more information here: :doc:`user-guide/cooperation-with-scanned-entities`). For a complete list of configuration variables and their descriptions, please refer to the :doc:`user-guide/configuration` section in the documentation.
 
@@ -33,7 +33,7 @@ We strongly recommend setting the ``CUSTOM_USER_AGENT`` and configuring rate-lim
 .. note ::
 
    Setting the mode to ``development`` provides you with some quality of life changes when developing project, e.g. enables use of pdb in the containers,
-   starts web container in hot reload and mounts working directory to volumes of Karton workers
+   opens postgres container port to your machine, starts web container in hot reload and mounts working directory to volumes of Karton workers
 
 **We recommend you to add additional Artemis modules from** https://github.com/CERT-Polska/Artemis-modules-extra/ -
 these modules haven't been included in core due to licensing reasons, but provide additional features such

@@ -35,7 +35,7 @@ class TestGetRequestsPerSecondBatchKey(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.module = _MinimalModule(config=ConfigMock(), backend=MagicMock())  # type: ignore[no-untyped-call]
+        cls.module = _MinimalModule(config=ConfigMock(), backend=MagicMock(), db=MagicMock())  # type: ignore[no-untyped-call]
 
     def test_no_override_returns_default(self) -> None:
         self.assertEqual(
@@ -62,7 +62,7 @@ class TestBaseBatchGroupKey(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.module = _MinimalModule(config=ConfigMock(), backend=MagicMock())  # type: ignore[no-untyped-call]
+        cls.module = _MinimalModule(config=ConfigMock(), backend=MagicMock(), db=MagicMock())  # type: ignore[no-untyped-call]
 
     def test_no_override_returns_default(self) -> None:
         self.assertEqual(
@@ -99,7 +99,7 @@ class TestNucleiBatchGroupKey(unittest.TestCase):
     def setUpClass(cls) -> None:
         with patch("artemis.resource_lock.REDIS") as mock_redis:
             mock_redis.set.return_value = True
-            cls.module = Nuclei(config=ConfigMock(), backend=MagicMock())  # type: ignore[no-untyped-call]
+            cls.module = Nuclei(config=ConfigMock(), backend=MagicMock(), db=MagicMock())  # type: ignore[no-untyped-call]
 
     def _task_with_config(
         self,
@@ -151,7 +151,7 @@ class TestMailDNSScannerBatchGroupKey(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.module = MailDNSScanner(config=ConfigMock(), backend=MagicMock())  # type: ignore[no-untyped-call]
+        cls.module = MailDNSScanner(config=ConfigMock(), backend=MagicMock(), db=MagicMock())  # type: ignore[no-untyped-call]
 
     def _task_with_config(self, report_warnings: bool, override: float | None = None) -> Task:
         pp: dict[str, Any] = {

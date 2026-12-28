@@ -1,8 +1,12 @@
 Configuration options
 =====================
 
-Artemis can be configured by setting the following variables in the ``.env`` file (in the form of ``VARIABLE_NAME=VARIABLE_VALUE``
-directives, e.g. ``SCANNING_PACKETS_PER_SECOND=5``):
+Workers receive all settings in ``.env``. Before upgrading, move ``POSTGRES_CONN_STR`` to
+``postgres.env`` and ``FRONTEND_USERNAME``, ``FRONTEND_PASSWORD`` and ``API_TOKEN`` to
+``web.env``. Remove these entries from ``.env``. Only database clients load ``postgres.env``
+and only the web service loads ``web.env``.
+
+Use ``.env`` for shared settings such as ``SCANNING_PACKETS_PER_SECOND=5``.
 
 .. include:: config-docs.inc
 

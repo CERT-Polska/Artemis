@@ -59,7 +59,9 @@ class KartonWorkerDBClient:
         return self._proxy.call_bool("GET", "task-failed", task_id=task_id)
 
     def save_module_started_task(self, module_identity: str, task: Task) -> bool:
-        return self._proxy.call_bool("POST", "start", module_identity=module_identity, task=task.to_dict())
+        return self._proxy.call_bool(
+            "POST", "save-module-started-task", module_identity=module_identity, task=task.to_dict()
+        )
 
     def save_task_result(
         self, task: Task, *, status: TaskStatus, status_reason: str | None = None, data: Any = None

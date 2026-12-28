@@ -36,8 +36,8 @@ def parse_task(task: TaskData) -> Task:
         raise HTTPException(422, "Invalid task state or priority") from exc
 
 
-@karton.post("/start")
-def start(module_identity: str = Body(), task: TaskData = Body()) -> bool:
+@karton.post("/save-module-started-task")
+def save_module_started_task(module_identity: str = Body(), task: TaskData = Body()) -> bool:
     return db.save_module_started_task(module_identity, parse_task(task))
 
 

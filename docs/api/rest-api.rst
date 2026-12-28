@@ -333,8 +333,8 @@ Response:
 To archive only older results, append ``&time_to=2025-02-01T00:00:00Z`` to the URL.
 Results created exactly at or after this timestamp stay in the database for this request.
 Timestamps without an offset are interpreted as UTC. The response confirms that
-the request was queued. The autoarchiver processes it asynchronously after the
-configured request delay.
+the request was queued. **The autoarchiver processes queued requests on its next cycle: see the config option **
+``AUTOARCHIVER_INTERVAL_SECONDS``
 
 The archive will be stored as a JSON file on disk.
 

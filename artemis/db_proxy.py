@@ -11,18 +11,18 @@ karton = FastAPI(openapi_url=None)
 db = KartonWorkerDB()
 
 
-@karton.post("/analysis-stopped")
-def analysis_stopped(analysis_id: str = Body(embed=True)) -> bool:
+@karton.get("/analysis-stopped")
+def analysis_stopped(analysis_id: str) -> bool:
     return db.analysis_stopped(analysis_id)
 
 
-@karton.post("/analysis-target")
-def analysis_target(analysis_id: str = Body(embed=True)) -> str | None:
+@karton.get("/analysis-target")
+def analysis_target(analysis_id: str) -> str | None:
     return db.analysis_target(analysis_id)
 
 
-@karton.post("/task-failed")
-def task_failed(task_id: str = Body(embed=True)) -> bool:
+@karton.get("/task-failed")
+def task_failed(task_id: str) -> bool:
     return db.task_failed(task_id)
 
 

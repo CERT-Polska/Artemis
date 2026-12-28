@@ -86,14 +86,20 @@ services:
       POSTGRES_PASSWORD: postgres
     volumes:
       - data-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres", "-d", "artemis"]
+      interval: 2s
+      retries: 30
 
   karton-db-proxy:
     networks: [backend]
     <<: [*logging, *artemis-build-or-image]
     env_file: .env
-    entrypoint: ["/wait-for-it.sh", "--quiet", "--timeout=30", "postgres:5432", "--"]
+    entrypoint: ""
     restart: always
-    depends_on: [postgres]
+    depends_on:
+      postgres:
+        condition: service_healthy
     command: "bash -c 'alembic upgrade head && exec uvicorn artemis.db_proxy:karton --host 0.0.0.0'"
     healthcheck:
       test: ["CMD", "/wait-for-it.sh", "--quiet", "--timeout=1", "localhost:8000"]

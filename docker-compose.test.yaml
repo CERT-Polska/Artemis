@@ -69,6 +69,9 @@ services:
       dockerfile: docker/Dockerfile
     entrypoint: ""
     command: uvicorn artemis.db_proxy:karton --host 0.0.0.0
+    depends_on:
+      postgres-test:
+        condition: service_healthy
     env_file: env.test
     networks: [backend]
     healthcheck:
@@ -92,6 +95,10 @@ services:
     restart: always
     shm_size: 256mb
     networks: [backend]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres", "-d", "artemis"]
+      interval: 2s
+      retries: 30
     environment:
       POSTGRES_DB: artemis
       POSTGRES_USER: postgres

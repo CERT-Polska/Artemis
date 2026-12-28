@@ -22,13 +22,14 @@ x-logging:
 x-karton-worker: &karton-worker
   <<: [*logging, *artemis-build-or-image]
   networks: [default, backend]
-  depends_on: [karton-db-proxy]
+  depends_on:
+    karton-db-proxy:
+      condition: service_healthy
   env_file: .env
   restart: always
 
-# redis, postgres and s3mock are attached to the internal `backend` network only, so they have no
-# route to the internet. Every service that talks to them joins `backend` as well (and keeps
-# `default` for its own egress).
+# Keep redis, postgres, s3mock and karton-db-proxy on the internal backend network
+# to prevent outbound internet access. The proxy must reach PostgreSQL on this network.
 networks:
   backend:
     internal: true
@@ -94,6 +95,10 @@ services:
     restart: always
     depends_on: [postgres]
     command: "bash -c 'alembic upgrade head && exec uvicorn artemis.db_proxy:karton --host 0.0.0.0'"
+    healthcheck:
+      test: ["CMD", "/wait-for-it.sh", "--quiet", "--timeout=1", "localhost:8000"]
+      interval: 2s
+      retries: 30
 
   autoreporter:
     <<: [*logging, *artemis-build-or-image]

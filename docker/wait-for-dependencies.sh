@@ -23,10 +23,10 @@ fi
 
 /wait-for-it.sh --quiet --timeout=30 -h s3mock -p 9090
 /wait-for-it.sh --quiet --timeout=30 -h redis -p 6379
-if [[ "$*" == *artemis.modules.* ]]; then
-    /wait-for-it.sh --quiet --timeout=30 -h karton-db-proxy -p 8000
-else
-    /wait-for-it.sh --quiet --timeout=30 -h postgres -p 5432
+# Non-Karton services share this wait, but only workers risk losing tasks on timeout.
+if ! /wait-for-it.sh --quiet --timeout=30 -h karton-db-proxy -p 8000 && [[ "$*" == *artemis.modules.* ]]; then
+    echo "Karton DB proxy unavailable, refusing to start worker" >&2
+    exit 1
 fi
 
 exec "$@"

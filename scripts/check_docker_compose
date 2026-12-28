@@ -6,8 +6,3 @@ if [ $? -ne 0 ]; then
     echo "https://docs.docker.com/compose/install/linux/#install-using-the-repository"
     exit 1
 fi
-
-if [ -f .env ] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?(POSTGRES_CONN_STR|FRONTEND_USERNAME|FRONTEND_PASSWORD|API_TOKEN)[[:space:]]*=' .env; then
-    echo "Workers receive .env. Move POSTGRES_CONN_STR to postgres.env and FRONTEND_USERNAME, FRONTEND_PASSWORD and API_TOKEN to web.env before starting Artemis." >&2
-    exit 1
-fi

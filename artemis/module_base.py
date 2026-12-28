@@ -30,9 +30,9 @@ from artemis import http_requests
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.blocklist import load_blocklist, should_block_scanning
 from artemis.config import Config
+from artemis.db_proxy_client import KartonWorkerDBClient
 from artemis.domains import is_domain
 from artemis.ip_utils import is_ip_address
-from artemis.karton_worker_db import KartonWorkerDB
 from artemis.log_context import (
     RunContextFilter,
     run_hash_scope,
@@ -139,7 +139,7 @@ class ArtemisBase(Karton):
         else:
             self._blocklist = []
 
-        self.db = KartonWorkerDB()
+        self.db = KartonWorkerDBClient()
 
         if self.batch_tasks:
             assert (

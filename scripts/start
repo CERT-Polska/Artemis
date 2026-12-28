@@ -19,13 +19,18 @@ else
     ENV_MESSAGE=""
 fi
 
+for file in postgres.env web.env; do
+    if ! exists "$file"; then
+        install -m 600 "$file.example" "$file" || exit 1
+    fi
+done
 
 (
-    source .env
+    source web.env
 
     if [ -z "$FRONTEND_USERNAME" ] || [ -z "$FRONTEND_PASSWORD" ]; then
-        echo "Error: FRONTEND_USERNAME and FRONTEND_PASSWORD must be set in .env before starting Artemis."
-        echo "Please edit the .env file and configure your login credentials."
+        echo "Error: FRONTEND_USERNAME and FRONTEND_PASSWORD must be set in web.env before starting Artemis."
+        echo "Please edit the web.env file and configure your login credentials."
         exit 1
     fi
 ) || exit 1

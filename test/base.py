@@ -39,7 +39,7 @@ class KartonBackendMockWithRedis(BackendMock):
 
 class ArtemisModuleTestCase(KartonTestCase):
     def setUp(self) -> None:
-        self.mock_db = self.enterContext(patch("artemis.module_base.KartonWorkerDB", autospec=True)).return_value
+        self.mock_db = self.enterContext(patch("artemis.module_base.KartonWorkerDBClient", autospec=True)).return_value
         self.mock_db.analysis_stopped.return_value = False
         self.mock_db.analysis_target.return_value = None
         self.mock_db.task_failed.return_value = False

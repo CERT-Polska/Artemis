@@ -58,12 +58,12 @@ services:
       - data-test:/data/
     networks: [default, backend]
     depends_on:
-      scanner-db:
+      karton-db-proxy:
         condition: service_healthy
       test-grafana:
         condition: service_healthy
 
-  scanner-db:
+  karton-db-proxy:
     build:
       context: .
       dockerfile: docker/Dockerfile

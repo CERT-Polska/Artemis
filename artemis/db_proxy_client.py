@@ -46,7 +46,7 @@ class DBProxy:
 
 class KartonWorkerDBClient:
     def __init__(self) -> None:
-        self._proxy = DBProxy("scanner-db")
+        self._proxy = DBProxy("karton-db-proxy")
 
     def analysis_stopped(self, analysis_id: str) -> bool:
         return self._proxy.call_bool("analysis-stopped", analysis_id=analysis_id)

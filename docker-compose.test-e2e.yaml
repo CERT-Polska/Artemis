@@ -63,7 +63,7 @@ services:
       test-redis:
         condition: service_healthy
 
-  scanner-db:
+  karton-db-proxy:
     depends_on: !override [postgres-test]
     entrypoint: ["/wait-for-it.sh", "--quiet", "--timeout=30", "postgres-test:5432", "--"]
     env_file: !override [.env, env.test]

@@ -24,7 +24,7 @@ fi
 /wait-for-it.sh --quiet --timeout=30 -h s3mock -p 9090
 /wait-for-it.sh --quiet --timeout=30 -h redis -p 6379
 if [[ "$*" == *artemis.modules.* ]]; then
-    /wait-for-it.sh --quiet --timeout=30 -h scanner-db -p 8000
+    /wait-for-it.sh --quiet --timeout=30 -h karton-db-proxy -p 8000
 else
     /wait-for-it.sh --quiet --timeout=30 -h postgres -p 5432
 fi

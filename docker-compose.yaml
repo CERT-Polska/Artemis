@@ -19,18 +19,15 @@ x-logging:
         max-size: "20m"
         max-file: "1"
 
-# The Docker daemon cannot resolve Compose service names. Use a fixed internal
-# address and override ARTEMIS_SYSLOG_PREFIX if the subnet overlaps another network.
 x-docker-logging: &docker-logging
   depends_on: &collector-dependency
-    docker-logger:
+    syslog:
       condition: service_healthy
   logging:
     driver: syslog
     options:
-      syslog-address: "udp://${ARTEMIS_SYSLOG_IP:?Set ARTEMIS_SYSLOG_IP in .env as shown in env.example}:5514"
-      syslog-format: rfc5424micro
-      tag: "{{.Name}}"
+      syslog-address: "tcp://127.0.0.1:6601"
+      tag: "{{.Name}}/{{.ID}}"
 
 # redis, postgres and s3mock are attached to the internal `backend` network only, so they have no
 # route to the internet. Every service that talks to them joins `backend` as well (and keeps
@@ -38,31 +35,26 @@ x-docker-logging: &docker-logging
 networks:
   backend:
     internal: true
-  syslog:
-    internal: true
-    ipam:
-      config:
-        - subnet: "${ARTEMIS_SYSLOG_PREFIX:-172.30.255}.0/29"
 
 services:
-  docker-logger:
-    environment:
-      - REMOVE_LOGS_AFTER_DAYS
+  syslog:
     <<: *logging
-    image: python:3.13-alpine
-    restart: always
-    networks:
-      syslog:
-        ipv4_address: "${ARTEMIS_SYSLOG_IP:?Set ARTEMIS_SYSLOG_IP in .env as shown in env.example}"
+    build: ./docker/syslog
     volumes:
-      - ./artemis-logs:/artemis-logs
-      - ./docker/docker_logger.py:/docker_logger.py:ro
+      - ./docker/syslog/syslog-ng.conf:/config/syslog-ng.conf:ro
+      - ./artemis-logs:/var/log/syslog
+      - ./artemis-logs/logrotate-status.d:/var/lib/logrotate-status.d
+    ports:
+      - "127.0.0.1:6601:6601/tcp"
+    environment:
+      - PUID=0
+      - PGID=0
+    restart: always
     healthcheck:
-      test: ["CMD", "test", "-f", "/tmp/ready"]
+      test: ["CMD", "bash", "-c", ": > /dev/tcp/127.0.0.1/6601"]
       interval: 2s
       timeout: 2s
       retries: 10
-    command: python /docker_logger.py
 
   redis:
     <<: *docker-logging

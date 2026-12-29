@@ -52,7 +52,8 @@ class FileLogger(LogConsumer):
             if (
                 log_date
                 < (
-                    datetime.datetime.now() - datetime.timedelta(days=Config.Miscellaneous.REMOVE_LOGS_AFTER_DAYS)
+                    datetime.datetime.now()
+                    - datetime.timedelta(days=Config.Miscellaneous.REMOVE_KARTON_LOGS_AFTER_DAYS)
                 ).date()
             ):
                 try:

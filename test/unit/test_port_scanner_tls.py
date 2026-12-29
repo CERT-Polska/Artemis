@@ -40,7 +40,7 @@ def _http_response(status_code: int, body: str) -> HTTPResponse:
         content_bytes=body.encode(),
         encoding="utf-8",
         is_redirect=False,
-        url="http://10.0.0.1:443/",
+        url="http://1.2.3.4:443/",
         headers={},
     )
 
@@ -65,7 +65,7 @@ def _tls_check(
     ):
         create_connection.side_effect = connect_side_effect
         ssl_context.wrap_socket.side_effect = wrap_socket_side_effect
-        result = PortScanner.tls_handshake(scanner, ip="127.0.0.1", port=443, domain="example.com", retry=retry)
+        result = PortScanner.tls_handshake(scanner, ip="1.2.3.4", port=443, domain="example.com", retry=retry)
     return result, create_connection, scanner
 
 
@@ -141,7 +141,7 @@ class TestTlsHandshakeRetry(unittest.TestCase):
         self.assertEqual(create_connection.call_count, 2)
         scanner.log.info.assert_called_once()
         log_arguments = scanner.log.info.call_args.args[1:]
-        for expected in ["example.com", "127.0.0.1", 443, "TimeoutError: timed out"]:
+        for expected in ["example.com", "1.2.3.4", 443, "TimeoutError: timed out"]:
             self.assertIn(expected, log_arguments)
 
     def test_conclusive_result_is_not_retried(self) -> None:
@@ -168,7 +168,7 @@ class TestTlsHandshakeRetry(unittest.TestCase):
 
 class TestRunMultipleUsesTlsCheck(unittest.TestCase):
     SCAN_RESULTS: Dict[str, Dict[str, Dict[str, Any]]] = {
-        "10.0.0.1": {
+        "1.2.3.4": {
             "443": {"service": "http", "ssl": False, "version": "nginx"},
             "22": {"service": "ssh", "ssl": False, "version": "N/A"},
         }
@@ -180,7 +180,7 @@ class TestRunMultipleUsesTlsCheck(unittest.TestCase):
         tls_checks: Dict[tuple[str, int], TlsCheckResult],
         plain_http: HTTPResponse | Exception = _http_response(400, NGINX_HTTPS_PORT_ERROR),
     ) -> MagicMock:
-        """Runs a batch of tasks (an IP task for an IP, a domain task otherwise) that all resolve to 10.0.0.1.
+        """Runs a batch of tasks (an IP task for an IP, a domain task otherwise) that all resolve to 1.2.3.4.
         plain_http is what a plain HTTP request gets: a response or an exception."""
         scanner = MagicMock()
         scanner._scan.return_value = self.scan_results
@@ -193,7 +193,7 @@ class TestRunMultipleUsesTlsCheck(unittest.TestCase):
         else:
             scanner.http_get.return_value = plain_http
         tasks = [_task(target) for target in targets]
-        with patch("artemis.modules.port_scanner.lookup", return_value={"10.0.0.1"}):
+        with patch("artemis.modules.port_scanner.lookup", return_value={"1.2.3.4"}):
             PortScanner.run_multiple(scanner, tasks)
         return scanner
 
@@ -233,9 +233,9 @@ class TestRunMultipleUsesTlsCheck(unittest.TestCase):
                     "443 (service: http ssl: True, version: nginx, not scanned: TLS rejects this name)",
                     result_call.kwargs["status_reason"],
                 )
-                self.assertTrue(result_call.kwargs["data"]["10.0.0.1"]["443"]["ssl"])
+                self.assertTrue(result_call.kwargs["data"]["1.2.3.4"]["443"]["ssl"])
                 scanner.http_get.assert_called_once_with(
-                    "http://10.0.0.1:443/", headers={"Host": "a.example"}, allow_redirects=False, timeout=3.0
+                    "http://1.2.3.4:443/", headers={"Host": "a.example"}, allow_redirects=False, timeout=3.0
                 )
                 scanner.log.info.assert_called_once()
 
@@ -250,7 +250,7 @@ class TestRunMultipleUsesTlsCheck(unittest.TestCase):
                 (result_call,) = scanner.save_task_result.call_args_list
                 self.assertIn("443 (service: http ssl: False, version: nginx)", result_call.kwargs["status_reason"])
                 self.assertNotIn("not scanned", result_call.kwargs["status_reason"])
-                self.assertFalse(result_call.kwargs["data"]["10.0.0.1"]["443"]["ssl"])
+                self.assertFalse(result_call.kwargs["data"]["1.2.3.4"]["443"]["ssl"])
                 scanner.log.info.assert_called_once()
 
     def test_inconclusive_http_port_without_tls_gets_tls_if_plain_http_gets_the_https_port_error(self) -> None:
@@ -265,9 +265,9 @@ class TestRunMultipleUsesTlsCheck(unittest.TestCase):
                 (result_call,) = scanner.save_task_result.call_args_list
                 self.assertIn("443 (service: http ssl: True, version: nginx)", result_call.kwargs["status_reason"])
                 self.assertNotIn("not scanned", result_call.kwargs["status_reason"])
-                self.assertTrue(result_call.kwargs["data"]["10.0.0.1"]["443"]["ssl"])
+                self.assertTrue(result_call.kwargs["data"]["1.2.3.4"]["443"]["ssl"])
                 scanner.http_get.assert_called_once_with(
-                    "http://10.0.0.1:443/", headers={"Host": "a.example"}, allow_redirects=False, timeout=3.0
+                    "http://1.2.3.4:443/", headers={"Host": "a.example"}, allow_redirects=False, timeout=3.0
                 )
                 scanner.log.info.assert_called_once()
 
@@ -280,7 +280,7 @@ class TestRunMultipleUsesTlsCheck(unittest.TestCase):
                 self.assertFalse(service.payload["ssl"])
                 (result_call,) = scanner.save_task_result.call_args_list
                 self.assertIn("443 (service: http ssl: False, version: nginx)", result_call.kwargs["status_reason"])
-                self.assertFalse(result_call.kwargs["data"]["10.0.0.1"]["443"]["ssl"])
+                self.assertFalse(result_call.kwargs["data"]["1.2.3.4"]["443"]["ssl"])
                 scanner.http_get.assert_called_once()
                 scanner.log.info.assert_not_called()
 
@@ -295,7 +295,7 @@ class TestRunMultipleUsesTlsCheck(unittest.TestCase):
             ("not HTTP, inconclusive", False, {443: TlsCheckResult.TLS, 22: TlsCheckResult.UNKNOWN}),
         ]:
             with self.subTest(case=case):
-                self.scan_results["10.0.0.1"]["443"]["ssl"] = fingerprintx_ssl_on_443
+                self.scan_results["1.2.3.4"]["443"]["ssl"] = fingerprintx_ssl_on_443
                 scanner = self._run(["a.example"], {("a.example", port): check for port, check in tls_checks.items()})
                 scanner.http_get.assert_not_called()
 
@@ -310,7 +310,7 @@ class TestRunMultipleUsesTlsCheck(unittest.TestCase):
         self.assertFalse(services[("a.example", 22)].payload["ssl"])
 
     def test_inconclusive_result_keeps_tls_reported_by_fingerprintx(self) -> None:
-        self.scan_results["10.0.0.1"]["443"]["ssl"] = True
+        self.scan_results["1.2.3.4"]["443"]["ssl"] = True
         scanner = self._run(
             ["a.example"],
             self.INCONCLUSIVE_ON_443,
@@ -320,7 +320,7 @@ class TestRunMultipleUsesTlsCheck(unittest.TestCase):
         self.assertTrue(self._services(scanner)[("a.example", 443)].payload["ssl"])
         (result_call,) = scanner.save_task_result.call_args_list
         self.assertIn("443 (service: http ssl: True, version: nginx)", result_call.kwargs["status_reason"])
-        self.assertTrue(result_call.kwargs["data"]["10.0.0.1"]["443"]["ssl"])
+        self.assertTrue(result_call.kwargs["data"]["1.2.3.4"]["443"]["ssl"])
 
     def test_retry_only_for_http_ports(self) -> None:
         scanner = self._run(
@@ -351,12 +351,12 @@ class TestRunMultipleUsesTlsCheck(unittest.TestCase):
 
     def test_ip_task_after_a_domain_task_on_that_ip_keeps_the_fingerprintx_result(self) -> None:
         scanner = self._run(
-            ["a.example", "10.0.0.1"],
+            ["a.example", "1.2.3.4"],
             {("a.example", 443): TlsCheckResult.TLS, ("a.example", 22): TlsCheckResult.NOT_TLS},
         )
         services = self._services(scanner)
         self.assertTrue(services[("a.example", 443)].payload["ssl"])
-        self.assertFalse(services[("10.0.0.1", 443)].payload["ssl"])
+        self.assertFalse(services[("1.2.3.4", 443)].payload["ssl"])
         _, result_ip = scanner.save_task_result.call_args_list
         self.assertIn("443 (service: http ssl: False, version: nginx)", result_ip.kwargs["status_reason"])
 

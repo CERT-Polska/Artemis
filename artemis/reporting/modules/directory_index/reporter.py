@@ -3,6 +3,7 @@ import urllib.parse
 from typing import Any, Callable, Dict, List
 
 from artemis.models import FoundURL
+from artemis.modules.directory_index import is_path_style_cloud_storage_host
 from artemis.reporting.base.language import Language
 from artemis.reporting.base.normal_form import (
     NormalForm,
@@ -80,7 +81,7 @@ class DirectoryIndexReporter(Reporter):
             DirectoryIndexReporter.DIRECTORY_INDEX: lambda report: Reporter.dict_to_tuple(
                 {
                     "type": report.report_type,
-                    "target": get_url_normal_form(DirectoryIndexReporter._strip_path(report.target)),
+                    "target": get_url_normal_form(DirectoryIndexReporter._get_normal_form_url(report.target)),
                 }
             )
         }
@@ -120,8 +121,14 @@ class DirectoryIndexReporter(Reporter):
         )
 
     @staticmethod
-    def _strip_path(url: str) -> str:
+    def _get_normal_form_url(url: str) -> str:
+        """Keeps only the host, or the host and the bucket for path-style cloud storage URLs,
+        so that different buckets on the same storage host are reported separately."""
         url_parsed = urllib.parse.urlparse(url)
         url_parsed_dict = url_parsed._asdict()
-        url_parsed_dict["path"] = ""
+        if url_parsed.hostname and is_path_style_cloud_storage_host(url_parsed.hostname):
+            bucket_name = url_parsed.path.lstrip("/").split("/", 1)[0]
+            url_parsed_dict["path"] = "/" + bucket_name + "/" if bucket_name else ""
+        else:
+            url_parsed_dict["path"] = ""
         return urllib.parse.urlunparse(urllib.parse.ParseResult(**url_parsed_dict))

@@ -34,6 +34,19 @@ class TestAutoArchiver(unittest.TestCase):
     def tearDown(self) -> None:
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
+    def test_delete_without_archiving(self) -> None:
+        module = "artemis.autoarchiver.autoarchiver"
+        with (
+            patch(f"{module}.db") as mock_db,
+            patch(f"{module}.Config.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING", True),
+            patch(f"{module}.gzip.open") as open_archive,
+        ):
+            mock_db.iter_oldest_task_results_with_tag.side_effect = [iter([{"id": "a"}, {"id": "b"}]), iter([])]
+            self.assertEqual(archive_tag("tag"), 2)
+            self.assertEqual(archive_tag("tag"), 0)
+            mock_db.delete_task_results_by_ids.assert_called_once_with(["a", "b"])
+            open_archive.assert_not_called()
+
     def test_simple(self) -> None:
         items = [
             self._make_result("a", datetime.datetime(2024, 1, 1)),
@@ -44,6 +57,7 @@ class TestAutoArchiver(unittest.TestCase):
             patch("artemis.autoarchiver.autoarchiver.db"),
             patch("artemis.autoarchiver.autoarchiver.Config") as mock_cfg,
         ):
+            mock_cfg.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING = False
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH = self.tmpdir
             result = _save_and_delete_items(iter(items), "_test")
 
@@ -73,6 +87,7 @@ class TestAutoArchiver(unittest.TestCase):
             patch("artemis.autoarchiver.autoarchiver.db"),
             patch("artemis.autoarchiver.autoarchiver.Config") as mock_cfg,
         ):
+            mock_cfg.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING = False
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH = self.tmpdir
             _save_and_delete_items(iter(items), "_test")
 
@@ -91,6 +106,7 @@ class TestAutoArchiver(unittest.TestCase):
             patch("artemis.autoarchiver.autoarchiver.db") as mock_db,
             patch("artemis.autoarchiver.autoarchiver.Config") as mock_cfg,
         ):
+            mock_cfg.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING = False
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH = self.tmpdir
             with self.assertRaises(RuntimeError):
                 _save_and_delete_items(bad_iterator(), "_test")
@@ -123,11 +139,15 @@ class TestAutoArchiver(unittest.TestCase):
             patch(f"{module}.time.sleep"),
             self.assertLogs(module, level="ERROR"),
         ):
-            mock_db.list_tag_archive_requests.return_value = [{"tag": "first"}, {"tag": "second"}]
+            cutoff = datetime.datetime(2025, 1, 1)
+            mock_db.list_tag_archive_requests.return_value = [
+                {"id": 1, "tag": "scan", "time_to": None},
+                {"id": 2, "tag": "scan", "time_to": cutoff},
+            ]
             main()
 
-        self.assertEqual(mock_archive_tag.call_args_list, [call("first"), call("second")])
-        mock_db.delete_tag_archive_request.assert_called_once_with("second")
+        self.assertEqual(mock_archive_tag.call_args_list, [call("scan", None), call("scan", cutoff)])
+        mock_db.delete_tag_archive_request.assert_called_once_with(2)
         self.assertEqual(mock_archive_old_results.call_args_list, [call(True), call(False)])
 
 
@@ -182,6 +202,7 @@ class TestAutoArchiverWithDB(unittest.TestCase):
     @contextmanager
     def _patch_config(self, pack_size: int, min_age_seconds: int = 1) -> Generator[None, None, None]:
         with patch("artemis.autoarchiver.autoarchiver.Config") as mock_cfg:
+            mock_cfg.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING = False
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH = self.tmpdir
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_PACK_SIZE = pack_size
             mock_cfg.Data.Autoarchiver.AUTOARCHIVER_MIN_AGE_SECONDS_INTERESTING = min_age_seconds
@@ -238,6 +259,20 @@ class TestAutoArchiverWithDB(unittest.TestCase):
 
         self.assertEqual(_ids_in_db_with_tag(self.db, self.tag), inserted_ids)
         self.assertEqual([f for f in os.listdir(self.tmpdir) if f.endswith(".json.gz")], [])
+
+    def test_archive_tag_time_to_is_exclusive(self) -> None:
+        _insert_task_result(self.db, tag=self.tag, status="OK", age_days=60)
+        boundary = _insert_task_result(self.db, tag=self.tag, status="OK", age_days=30)
+        newer = _insert_task_result(self.db, tag=self.tag, status="OK", age_days=10)
+        with self.db.session() as session:
+            cutoff = session.query(TaskResult.created_at).filter(TaskResult.id == boundary).one()[0]
+
+        with self._patch_config(pack_size=100):
+            self.assertEqual(archive_tag(self.tag, time_to=cutoff), 1)
+            self.assertEqual(archive_tag(self.tag, time_to=cutoff), 0)
+
+        self.assertEqual(_ids_in_db_with_tag(self.db, self.tag), {boundary, newer})
+        self.assertEqual(len(os.listdir(self.tmpdir)), 1)
 
     def test_archive_tag_only_archives_rows_with_matching_tag(self) -> None:
         {_insert_task_result(self.db, tag=self.tag, status="OK") for _ in range(3)}

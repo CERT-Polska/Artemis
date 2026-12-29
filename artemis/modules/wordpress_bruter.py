@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
+
 from karton.core import Task
 
-from artemis import load_risk_class
+from artemis import load_risk_class, scanned_assets_api, task_utils
 from artemis.binds import TaskStatus, TaskType, WebApplication
 from artemis.config import Config
 from artemis.module_base import ArtemisBase
-from artemis.password_utils import get_passwords
+from artemis.password_utils import get_passwords, username_passwords
 
 MAX_USERNAMES_TO_CHECK = 3
 
@@ -35,6 +36,10 @@ class WordPressBruter(ArtemisBase):
             self.log.exception("Failed to enumerate WordPress users from %s", url)
         usernames += ["admin", "administrator", "wordpress"]
         usernames = usernames[:MAX_USERNAMES_TO_CHECK]
+        usernames += scanned_assets_api.get_assets(
+            current_task.priority, "get_usernames", task_utils.get_target_url(current_task)
+        )
+        usernames = list(set(usernames))
 
         passwords = get_passwords(current_task)
 
@@ -43,7 +48,7 @@ class WordPressBruter(ArtemisBase):
         credentials = []
         for username in usernames:
             num_working_passwords_for_user = 0
-            for password in passwords:
+            for password in dict.fromkeys(passwords + username_passwords(username)):
                 content = self.http_post(
                     url + "/wp-login.php",
                     data={

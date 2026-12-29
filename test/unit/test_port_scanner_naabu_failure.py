@@ -19,7 +19,7 @@ class TestPortScannerNaabuFailure(unittest.TestCase):
         scanner.requests_per_second_for_current_tasks = 0
 
         with self.assertRaises(subprocess.CalledProcessError) as ctx:
-            PortScanner._scan(scanner, ["127.0.0.1"])
+            PortScanner._scan(scanner, ["8.8.8.8"])
 
         self.assertEqual(ctx.exception.returncode, 1)
         self.assertEqual(ctx.exception.stderr, b"naabu failed")

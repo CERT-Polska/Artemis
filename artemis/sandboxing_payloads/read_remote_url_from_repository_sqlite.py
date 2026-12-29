@@ -4,10 +4,10 @@ parsing attacker-controlled VCS data for reporter.py.
 """
 
 import sqlite3
+import subprocess
 import sys
+from pathlib import Path
 from typing import Optional
-
-from artemis.sandboxing import SandboxProfile
 
 
 def read_remote_url(db_path: str) -> Optional[str]:
@@ -23,7 +23,10 @@ def read_remote_url(db_path: str) -> Optional[str]:
 
 
 def main() -> None:
-    SandboxProfile.NOTCP_PYTHON.assertEnforced()
+    # Keep this in sync with SandboxProfile.assertEnforced(). Sharing it would require
+    # reorganizing imports or granting the worker read access to all of /opt again.
+    checks = Path(__file__).with_name("sandbox_checks.sh")
+    subprocess.check_output(["sh", str(checks), "NOTCP_PYTHON"], stderr=subprocess.DEVNULL)
     remote_url = read_remote_url(sys.argv[1])
     if remote_url is not None:
         print(remote_url)

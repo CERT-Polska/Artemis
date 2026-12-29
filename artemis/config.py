@@ -30,7 +30,8 @@ class Config:
     class SSRF:
         SSRF_PROTECTION_ENABLED: Annotated[
             bool,
-            "Whether to block HTTP requests and Nuclei scans targeting local or private networks (SSRF protection). "
+            "Whether to block HTTP requests, Nuclei scans, and port scans targeting local or private networks "
+            "(SSRF protection). "
             "Set to False only when scanning local networks intentionally.",
         ] = get_config("SSRF_PROTECTION_ENABLED", default=True, cast=bool)
         SSRF_ADDITIONAL_BLOCKED_NETWORKS: Annotated[
@@ -74,17 +75,18 @@ class Config:
         ] = get_config("DB_CONN_STR")
 
         class Autoarchiver:
+            AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING: Annotated[
+                bool,
+                "Permanently delete task results selected by age or tag without writing an archive.",
+            ] = get_config("AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING", default=False, cast=bool)
             AUTOARCHIVER_INTERVAL_SECONDS: Annotated[
                 int, "How frequently the archive process is triggered (in seconds)"
-            ] = get_config("AUTOARCHIVER_INTERVAL_SECONDS", default=3600, cast=int)
-            AUTOARCHIVER_TAG_ARCHIVE_MIN_AGE_SECONDS: Annotated[
-                int, "What should be the minimum age of a tag archive request to be handled."
-            ] = get_config("AUTOARCHIVER_TAG_ARCHIVE_MIN_AGE_SECONDS", default=0, cast=int)
+            ] = get_config("AUTOARCHIVER_INTERVAL_SECONDS", default=600, cast=int)
             AUTOARCHIVER_MIN_AGE_SECONDS_INTERESTING: Annotated[
                 int,
                 "How old the task results need to be to be archived (in seconds) for tasks that have status=INTERESTING",
             ] = get_config(
-                "AUTOARCHIVER_MIN_AGE_SECONDS_INTERESTING", default=365 * 24 * 60 * 60, cast=int
+                "AUTOARCHIVER_MIN_AGE_SECONDS_INTERESTING", default=180 * 24 * 60 * 60, cast=int
             )  # 180 days
             AUTOARCHIVER_MIN_AGE_SECONDS_NOT_INTERESTING: Annotated[
                 int,
@@ -339,6 +341,13 @@ class Config:
             default="%(processName)s | [%(levelname)s] - [%(asctime)s] %(filename)s - in %(funcName)s() (line %(lineno)d): [%(run_hash)s] %(message)s",
         )
 
+        CUSTOM_WIDELY_USED_HOSTS: Annotated[
+            List[str],
+            "Additional hosts (comma-separated) that are used by multiple domains. For these hosts, if "
+            "LOCK_SCANNED_TARGETS is enabled, instead of ip-based blocking we will use private suffix-based blocking, "
+            "so that many tasks won't wait for a single CDN IP to be free, but rather limit the scanning of a given domain.",
+        ] = get_config("CUSTOM_WIDELY_USED_HOSTS", default="", cast=decouple.Csv(str))
+
         PASSWORD_BRUTER_ADDITIONAL_PASSWORDS: Annotated[
             List[str], "Additional passwords (besides the top10 ones) to be used in brute forcing."
         ] = get_config("PASSWORD_BRUTER_ADDITIONAL_PASSWORDS", default="", cast=decouple.Csv(str))
@@ -407,7 +416,7 @@ class Config:
         MAX_URLS_TO_SCAN: Annotated[
             int,
             "Maximum number of URLs to scan per target for modules that crawl like lfi_detector, Nuclei, sq_injection_detector, etc.",
-        ] = get_config("MAX_URLS_TO_SCAN", default=15, cast=int)
+        ] = get_config("MAX_URLS_TO_SCAN", default=25, cast=int)
 
         CLEANUP_RAISE_ERROR_ON_NON_UNFINISHED_ANALYSES: Annotated[
             bool, "Raise error in case cleanup task did not found unfinished analyses."
@@ -662,10 +671,9 @@ class Config:
                         # We have a separate module checking for a larger number of directory indexes.
                         "http/exposures/configs/configuration-listing.yaml",
                         "http/misconfiguration/sound4-directory-listing.yaml",
-                        # The two following templates caused panic: runtime
+                        # The following template caused panic: runtime
                         # error: integer divide by zero in github.com/projectdiscovery/retryabledns
                         "dns/azure-takeover-detection.yaml",
-                        "dns/elasticbeantalk-takeover.yaml",
                         # This one caused multiple FPs
                         "http/cves/2021/CVE-2021-43798.yaml",
                         # A significant source of false positives
@@ -769,6 +777,7 @@ class Config:
                         "http/exposed-panels/ghe-encrypt-saml.yaml",
                         # Too many FPs
                         "dast/vulnerabilities/crlf/cookie-injection.yaml",
+                        "http/default-logins/rocketlms/rocketlms-default-login.yaml",
                         # Roundcube templates producing FP
                         "http/cves/2025/CVE-2025-49113.yaml",
                         "http/cves/2024/CVE-2024-42009.yaml",
@@ -1112,7 +1121,7 @@ class Config:
                 "Maximum number of links to be checked with the templates provided in "
                 "NUCLEI_TEMPLATES_TO_RUN_ON_HOMEPAGE_LINKS (if more are seen, random "
                 "NUCLEI_MAX_NUM_LINKS_TO_PROCESS are chosen).",
-            ] = get_config("NUCLEI_MAX_NUM_LINKS_TO_PROCESS", default=15, cast=int)
+            ] = get_config("NUCLEI_MAX_NUM_LINKS_TO_PROCESS", default=25, cast=int)
 
             NUCLEI_CHUNK_SIZE: Annotated[
                 int,

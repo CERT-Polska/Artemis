@@ -12,7 +12,7 @@ from karton.core import Task
 from artemis import load_risk_class
 from artemis.binds import TaskStatus, TaskType
 from artemis.module_base import ArtemisBase
-from artemis.task_utils import get_ip_range, has_ip_range
+from artemis.task_utils import has_ip_range, is_in_ip_range
 
 
 @load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.LOW)
@@ -54,7 +54,7 @@ class DnsScanner(ArtemisBase):
 
             # If the task originated from scanning an IP range, that means, that we only want to
             # check the nameservers that belong to that IP range, not random ones.
-            if nameserver_ip and has_ip_range(current_task) and nameserver_ip not in get_ip_range(current_task):
+            if nameserver_ip and has_ip_range(current_task) and not is_in_ip_range(current_task, nameserver_ip):
                 result["nameservers_skipped_outside_ip_range"].append(nameserver_ip)
                 continue
 
@@ -81,8 +81,9 @@ class DnsScanner(ArtemisBase):
                             topmost_transferable_zone_name = new_zone_name
                             result["zone"] = zone.to_text()
                             result["zone_size"] = len(zone.nodes)
-                except dns.xfr.TransferError:
-                    pass
+                except (dns.exception.DNSException, OSError, EOFError):
+                    # refused, but also TCP/53 closed, filtered or closed without a reply
+                    self.log.exception("Zone transfer from %s failed", nameserver_ip)
 
                 if topmost_transferable_zone_name:
                     result["topmost_transferable_zone_name"] = topmost_transferable_zone_name

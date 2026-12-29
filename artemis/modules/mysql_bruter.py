@@ -5,7 +5,7 @@ import pymysql
 from karton.core import Task
 from pydantic import BaseModel
 
-from artemis import load_risk_class
+from artemis import load_risk_class, password_utils
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.module_base import ArtemisBase
 from artemis.modules.data.common_sql_credentials import COMMON_SQL_CREDENTIALS
@@ -38,7 +38,7 @@ class MySQLBruter(ArtemisBase):
 
         result = MySQLBruterResult()
 
-        for username, password in BRUTE_CREDENTIALS:
+        for username, password in password_utils.get_service_credentials(current_task, BRUTE_CREDENTIALS):
             conn = None
             try:
                 conn = self.throttle_request(

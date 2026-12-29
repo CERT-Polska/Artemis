@@ -9,7 +9,7 @@ from typing import List, Optional, Tuple
 from karton.core import Task
 from pydantic import BaseModel
 
-from artemis import load_risk_class
+from artemis import load_risk_class, password_utils
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
 from artemis.module_base import ArtemisBase
@@ -53,7 +53,7 @@ class FTPBruter(ArtemisBase):
         result = FTPBruterResult()
 
         try:
-            for username, password in BRUTE_CREDENTIALS:
+            for username, password in password_utils.get_service_credentials(current_task, BRUTE_CREDENTIALS):
                 # We reconnect for each credential pair as some servers
                 # (e.g. delfer/alpine-ftp-server:latest) don't work well
                 # with multiple failed login attempts followed by a successful
@@ -88,6 +88,9 @@ class FTPBruter(ArtemisBase):
 
                         result.credentials.append((username, password))
                         result.files.extend(ftp.nlst())
+
+                        if result.is_writable:
+                            continue
 
                         data = io.BytesIO(b"")
                         ftp.storbinary(

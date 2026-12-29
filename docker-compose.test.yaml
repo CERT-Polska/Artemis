@@ -79,6 +79,8 @@ services:
     extends:
       file: docker-compose.yaml
       service: redis
+    # Standalone tests run without the production syslog collector.
+    logging: !reset {}
     # Tests need a fresh database.
     volumes: !reset []
 

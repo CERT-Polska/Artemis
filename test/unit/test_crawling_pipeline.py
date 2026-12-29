@@ -76,6 +76,22 @@ class TestCrawlAndFilter(unittest.TestCase):
         self.assertIn("https://example.com/a", result)
         self.assertIn("https://example.com/b.js", result)
 
+    def test_katana_rate_limit(self) -> None:
+        for requests_per_second, expected_rate_limit in [(0.0, None), (0.5, "1"), (1.0, "1"), (2.5, "2")]:
+            with (
+                self.subTest(requests_per_second=requests_per_second),
+                patch.object(Config.Limits, "REQUESTS_PER_SECOND", requests_per_second),
+                patch("artemis.crawling.subprocess.Popen") as mock_popen,
+                patch("artemis.crawling.subprocess.run") as mock_run,
+            ):
+                mock_popen.return_value = _katana_proc(b"")
+                mock_run.return_value = MagicMock(stdout=b"")
+                crawling.crawl_and_filter("https://example.com/")
+
+                command = mock_popen.call_args.args[0]
+                rate_limit = command[command.index("-rate-limit") + 1] if "-rate-limit" in command else None
+                self.assertEqual(rate_limit, expected_rate_limit)
+
     def test_katana_timeout_caches_partial_with_short_ttl(self) -> None:
         partial = _katana_jsonl(["https://example.com/partial"])
         with (

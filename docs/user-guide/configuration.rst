@@ -2,7 +2,7 @@ Configuration options
 =====================
 
 Artemis can be configured by setting the following variables in the ``.env`` file (in the form of ``VARIABLE_NAME=VARIABLE_VALUE``
-directives, e.g. ``SCANNING_PACKETS_PER_SECOND=5``):
+directives, e.g. ``REQUESTS_PER_SECOND=1``):
 
 .. include:: config-docs.inc
 

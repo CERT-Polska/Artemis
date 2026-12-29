@@ -106,7 +106,7 @@ def _run_katana_uro(normalized_url: str) -> Tuple[List[str], bool]:
         "-jsonl",
         "-jc",
         "-field-scope",
-        "dn",
+        "fqdn",
         # If we limit the number of URLs to obtain, let's crawl it using BFS,
         # so that we broadly crawl all features of the website instead of focusing
         # on the first.

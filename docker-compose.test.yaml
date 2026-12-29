@@ -128,6 +128,18 @@ services:
     volumes:
       - ./test/data/dast_vuln_app/:/app/
 
+  crawl-scope-app.test:
+    build:
+      context: .
+      dockerfile: test/data/crawl_scope_app/Dockerfile
+    volumes:
+      - ./test/data/crawl_scope_app/:/app/
+    networks:
+      default:
+        aliases:
+          # A different host whose name contains the target's label
+          - crawl-scope-app-mirror.test
+
   redirect-reflect-app.test:
     build:
       context: .

@@ -233,6 +233,18 @@ services:
     volumes:
       - ./test/data/php_rate_limited_discovery/:/var/www/html/
 
+  ollama-without-auth.test:
+    image: python:3.12-slim
+    command: python /app/app.py
+    volumes:
+      - ./test/data/ollama_without_auth/:/app/
+
+  mcp-server-without-auth.test:
+    image: python:3.12-slim
+    command: python /app/app.py
+    volumes:
+      - ./test/data/mcp_server_without_auth/:/app/
+
   php-xss-but-not-on-homepage.test:
     image: php:8.0-apache
     volumes:

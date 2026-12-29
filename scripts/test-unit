@@ -31,6 +31,8 @@ for attempt in 1 2 3; do
                       static-redirect-to-example-com.test:8082 \
                       static-redirect-to-example-com.test:8083 \
                       php-trailing-slash-open-redirect.test:80 \
+                      ollama-without-auth.test:11434 \
+                      mcp-server-without-auth.test:80 \
                     redirect-reflect-app.test:5000; do
                 /wait-for-it.sh --timeout=30 "$endpoint" || exit 1
             done

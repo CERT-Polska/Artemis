@@ -22,7 +22,7 @@ services:
       file: docker-compose.yaml
       service: check-net-karton
     depends_on: [redis, postgres, s3mock, test-nginx]
-    command: [egress, redis:6379, postgres:5432, s3mock:9090, test-nginx:80]
+    command: [karton-test]
 
   # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 

@@ -16,9 +16,9 @@ networks:
         - subnet: 240.0.0.0/24
 
 x-network-check: &network-check
-  image: python:3.15-alpine
-  volumes: ["./docker/check_network.py:/check_network.py:ro"]
-  entrypoint: ["python3", "-u", "/check_network.py"]
+  image: alpine:3.23
+  volumes: ["./docker/check_network.sh:/check_network.sh:ro"]
+  entrypoint: ["sh", "/check_network.sh"]
 
 x-net-backend: &net-backend
   networks: [backend]
@@ -59,7 +59,7 @@ services:
   check-net-test-runner:
     <<: [*net-test-runner, *network-check]
     depends_on: [test-redis, postgres-test, test-nginx]
-    command: [egress, test-redis:6379, postgres-test:5432, test-nginx:80]
+    command: [test-runner]
 
   # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 

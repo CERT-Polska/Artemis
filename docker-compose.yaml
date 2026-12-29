@@ -34,9 +34,9 @@ x-logging:
         max-file: "1"
 
 x-network-check: &network-check
-  image: python:3.15-alpine
-  volumes: ["./docker/check_network.py:/check_network.py:ro"]
-  entrypoint: ["python3", "-u", "/check_network.py"]
+  image: alpine:3.23
+  volumes: ["./docker/check_network.sh:/check_network.sh:ro"]
+  entrypoint: ["sh", "/check_network.sh"]
 
 x-net-backend: &net-backend
   networks: [backend]
@@ -60,13 +60,13 @@ services:
 
   check-net-backend-egress:
     <<: [*net-backend-egress, *network-check]
-    depends_on: &backend-services [redis, postgres, s3mock]
-    command: [egress, redis:6379, postgres:5432, s3mock:9090]
+    depends_on: [redis, postgres, s3mock]
+    command: [backend-egress]
 
   check-net-karton:
     <<: [*net-karton, *network-check]
-    depends_on: *backend-services
-    command: [egress, redis:6379, postgres:5432, s3mock:9090]
+    depends_on: [redis, postgres, s3mock]
+    command: [karton]
 
   # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 

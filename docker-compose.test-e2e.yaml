@@ -6,6 +6,8 @@ x-net-backend: &net-backend
   networks: !override [backend]
 x-net-backend-egress: &net-backend-egress
   networks: !override [backend, egress]
+x-net-test-runner: &net-test-runner
+  networks: !override [backend, egress, test_targets]
 x-net-test-fixture: &net-test-fixture
   networks: [test_targets]
   depends_on:
@@ -100,7 +102,7 @@ services:
       - ./test/e2e/data/blocklist_modules_test.yml:/opt/test/e2e/data/blocklist_modules_test.yml:ro
 
   autoreporter:
-    <<: [*net-backend-egress]
+    <<: *net-test-runner
     env_file: env.test
 
   karton-cve_lookup:

@@ -26,7 +26,7 @@ x-docker-logging: &docker-logging
   logging:
     driver: syslog
     options:
-      syslog-address: "tcp://127.0.0.1:6601"
+      syslog-address: "unixgram:///run/artemis-${COMPOSE_PROJECT_NAME}/syslog.sock"
       tag: "{{.Name}}/{{.ID}}"
 
 # redis, postgres and s3mock are attached to the internal `backend` network only, so they have no
@@ -43,15 +43,14 @@ services:
     volumes:
       - ./docker/syslog/syslog-ng.conf:/config/syslog-ng.conf:ro
       - ./artemis-logs:/var/log/syslog
+      - /run/artemis-${COMPOSE_PROJECT_NAME}:/run/artemis
       - ./artemis-logs/logrotate-status.d:/var/lib/logrotate-status.d
-    ports:
-      - "127.0.0.1:6601:6601/tcp"
     environment:
       - PUID=0
       - PGID=0
     restart: always
     healthcheck:
-      test: ["CMD", "bash", "-c", ": > /dev/tcp/127.0.0.1/6601"]
+      test: ["CMD", "test", "-S", "/run/artemis/syslog.sock"]
       interval: 2s
       timeout: 2s
       retries: 10

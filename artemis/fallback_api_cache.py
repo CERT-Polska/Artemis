@@ -30,6 +30,10 @@ class CachedURL:
         return FallbackAPICache.get(self.url)
 
 
+def _remove_vary_header(response: Response, *args: Any, **kwargs: Any) -> None:
+    response.headers.pop("Vary", None)
+
+
 class FallbackAPICache:
     LOGGER = utils.build_logger(__name__)
 
@@ -40,6 +44,10 @@ class FallbackAPICache:
         allowable_codes=[200],
         stale_if_error=True,
     )
+    # GitHub adds Authorization to the Vary header of authenticated responses, so requests_cache wouldn't use a cache
+    # warmed up with GITHUB_API_KEY (the one in the Docker image) when the key isn't set. We only fetch public data here,
+    # which is the same with and without the key.
+    CACHE.hooks["response"].append(_remove_vary_header)
 
     class Urls(Enum):
         JOOMLA_LATEST_RELEASE = CachedURL(

@@ -66,7 +66,12 @@ COPY "docker/wait-for-dependencies.sh" "/wait-for-dependencies.sh"
 # so that the cache is shared across multiple instances running the same image.
 # Warmup implements retry logic and if fetch for any domain fails,
 # the whole build also fails.
-RUN DB_CONN_STR=unused POSTGRES_CONN_STR=unused REDIS_CONN_STR=unused python3 -m artemis.fallback_api_cache
+# The GitHub API key is a BuildKit secret, so the warmup can use it without
+# storing it in the image. The secret is optional: without it the warmup stays
+# anonymous, which is what local builds get.
+RUN --mount=type=secret,id=github_api_key,required=false \
+    if [ -s /run/secrets/github_api_key ]; then export GITHUB_API_KEY="$(cat /run/secrets/github_api_key)"; fi; \
+    DB_CONN_STR=unused POSTGRES_CONN_STR=unused REDIS_CONN_STR=unused python3 -m artemis.fallback_api_cache
 
 ENTRYPOINT ["/wait-for-dependencies.sh"]
 CMD ["bash", "-c", "alembic upgrade head && uvicorn artemis.main:app --host 0.0.0.0 --port 5000"]

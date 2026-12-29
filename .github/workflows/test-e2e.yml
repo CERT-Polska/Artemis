@@ -25,4 +25,7 @@ jobs:
       - name: set RUNNING_ON_GITHUB in env.test
         run: echo RUNNING_ON_GITHUB=1 >> env.test
       - name: run e2e tests
+        env:
+          # Passed to the image build as a BuildKit secret for the GitHub API cache warmup.
+          GITHUB_API_KEY: ${{ github.token }}
         run: bash ./scripts/test-e2e

@@ -43,6 +43,8 @@ jobs:
         with:
           context: .
           file: ./docker/Dockerfile
+          secrets: |
+            github_api_key=${{ github.token }}
           platforms: linux/arm64,linux/amd64
           push: true
           cache-from: type=local,src=/tmp/.buildx-cache

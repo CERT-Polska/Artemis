@@ -30,4 +30,7 @@ jobs:
           go-version: "stable"
           cache: false
       - name: Run govulncheck
+        env:
+          # Passed to the image build as a BuildKit secret for the GitHub API cache warmup.
+          GITHUB_API_KEY: ${{ github.token }}
         run: python3 -u scripts/govulncheck.py

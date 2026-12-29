@@ -37,6 +37,9 @@ case "$1" in
             require_tcp test-nginx 80
         fi
         ;;
+    test-fixture-egress)
+        require_tcp test-nginx 80
+        ;;
     test-runner)
         require_tcp test-redis 6379
         require_tcp postgres-test 5432

@@ -6,6 +6,7 @@ networks:
   backend:
     internal: true
   egress: {}
+  fixture-egress: {}
   test_targets:
     internal: true
     driver_opts:
@@ -28,6 +29,10 @@ x-net-test-fixture: &net-test-fixture
   networks: [test_targets]
   depends_on:
     check-net-test-fixture: {condition: service_completed_successfully}
+x-net-test-fixture-egress: &net-test-fixture-egress
+  networks: [test_targets, fixture-egress]
+  depends_on:
+    check-net-test-fixture-egress: {condition: service_completed_successfully}
 x-net-test-runner: &net-test-runner
   networks: [backend, egress, test_targets]
   depends_on: &require-test-runner
@@ -50,6 +55,11 @@ services:
     <<: [*net-test-fixture, *network-check]
     depends_on: {}
     command: [internal]
+
+  check-net-test-fixture-egress:
+    <<: [*net-test-fixture-egress, *network-check]
+    depends_on: [test-nginx]
+    command: [test-fixture-egress]
 
   check-net-test-nginx-sni:
     <<: [*net-test-nginx-sni, *network-check]
@@ -293,7 +303,8 @@ services:
       - ./test/data/php_autocomplete_login/:/var/www/html/
 
   php-mock-CVE-2020-28976.test:
-    <<: [*net-test-fixture]
+    # The Interactsh callback needs outbound HTTPS.
+    <<: [*net-test-fixture-egress]
     image: php:8.0-apache
     volumes:
       - ./test/data/mock_CVE-2020-28976/:/var/www/html/

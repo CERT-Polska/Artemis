@@ -26,9 +26,6 @@ x-docker-logging: &docker-logging
       syslog-address: "udp://172.30.0.2:514"
       tag: "{{.Name}}/{{.ID}}"
 
-# redis, postgres and s3mock are attached to the internal `backend` network only, so they have no
-# route to the internet. Every service that talks to them joins `backend` as well (and keeps
-# `default` for its own egress).
 x-karton-worker: &karton-worker
   <<: [*logging, *artemis-build-or-image]
   networks: [default, backend]

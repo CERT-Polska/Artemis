@@ -12,7 +12,7 @@ docker compose -f docker-compose.test.yaml down --remove-orphans
 python3 test/data/svn/generate_wc_db.py
 
 # Let's first start everything except the test container and perform relevant setup
-docker compose -f docker-compose.test.yaml up -d --build --scale test=0 --scale=test-e2e=0
+docker compose -f docker-compose.test.yaml up -d --build --scale test=0 --scale=test-e2e=0 || exit 1
 
 # Wait for the dependency services to be available
 for attempt in 1 2 3; do

@@ -58,8 +58,26 @@ services:
       - data-test:/data/
     networks: [default, backend]
     depends_on:
+      karton-db-proxy:
+        condition: service_healthy
       test-grafana:
         condition: service_healthy
+
+  karton-db-proxy:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    entrypoint: ""
+    command: uvicorn artemis.db_proxy:karton --host 0.0.0.0
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    env_file: env.test
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "/wait-for-it.sh", "--quiet", "--timeout=1", "localhost:8000"]
+      interval: 2s
+      retries: 30
 
   # test-redis and postgres-test are on the internal `backend` network only (like redis/postgres
   # in docker-compose.yaml), so the test runners join `backend` to reach them.
@@ -80,6 +98,10 @@ services:
     restart: always
     shm_size: 256mb
     networks: [backend]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres", "-d", "artemis"]
+      interval: 2s
+      retries: 30
     environment:
       POSTGRES_DB: artemis
       POSTGRES_USER: postgres

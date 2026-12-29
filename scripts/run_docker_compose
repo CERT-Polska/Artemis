@@ -2,7 +2,6 @@
 
 cd $(dirname $0)/..
 
-. scripts/check_docker_compose
 
 MODE="production"
 ARGS=()

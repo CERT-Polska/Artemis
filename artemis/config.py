@@ -17,6 +17,10 @@ def get_config(name: str, **kwargs) -> Any:  # type: ignore
     return decouple.config(name, **kwargs)
 
 
+if "POSTGRES_CONN_STR" not in os.environ:
+    raise Exception("Set POSTGRES_CONN_STR in .env as shown in env.example.")
+
+
 class Config:
     class SSRF:
         SSRF_PROTECTION_ENABLED: Annotated[
@@ -49,11 +53,10 @@ class Config:
     class Data:
         POSTGRES_CONN_STR: Annotated[
             str,
-            "PostgreSQL connection string for trusted services. Leave empty on workers. "
-            "Docker Compose currently requires PostgreSQL on the internal "
+            "PostgreSQL connection string. Docker Compose currently requires PostgreSQL on the internal "
             "``backend`` network. The Karton database proxy is isolated from the internet by design, "
             "so external PostgreSQL servers are unsupported.",
-        ] = get_config("POSTGRES_CONN_STR", default="")
+        ] = get_config("POSTGRES_CONN_STR")
         REDIS_CONN_STR: Annotated[str, "Connection string to Redis."] = get_config("REDIS_CONN_STR")
 
         SAVE_LOGS_IN_DATABASE: Annotated[

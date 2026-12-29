@@ -19,13 +19,20 @@ x-logging:
         max-size: "20m"
         max-file: "1"
 
+x-karton-env: &karton-env
+  env_file: .env
+  environment:
+    POSTGRES_CONN_STR: ""
+    FRONTEND_USERNAME: ""
+    FRONTEND_PASSWORD: ""
+    API_TOKEN: ""
+
 x-karton-worker: &karton-worker
-  <<: [*logging, *artemis-build-or-image]
+  <<: [*karton-env, *logging, *artemis-build-or-image]
   networks: [default, backend]
   depends_on:
     karton-db-proxy:
       condition: service_healthy
-  env_file: .env
   restart: always
 
 # Keep redis, postgres, s3mock and karton-db-proxy on the internal backend network
@@ -94,7 +101,7 @@ services:
   karton-db-proxy:
     networks: [backend]
     <<: [*logging, *artemis-build-or-image]
-    env_file: [.env, postgres.env]
+    env_file: .env
     entrypoint: ""
     restart: always
     depends_on:
@@ -110,7 +117,7 @@ services:
     <<: [*logging, *artemis-build-or-image]
     networks: [default, backend]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
-    env_file: [.env, postgres.env]
+    env_file: .env
     restart: always
     environment:
       - CPE_NVD_DIR=/data/cpe-nvd
@@ -123,13 +130,13 @@ services:
     <<: [*logging, *artemis-build-or-image]
     networks: [default, backend]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.cleanup'"
-    env_file: [.env, postgres.env]
+    env_file: .env
     restart: always
 
   metrics:
     <<: [*logging, *artemis-build-or-image]
     networks: [default, backend]
-    env_file: [.env, postgres.env]
+    env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
     command: "python3 -m artemis.metrics"
@@ -148,7 +155,7 @@ services:
   autoarchiver:
     <<: [*logging, *artemis-build-or-image]
     networks: [default, backend]
-    env_file: [.env, postgres.env]
+    env_file: .env
     volumes:
       - ./archived-task-results/:/opt/archived-task-results/
     command: "bash -c 'alembic upgrade head && python3 -m artemis.autoarchiver.autoarchiver'"
@@ -157,7 +164,7 @@ services:
   web:
     <<: [*logging, *artemis-build-or-image]
     networks: [default, backend]
-    env_file: [.env, postgres.env, web.env]
+    env_file: .env
     ports: ["5000:5000"]
     restart: always
     volumes:
@@ -192,10 +199,9 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-dashboard:
-    <<: [*logging]
+    <<: [*karton-env, *logging]
     networks: [default, backend]
     command: ["/wait-for-dependencies.sh", "karton-dashboard", "run", "--host", "0.0.0.0"]
-    env_file: .env
     image: certpl/karton-dashboard:latest
     restart: always
     # Prevent NDOTS-based DNS search expansion – see the note on the
@@ -268,10 +274,9 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-logger:
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*karton-env, *logging, *artemis-build-or-image]
     networks: [default, backend]
     command: "python3 -m artemis.karton_logger"
-    env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/", "./karton-logs/:/karton-logs"]
 
@@ -372,21 +377,19 @@ services:
 
   # Requeue interrupted work once per Compose startup alongside consumers.
   recover-started-tasks:
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*karton-env, *logging, *artemis-build-or-image]
     restart: "no"
     networks: [backend]
     depends_on:
       redis:
         condition: service_healthy
-    env_file: .env
     entrypoint: ["python3", "-m", "artemis.recover_started_tasks"]
 
   karton-system:
-    <<: [*logging]
+    <<: [*karton-env, *logging]
     networks: [default, backend]
     entrypoint: ["/wait-for-dependencies.sh"]
     command: ["karton-system", "--setup-bucket", "--gc-interval", "14400"]
-    env_file: .env
     image: "certpl/karton-system:v6.1.2"
     # Prevent NDOTS-based DNS search expansion – see the note on the
     # x-artemis-build-or-image anchor above (#2310).

@@ -18,6 +18,14 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
+      - name: Check PostgreSQL credentials in Karton services
+        run: |
+          cp env.example .env
+          docker compose --profile '*' config --format json | jq -e '
+            .services | (.["karton-db-proxy"].environment.POSTGRES_CONN_STR | length > 0) and
+            all(to_entries[] | select(.key | startswith("karton-") and . != "karton-db-proxy");
+                .value.environment.POSTGRES_CONN_STR == "")
+          '
       # The tests run entirely in Docker containers, so the tools preinstalled on the runner aren't needed
       # (same cleanup as in docker_nightly.yml and docker_release.yml).
       - name: Free disk space

@@ -6,5 +6,3 @@ README.md
 docker-compose.yaml
 
 .env
-postgres.env
-web.env

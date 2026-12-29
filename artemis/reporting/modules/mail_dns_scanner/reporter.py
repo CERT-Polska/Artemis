@@ -72,7 +72,7 @@ SSL_ERRORS_TO_SKIP = [
     "Service currently unavailable",
     "Service not available",
     "[SSL: SSLV3_ALERT_ILLEGAL_PARAMETER]",
-    "[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1028)",
+    "[SSL: UNEXPECTED_EOF_WHILE_READING]",
     "SSLV3_ALERT_HANDSHAKE_FAILURE",
     "Temporary local problem - please try later",
     "The server has reached its limit for processing requests from your host",

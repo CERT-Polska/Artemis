@@ -20,13 +20,10 @@ x-logging:
         max-file: "1"
 
 x-docker-logging: &docker-logging
-  depends_on: &collector-dependency
-    syslog:
-      condition: service_healthy
   logging:
     driver: syslog
     options:
-      syslog-address: "unixgram:///run/artemis-${COMPOSE_PROJECT_NAME}/syslog.sock"
+      syslog-address: "udp://172.30.0.2:514"
       tag: "{{.Name}}/{{.ID}}"
 
 # redis, postgres and s3mock are attached to the internal `backend` network only, so they have no
@@ -46,25 +43,28 @@ x-karton-worker: &karton-worker
 networks:
   backend:
     internal: true
+  # The Docker daemon sends logs directly to this bridge IP without a published port.
+  logging:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 services:
   syslog:
     <<: *logging
     build: ./docker/syslog
+    networks:
+      logging:
+        ipv4_address: 172.30.0.2
     volumes:
       - ./docker/syslog/syslog-ng.conf:/config/syslog-ng.conf:ro
       - ./artemis-logs:/var/log/syslog
-      - /run/artemis-${COMPOSE_PROJECT_NAME}:/run/artemis
       - ./artemis-logs/logrotate-status.d:/var/lib/logrotate-status.d
     environment:
       - PUID=0
       - PGID=0
     restart: always
-    healthcheck:
-      test: ["CMD", "test", "-S", "/run/artemis/syslog.sock"]
-      interval: 2s
-      timeout: 2s
-      retries: 10
 
   redis:
     <<: *docker-logging
@@ -406,7 +406,6 @@ services:
     restart: "no"
     networks: [backend]
     depends_on:
-      <<: *collector-dependency
       redis:
         condition: service_healthy
     env_file: .env

@@ -63,6 +63,12 @@ services:
       test-redis:
         condition: service_healthy
 
+  karton-db-proxy:
+    depends_on: !override
+      postgres-test:
+        condition: service_healthy
+    env_file: !override [.env, env.test]
+
   web:
     env_file: env.test
     environment:

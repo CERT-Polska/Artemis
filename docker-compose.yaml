@@ -33,14 +33,41 @@ x-logging:
         max-size: "20m"
         max-file: "1"
 
+x-network-check: &network-check
+  image: python:3.15-alpine
+  volumes: ["./docker/check_network.py:/check_network.py:ro"]
+  entrypoint: ["python3", "-u", "/check_network.py"]
+
 x-net-backend: &net-backend
   networks: [backend]
+  depends_on: &require-backend
+    check-net-backend: {condition: service_completed_successfully}
 x-net-backend-egress: &net-backend-egress
   networks: [backend, egress]
+  depends_on:
+    check-net-backend-egress: {condition: service_completed_successfully}
 x-net-karton: &net-karton
   networks: [backend, karton-egress]
+  depends_on:
+    check-net-karton: {condition: service_completed_successfully}
 
 services:
+  # Probes use the same networks but replace the dependency on themselves.
+  check-net-backend:
+    <<: [*net-backend, *network-check]
+    depends_on: {}
+    command: [internal]
+
+  check-net-backend-egress:
+    <<: [*net-backend-egress, *network-check]
+    depends_on: &backend-services [redis, postgres, s3mock]
+    command: [egress, redis:6379, postgres:5432, s3mock:9090]
+
+  check-net-karton:
+    <<: [*net-karton, *network-check]
+    depends_on: *backend-services
+    command: [egress, redis:6379, postgres:5432, s3mock:9090]
+
   # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 
   redis:
@@ -424,6 +451,7 @@ services:
     <<: [*net-backend, *logging, *artemis-build-or-image]
     restart: "no"
     depends_on:
+      <<: *require-backend
       redis:
         condition: service_healthy
     env_file: .env

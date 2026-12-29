@@ -15,18 +15,52 @@ networks:
         # Some modules refuse private addresses, so fixtures use a reserved non-private range.
         - subnet: 240.0.0.0/24
 
+x-network-check: &network-check
+  image: python:3.15-alpine
+  volumes: ["./docker/check_network.py:/check_network.py:ro"]
+  entrypoint: ["python3", "-u", "/check_network.py"]
+
 x-net-backend: &net-backend
   networks: [backend]
+  depends_on:
+    check-net-backend: {condition: service_completed_successfully}
 x-net-test-fixture: &net-test-fixture
   networks: [test_targets]
+  depends_on:
+    check-net-test-fixture: {condition: service_completed_successfully}
 x-net-test-runner: &net-test-runner
   networks: [backend, egress, test_targets]
+  depends_on: &require-test-runner
+    check-net-test-runner: {condition: service_completed_successfully}
 # Docker resolves the service name and this alias to the same container IP.
 # This lets us test nginx's SNI handling. The TLS handshake succeeds with the service name and fails with the alias.
 x-net-test-nginx-sni: &net-test-nginx-sni
   networks: {test_targets: {aliases: [test-nginx-with-sni-tls-other-name]}}
+  depends_on:
+    check-net-test-nginx-sni: {condition: service_completed_successfully}
 
 services:
+  # Probes use the same networks but replace the dependency on themselves.
+  check-net-backend:
+    <<: [*net-backend, *network-check]
+    depends_on: {}
+    command: [internal]
+
+  check-net-test-fixture:
+    <<: [*net-test-fixture, *network-check]
+    depends_on: {}
+    command: [internal]
+
+  check-net-test-nginx-sni:
+    <<: [*net-test-nginx-sni, *network-check]
+    depends_on: {}
+    command: [internal]
+
+  check-net-test-runner:
+    <<: [*net-test-runner, *network-check]
+    depends_on: [test-redis, postgres-test, test-nginx]
+    command: [egress, test-redis:6379, postgres-test:5432, test-nginx:80]
+
   # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 
   test-redis:
@@ -96,6 +130,7 @@ services:
       - ./test/:/opt/test/
       - data-test:/data/
     depends_on:
+      <<: *require-test-runner
       test-grafana:
         condition: service_healthy
 

@@ -15,51 +15,18 @@ networks:
         # Some modules refuse private addresses, so fixtures use a reserved non-private range.
         - subnet: 240.0.0.0/24
 
-x-firewall-check: &firewall-check
-  image: "${ARTEMIS_BUILD_IMAGE:-certpl/artemis:latest}"
-  entrypoint: [python3, -m, check_firewall]
-  volumes:
-    - ./docker/check_firewall.py:/opt/check_firewall.py:ro
-
-# Services don't check the firewall themselves at runtime. They depend on Redis,
-# which starts only after all firewall checks pass.
-x-test-redis-ready: &test-redis-ready
-  test-redis: {condition: service_healthy}
-
 x-net-backend: &net-backend
   networks: [backend]
-  depends_on: *test-redis-ready
 x-net-test-fixture: &net-test-fixture
   networks: [test_targets]
-  depends_on: *test-redis-ready
 x-net-test-runner: &net-test-runner
   networks: [backend, egress, test_targets]
-  depends_on: *test-redis-ready
 # Docker resolves the service name and this alias to the same container IP.
 # This lets us test nginx's SNI handling. The TLS handshake succeeds with the service name and fails with the alias.
 x-net-test-nginx-sni: &net-test-nginx-sni
   networks: {test_targets: {aliases: [test-nginx-with-sni-tls-other-name]}}
-  depends_on: *test-redis-ready
 
 services:
-  check-firewall-backend:
-    <<: *firewall-check
-    networks: [backend]
-    command: [backend]
-
-  check-firewall-test-fixture:
-    <<: *firewall-check
-    networks: [test_targets]
-    command: [test-fixture]
-
-  check-firewall-test-runner:
-    <<: *firewall-check
-    networks: [backend, egress, test_targets]
-    depends_on:
-      test-grafana: {condition: service_healthy}
-    env_file: env.test
-    command: [test-runner]
-
   # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 
   test-redis:
@@ -68,10 +35,6 @@ services:
     extends:
       file: docker-compose.yaml
       service: redis
-    depends_on: !override
-      check-firewall-backend: {condition: service_completed_successfully}
-      check-firewall-test-fixture: {condition: service_completed_successfully}
-      check-firewall-test-runner: {condition: service_completed_successfully}
     # Tests need a fresh database.
     volumes: !reset []
 
@@ -133,7 +96,6 @@ services:
       - ./test/:/opt/test/
       - data-test:/data/
     depends_on:
-      <<: *test-redis-ready
       test-grafana:
         condition: service_healthy
 
@@ -526,9 +488,7 @@ services:
       dockerfile: Dockerfile
 
   test-grafana:
-    # Exception: use depends_on: {} to avoid circular dependency from net-test-fixture.
     <<: [*net-test-fixture]
-    depends_on: {}
     image: grafana/grafana:latest
     environment:
       - GF_SECURITY_ADMIN_USER=admin

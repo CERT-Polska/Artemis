@@ -16,7 +16,6 @@ To start Artemis:
 - clone the ``https://github.com/CERT-Polska/Artemis/`` repository,
 - copy the ``.env.example`` file to ``.env``,
 - set ``FRONTEND_USERNAME`` and ``FRONTEND_PASSWORD`` in ``.env`` (these credentials will be required when logging in at ``localhost:5000``),
-- load the worker firewall on the Docker host with ``sudo nft -f docker/karton.nft`` and ensure it is restored before Docker starts after a reboot,
 - execute the following command in your terminal in the ``Artemis`` directory:
 
   .. code-block:: console

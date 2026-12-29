@@ -160,7 +160,6 @@ services:
     env_file: .env
     volumes:
       - ./archived-task-results/:/opt/archived-task-results/
-      - ./artemis/autoarchiver/autoarchiver.py:/opt/artemis/autoarchiver/autoarchiver.py
     command: "bash -c 'alembic upgrade head && python3 -m artemis.autoarchiver.autoarchiver'"
     restart: always
 

@@ -19,16 +19,51 @@ x-logging:
         max-size: "20m"
         max-file: "1"
 
+# The Docker daemon cannot resolve Compose service names. Use a fixed internal
+# address and override ARTEMIS_SYSLOG_PREFIX if the subnet overlaps another network.
+x-docker-logging: &docker-logging
+  depends_on: &collector-dependency
+    docker-logger:
+      condition: service_healthy
+  logging:
+    driver: syslog
+    options:
+      syslog-address: "udp://${ARTEMIS_SYSLOG_IP:?Set ARTEMIS_SYSLOG_IP in .env as shown in env.example}:5514"
+      syslog-format: rfc5424micro
+      tag: "{{.Name}}"
+
 # redis, postgres and s3mock are attached to the internal `backend` network only, so they have no
 # route to the internet. Every service that talks to them joins `backend` as well (and keeps
 # `default` for its own egress).
 networks:
   backend:
     internal: true
+  syslog:
+    internal: true
+    ipam:
+      config:
+        - subnet: "${ARTEMIS_SYSLOG_PREFIX:-172.30.255}.0/29"
 
 services:
-  redis:
+  docker-logger:
     <<: *logging
+    image: python:3.13-alpine
+    restart: always
+    networks:
+      syslog:
+        ipv4_address: "${ARTEMIS_SYSLOG_IP:?Set ARTEMIS_SYSLOG_IP in .env as shown in env.example}"
+    volumes:
+      - ./artemis-logs:/artemis-logs
+      - ./docker/docker_logger.py:/docker_logger.py:ro
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+    command: python /docker_logger.py
+
+  redis:
+    <<: *docker-logging
     # Valkey (BSD-licensed Redis fork) - the service keeps the "redis" name so that hostnames and volumes stay unchanged
     image: valkey/valkey:9.2.2
     networks: [backend]
@@ -52,8 +87,7 @@ services:
       - COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=bucket
       - AWS_ACCESS_KEY_ID=access
       - AWS_ACCESS_SECRET=secret
-    logging:
-      driver: none
+    <<: *docker-logging
     deploy:
       resources:
         limits:
@@ -66,7 +100,7 @@ services:
       start_period: 10s
 
   postgres:
-    <<: *logging
+    <<: *docker-logging
     networks: [backend]
     command: -c 'max_connections=2000'
     image: postgres:16
@@ -80,7 +114,7 @@ services:
       - data-postgres:/var/lib/postgresql/data
 
   autoreporter:
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*docker-logging, *artemis-build-or-image]
     networks: [default, backend]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
@@ -93,14 +127,14 @@ services:
       - cpe-nvd-data:/data/cpe-nvd
 
   cleanup:
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*docker-logging, *artemis-build-or-image]
     networks: [default, backend]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.cleanup'"
     env_file: .env
     restart: always
 
   metrics:
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*docker-logging, *artemis-build-or-image]
     networks: [default, backend]
     env_file: .env
     restart: always
@@ -108,7 +142,7 @@ services:
     command: "python3 -m artemis.metrics"
 
   cpe-nvd-service:
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*docker-logging, *artemis-build-or-image]
     networks: [default, backend]
     command: "python3 -m artemis.cpe_tools.cpe_main_process"
     env_file: .env
@@ -119,16 +153,17 @@ services:
     restart: always
 
   autoarchiver:
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*docker-logging, *artemis-build-or-image]
     networks: [default, backend]
     env_file: .env
     volumes:
       - ./archived-task-results/:/opt/archived-task-results/
+      - ./artemis/autoarchiver/autoarchiver.py:/opt/artemis/autoarchiver/autoarchiver.py
     command: "bash -c 'alembic upgrade head && python3 -m artemis.autoarchiver.autoarchiver'"
     restart: always
 
   web:
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*docker-logging, *artemis-build-or-image]
     networks: [default, backend]
     env_file: .env
     ports: ["5000:5000"]
@@ -297,7 +332,7 @@ services:
     command: "python3 -m artemis.karton_logger"
     env_file: .env
     restart: always
-    volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/", "./karton-logs/:/karton-logs"]
+    volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/", "./artemis-logs/:/artemis-logs"]
 
   karton-mail_dns_scanner:
     <<: [*logging, *artemis-build-or-image]
@@ -450,10 +485,11 @@ services:
 
   # Requeue interrupted work once per Compose startup alongside consumers.
   recover-started-tasks:
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*docker-logging, *artemis-build-or-image]
     restart: "no"
     networks: [backend]
     depends_on:
+      <<: *collector-dependency
       redis:
         condition: service_healthy
     env_file: .env

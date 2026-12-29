@@ -145,7 +145,7 @@ cython_debug/
 
 # Development Docker Compose file
 docker-compose.dev.yaml
-karton-logs
+artemis-logs
 output
 
 # Artemis additional modules

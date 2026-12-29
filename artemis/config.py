@@ -300,7 +300,7 @@ class Config:
             "Password used to log in to the Artemis web interface.",
         ] = get_config("FRONTEND_PASSWORD", default="")
 
-        REMOVE_LOGS_AFTER_DAYS: Annotated[int, "After what number of days the logs in karton-logs are removed."] = (
+        REMOVE_LOGS_AFTER_DAYS: Annotated[int, "After what number of days the logs in artemis-logs are removed."] = (
             get_config("REMOVE_LOGS_AFTER_DAYS", default=30)
         )
 

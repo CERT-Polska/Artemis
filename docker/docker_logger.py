@@ -1,13 +1,13 @@
 import os
 import socket
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 LOGS = Path("/artemis-logs")
 REMOVE_LOGS_AFTER_DAYS = int(os.environ.get("REMOVE_LOGS_AFTER_DAYS", "30"))
 
 
-def remove_old_logs(today):
+def remove_old_logs(today: date) -> None:
     for path in LOGS.glob("docker-????-??-??.log"):
         try:
             day = datetime.strptime(path.name, "docker-%Y-%m-%d.log").date()
@@ -17,16 +17,17 @@ def remove_old_logs(today):
             path.unlink(missing_ok=True)
 
 
-def collect():
+def collect() -> None:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
         listener.bind(("", 5514))
         listener.settimeout(60)
         day = None
+        output = None
         message = b""
         while True:
             today = datetime.now(timezone.utc).date()
-            if today != day:
-                if day is not None:
+            if output is None or today != day:
+                if output is not None:
                     output.close()
                 day = today
                 output = (LOGS / f"docker-{day}.log").open("ab", buffering=0)

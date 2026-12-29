@@ -46,6 +46,8 @@ networks:
 
 services:
   docker-logger:
+    environment:
+      - REMOVE_LOGS_AFTER_DAYS
     <<: *logging
     image: python:3.13-alpine
     restart: always

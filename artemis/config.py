@@ -301,7 +301,7 @@ class Config:
         ] = get_config("FRONTEND_PASSWORD", default="")
 
         REMOVE_LOGS_AFTER_DAYS: Annotated[int, "After what number of days the logs in artemis-logs are removed."] = (
-            get_config("REMOVE_LOGS_AFTER_DAYS", default=30)
+            get_config("REMOVE_LOGS_AFTER_DAYS", default=30, cast=int)
         )
 
         STOP_SCANNING_MODULES_IF_FREE_DISK_SPACE_LOWER_THAN_MB: Annotated[

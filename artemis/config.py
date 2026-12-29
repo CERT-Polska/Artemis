@@ -56,9 +56,12 @@ class Config:
         ] = get_config("HEALTH_MAX_TASK_INACTIVITY_SECONDS", default=6 * 60 * 60, cast=int)
 
     class Data:
-        POSTGRES_CONN_STR: Annotated[str, "Connection string to the PostgreSQL database."] = get_config(
-            "POSTGRES_CONN_STR"
-        )
+        POSTGRES_CONN_STR: Annotated[
+            str,
+            "PostgreSQL connection string. Docker Compose currently requires PostgreSQL on the internal "
+            "``backend`` network. The Karton database proxy is isolated from the internet by design, "
+            "so external PostgreSQL servers are unsupported.",
+        ] = get_config("POSTGRES_CONN_STR")
         REDIS_CONN_STR: Annotated[str, "Connection string to Redis."] = get_config("REDIS_CONN_STR")
 
         SAVE_LOGS_IN_DATABASE: Annotated[

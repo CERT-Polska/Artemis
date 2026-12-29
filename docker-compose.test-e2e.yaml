@@ -2,8 +2,6 @@ x-artemis-build: &artemis-build
   context: .
   dockerfile: docker/Dockerfile
 
-# Workers need access to fixtures only during E2E tests.
-# Replace the entire group on each service so Compose cannot merge in extra networks.
 x-net-backend: &net-backend
   networks: !override [backend]
 x-net-backend-egress: &net-backend-egress
@@ -12,21 +10,13 @@ x-net-test-fixture: &net-test-fixture
   networks: [test_targets]
   depends_on:
     check-net-test-fixture: {condition: service_completed_successfully}
-# Replace only the network check, preserving the workers' proxy dependency.
 x-net-karton-test: &net-karton-test
   networks: !override [backend, karton-egress, test_targets]
-  depends_on:
-    check-net-karton: !reset null
-    check-net-karton-test: {condition: service_completed_successfully}
 
 services:
-  check-net-karton: !reset null
-  check-net-karton-test:
+  check-net-karton:
     <<: *net-karton-test
-    extends:
-      file: docker-compose.yaml
-      service: check-net-karton
-    depends_on: [redis, postgres, s3mock, test-nginx]
+    depends_on: [test-nginx]
     command: [karton-test]
 
   # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.

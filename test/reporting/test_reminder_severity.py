@@ -5,6 +5,7 @@ from artemis.config import Config
 from artemis.reporting.base.report import Report
 from artemis.reporting.base.report_type import ReportType
 from artemis.reporting.export.deduplication import deduplicate_reports
+from artemis.reporting.severity import Severity, get_severity
 
 
 class ReminderSeverityTest(TestCase):
@@ -40,3 +41,18 @@ class ReminderSeverityTest(TestCase):
 
         reminders = deduplicate_reports([report(now - datetime.timedelta(days=days_ago))], [report(now)])
         self.assertEqual(len(reminders), 1)
+
+    def test_unscored_wordpress_plugin_cve_is_medium(self) -> None:
+        def severity(cves: list[dict[str, float | None]]) -> Severity:
+            return get_severity(
+                Report(
+                    top_level_target="example.com",
+                    target="https://example.com/",
+                    report_type=ReportType("wordpress_outdated_plugin_theme"),
+                    additional_data={"cves": cves},
+                    timestamp=datetime.datetime(2026, 12, 15),
+                )
+            )
+
+        self.assertEqual(severity([{"cvss": None}]), Severity.MEDIUM)
+        self.assertEqual(severity([{"cvss": None}, {"cvss": 3.1}]), Severity.LOW)

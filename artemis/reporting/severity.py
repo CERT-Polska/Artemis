@@ -101,10 +101,9 @@ if Config.Reporting.ADDITIONAL_SEVERITY_FILE:
 
 
 def get_severity(report: Any) -> Severity:
-    if (
-        report.report_type == ReportType("wordpress_outdated_plugin_theme")
-        and "cves" in report.additional_data
-        and report.additional_data["cves"]
+    # CVEs without a CVSS score yet get the default from SEVERITY_MAP
+    if report.report_type == ReportType("wordpress_outdated_plugin_theme") and any(
+        item.get("cvss") for item in report.additional_data.get("cves") or []
     ):
         cvss = max((item.get("cvss") or 0) for item in report.additional_data["cves"])
         if cvss < 4.0:
@@ -113,8 +112,8 @@ def get_severity(report: Any) -> Severity:
             return Severity.MEDIUM
         return Severity.HIGH
 
-    if report.report_type == ReportType("technology_cve_found"):
-        cvss = report.additional_data.get("max_cvss") or 0
+    if report.report_type == ReportType("technology_cve_found") and report.additional_data.get("max_cvss"):
+        cvss = report.additional_data["max_cvss"]
         if cvss < 4.0:
             return Severity.LOW
         if cvss < 7.0:

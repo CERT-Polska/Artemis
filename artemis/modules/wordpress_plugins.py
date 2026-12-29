@@ -71,14 +71,12 @@ PLUGINS_TO_SKIP_STABLE_TAG = [
 # This list requires periodic updates. For the latest update, refer to
 # https://github.com/CERT-Polska/Artemis/pull/3608
 PLUGINS_BAD_VERSION_IN_README = [
+    "accelerated-mobile-pages",
     "cloudsecure-wp-security",
     "link-manager",
     "login-logo",
     "page-or-post-clone",
-    "search-meter",
     "website-monetization-by-magenet",
-    "wp-maximum-execution-time-exceeded",
-    "wp-phpmyadmin-extension",
     "wpfront-scroll-top",
     "zapier",
 ]

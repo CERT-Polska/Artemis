@@ -73,7 +73,9 @@ else:
         }
 
     PORTS_SET_SHORT = load_ports("ports-artemis-short.txt")
-    PORTS_SET_TOP10 = load_ports("ports-artemis-top10.txt")
+
+# Used also with CUSTOM_PORT_SCANNER_PORTS, to trim the results for hosts with too many open ports
+PORTS_SET_TOP10 = load_ports("ports-artemis-top10.txt")
 
 PORTS = sorted(list(PORTS_SET))
 
@@ -191,7 +193,7 @@ class PortScanner(ArtemisBase):
             if (cache := self.cache.get(target_ip)) is not None:
                 self.log.info(f"host {target_ip} in redis cache")
                 result[target_ip] = json.loads(cache)
-            else:
+            elif target_ip not in new_target_ips:
                 new_target_ips.append(target_ip)
 
         if new_target_ips:
@@ -287,7 +289,7 @@ class PortScanner(ArtemisBase):
                             ).strip()
                         )
                     except subprocess.CalledProcessError:
-                        self.log.exception("Unable to fingerprint %s", line)
+                        self.log.exception("Unable to fingerprint %s:%s", ip, port_str)
                         continue
 
                     if not output:

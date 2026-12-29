@@ -50,6 +50,15 @@ def _is_supported_cloud_storage_port(url_parsed: urllib.parse.ParseResult) -> bo
         return False
 
 
+def is_path_style_cloud_storage_host(host: str) -> bool:
+    """Whether the host serves buckets as its first path segment (e.g. https://s3.amazonaws.com/<bucket>/)."""
+    return (
+        AWS_S3_PATH_STYLE_HOST_RE.fullmatch(host) is not None
+        or host == GCP_STORAGE_BASE_DOMAIN
+        or GCP_STORAGE_REGIONAL_PATH_STYLE_HOST_RE.fullmatch(host) is not None
+    )
+
+
 def _get_cloud_storage_path_candidates(url_parsed: urllib.parse.ParseResult) -> Set[str]:
     if not _is_supported_cloud_storage_port(url_parsed):
         return set()
@@ -58,11 +67,7 @@ def _get_cloud_storage_path_candidates(url_parsed: urllib.parse.ParseResult) -> 
     if host is None:
         return set()
 
-    is_path_style = (
-        AWS_S3_PATH_STYLE_HOST_RE.fullmatch(host) is not None
-        or host == GCP_STORAGE_BASE_DOMAIN
-        or GCP_STORAGE_REGIONAL_PATH_STYLE_HOST_RE.fullmatch(host) is not None
-    )
+    is_path_style = is_path_style_cloud_storage_host(host)
     is_virtual_hosted_style = (
         AWS_S3_VIRTUAL_HOSTED_STYLE_HOST_RE.fullmatch(host) is not None
         or host.endswith("." + GCP_STORAGE_BASE_DOMAIN)

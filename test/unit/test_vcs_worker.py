@@ -1,16 +1,16 @@
+import os
 import sqlite3
 import sys
 import tempfile
 import unittest
 
-from artemis.sandboxing import SandboxProfile, run_sandboxed
+from artemis.sandboxing import SANDBOX_PAYLOADS_DIR, SandboxProfile, run_sandboxed
 
 REMOTE_URL = "https://example.invalid/svn/repo"
 
 
 class TestVCSWorker(unittest.TestCase):
-    """Verifies that the sandboxed worker (artemis/sandboxing/read_remote_url_from_repository_sqlite.py)
-    parses the attacker-controlled wc.db handed over as a readonly path."""
+    """Verify that the sandboxed worker parses wc.db from a read-only path."""
 
     def setUp(self) -> None:
         self.db = tempfile.NamedTemporaryFile(suffix=".db")
@@ -21,8 +21,9 @@ class TestVCSWorker(unittest.TestCase):
         con.close()
 
     def test_worker_runs_sandboxed(self) -> None:
+        worker = os.path.join(SANDBOX_PAYLOADS_DIR, "read_remote_url_from_repository_sqlite.py")
         sandboxed = run_sandboxed(
-            [sys.executable, "-m", "artemis.sandboxing_payloads.read_remote_url_from_repository_sqlite", self.db.name],
+            [sys.executable, worker, self.db.name],
             profile=SandboxProfile.NOTCP_PYTHON,
             additional_readonly_paths=[self.db.name],
         ).decode()

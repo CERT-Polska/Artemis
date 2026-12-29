@@ -77,7 +77,9 @@ class HTTPResponse:
         if self.encoding and self.encoding != "binary":
             try:
                 return self.content_bytes.decode(self.encoding, errors="ignore")
-            except LookupError:
+            except (LookupError, ValueError):
+                # ValueError is for names such as "undefined" or "idna", which are Python codecs that
+                # raise UnicodeError here, and for names with a NUL character.
                 pass
 
         encoding = chardet.detect(self.content_bytes).get("encoding") or "utf-8"
@@ -115,6 +117,7 @@ def request(
     timeout: Optional[float] = None,
     *,
     logger: Optional[logging.Logger] = None,
+    json_body: Optional[Any] = None,
     **kwargs: Any,
 ) -> HTTPResponse:
     if "RUNNING_TESTS" in os.environ:
@@ -164,6 +167,7 @@ def request(
                     url,
                     allow_redirects=allow_redirects,
                     data=data,
+                    json=json_body,
                     cookies=cookies,
                     verify=False,
                     stream=True,

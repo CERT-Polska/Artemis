@@ -22,7 +22,7 @@ x-network-check: &network-check
 
 x-net-backend: &net-backend
   networks: [backend]
-  depends_on:
+  depends_on: &require-backend
     check-net-backend: {condition: service_completed_successfully}
 x-net-test-fixture: &net-test-fixture
   networks: [test_targets]
@@ -131,14 +131,37 @@ services:
       - data-test:/data/
     depends_on:
       <<: *require-test-runner
+      karton-db-proxy:
+        condition: service_healthy
       test-grafana:
         condition: service_healthy
+
+  karton-db-proxy:
+    <<: *net-backend
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    entrypoint: ""
+    command: uvicorn artemis.db_proxy:karton --host 0.0.0.0
+    depends_on:
+      <<: *require-backend
+      postgres-test:
+        condition: service_healthy
+    env_file: env.test
+    healthcheck:
+      test: ["CMD", "/wait-for-it.sh", "--quiet", "--timeout=1", "localhost:8000"]
+      interval: 2s
+      retries: 30
 
   postgres-test:
     <<: [*net-backend]
     image: postgres
     restart: always
     shm_size: 256mb
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres", "-d", "artemis"]
+      interval: 2s
+      retries: 30
     environment:
       POSTGRES_DB: artemis
       POSTGRES_USER: postgres

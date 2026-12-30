@@ -2,12 +2,7 @@ x-artemis-build: &artemis-build
   context: .
   dockerfile: docker/Dockerfile
 
-x-net-karton: &net-karton
-  networks: !override [backend, karton-egress]
-x-net-trusted: &net-trusted
-  networks: !override [backend, postgres]
-x-net-trusted-egress: &net-trusted-egress
-  networks: !override [backend, egress, postgres]
+# Inherit production networks unless a service needs access to test targets.
 x-net-test-runner: &net-test-runner
   networks: !override [backend, egress, postgres, test_targets]
 x-net-test-fixture-egress: &net-test-fixture-egress
@@ -19,7 +14,6 @@ x-net-karton-test: &net-karton-test
 
 services:
   check-net-trusted:
-    <<: *net-trusted
     command: [net-trusted, postgres, postgres-test]
 
   check-net-karton:
@@ -82,14 +76,12 @@ services:
         exec gitea --config /tmp/app.ini web
 
   recover-started-tasks:
-    <<: [*net-karton]
     env_file: env.test
     depends_on:
       test-redis:
         condition: service_healthy
 
   karton-db-proxy:
-    <<: *net-trusted
     depends_on: !override
       check-net-trusted: {condition: service_completed_successfully}
       postgres-test:
@@ -97,7 +89,6 @@ services:
     env_file: !override [.env, env.test]
 
   web:
-    <<: *net-trusted-egress
     env_file: env.test
     environment:
       API_TOKEN: api-token
@@ -228,8 +219,6 @@ services:
       SQL_INJECTION_STOP_ON_FIRST_MATCH: "false"
 
   karton-system:
-    <<: [*net-karton]
     env_file: env.test
   cpe-nvd-service:
-    <<: [*net-trusted-egress]
     scale: 0

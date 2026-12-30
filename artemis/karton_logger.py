@@ -11,25 +11,25 @@ from artemis.config import Config
 
 LOGS_PATH = Path("/artemis-logs")
 LOG_PREFIX = "karton-"
-LOG_DATE_FORMAT = "%Y-%m-%d"
+LEGACY_DATE_FORMAT = "%Y-%m-%d"
+LOG_DATE_FORMAT = "%Y-%m-%d-%H"
 
 
 class FileLogger(LogConsumer):
     identity = "file-logger"
     opened_file = None
-    opened_file_date = None
+    opened_file_hour = None
 
     def process_log(self, event: Dict[str, Any]) -> None:
         if event.get("type") == "log":
 
-            if not self.opened_file or self.opened_file_date != datetime.datetime.now().date():
+            hour = datetime.datetime.now().replace(minute=0, second=0, microsecond=0)
+            if not self.opened_file or self.opened_file_hour != hour:
                 if self.opened_file:
                     self.opened_file.close()
-                self._rotate_logs()
-                self.opened_file_date = datetime.datetime.now().date()
-                self.opened_file = open(
-                    LOGS_PATH / f"{LOG_PREFIX}{self.opened_file_date.strftime(LOG_DATE_FORMAT)}.log", "a"
-                )
+                self._rotate_logs(hour)
+                self.opened_file_hour = hour
+                self.opened_file = open(LOGS_PATH / f"{LOG_PREFIX}{hour.strftime(LOG_DATE_FORMAT)}.log", "a")
                 # There should be one instance of the consumer, but for extra safety let's lock the file.
                 # From the documentation (https://docs.python.org/3/library/fcntl.html):
                 # "If LOCK_NB is used and the lock cannot be acquired, an OSError will be raised"
@@ -39,37 +39,39 @@ class FileLogger(LogConsumer):
             self.opened_file.write(f"{event['name']}: {event['message']}\n")
             self.opened_file.flush()
 
-    def _rotate_logs(self) -> None:
+    def _rotate_logs(self, hour: datetime.datetime) -> None:
+        cutoff = hour.date() - datetime.timedelta(days=Config.Miscellaneous.REMOVE_KARTON_LOGS_AFTER_DAYS)
+        active_timestamp = hour.strftime(LOG_DATE_FORMAT)
         for file_name in os.listdir(LOGS_PATH):
-            if "." not in file_name:
+            if not file_name.endswith((".log", ".log.gz")):
                 continue
-            log_date_str, _ = file_name.removeprefix(LOG_PREFIX).split(".", 1)
+            timestamp = file_name.removeprefix(LOG_PREFIX).split(".", 1)[0]
+            if timestamp == active_timestamp:
+                continue
             try:
-                log_date = datetime.datetime.strptime(log_date_str, LOG_DATE_FORMAT).date()
+                log_date = datetime.datetime.strptime(timestamp, LOG_DATE_FORMAT).date()
             except ValueError:
-                continue
+                # Keep rotating daily files created before hourly rotation was introduced.
+                try:
+                    log_date = datetime.datetime.strptime(timestamp, LEGACY_DATE_FORMAT).date()
+                except ValueError:
+                    continue
 
-            if (
-                log_date
-                < (
-                    datetime.datetime.now()
-                    - datetime.timedelta(days=Config.Miscellaneous.REMOVE_KARTON_LOGS_AFTER_DAYS)
-                ).date()
-            ):
+            if log_date < cutoff:
                 try:
                     os.unlink(LOGS_PATH / file_name)
                 except OSError:
                     pass
                 continue
 
-            if log_date != datetime.datetime.now().date() and not file_name.endswith("gz"):
+            if not file_name.endswith(".gz"):
                 with open(LOGS_PATH / file_name, "a") as f:
                     try:
                         fcntl.lockf(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                     except OSError:
                         # Do nothing if failed to acquire the lock
                         continue
-                    subprocess.call(["gzip", LOGS_PATH / file_name])
+                    subprocess.call(["gzip", "-9", LOGS_PATH / file_name])
 
 
 if __name__ == "__main__":

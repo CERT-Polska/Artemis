@@ -52,7 +52,7 @@ x-docker-logging: &docker-logging
 
 x-network-check: &network-check
   image: alpine:3.23
-  volumes: ["./docker/check_network.sh:/check_network.sh:ro"]
+  volumes: ["./docker/check_network.sh:/check_network.sh:ro", "network-check:/check:ro"]
   entrypoint: ["sh", "/check_network.sh"]
 
 x-net-trusted: &net-trusted
@@ -81,18 +81,27 @@ services:
   # Probes use the same networks but replace the dependency on themselves.
   check-net-trusted:
     <<: [*net-trusted, *network-check]
-    depends_on: {}
-    command: [internal]
+    volumes: ["./docker/check_network.sh:/check_network.sh:ro", "network-check:/check"]
+    depends_on:
+      postgres: {condition: service_started}
+    command: [net-trusted, postgres]
 
   check-net-trusted-egress:
     <<: [*net-trusted-egress, *network-check]
-    depends_on: [redis, postgres, s3mock]
-    command: [trusted-egress]
+    depends_on:
+      redis: {condition: service_started}
+      postgres: {condition: service_started}
+      s3mock: {condition: service_started}
+    command: [net-trusted-egress]
 
   check-net-karton:
     <<: [*net-karton, *network-check]
-    depends_on: [redis, karton-db-proxy, s3mock]
-    command: [karton]
+    depends_on:
+      <<: *require-trusted
+      redis: {condition: service_started}
+      karton-db-proxy: {condition: service_started}
+      s3mock: {condition: service_started}
+    command: [net-karton]
 
   syslog:
     <<: *logging
@@ -489,6 +498,7 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
 volumes:
+  network-check:
   data-nuclei-templates:
   data-nuclei-config:
   data-postgres:

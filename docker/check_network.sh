@@ -9,9 +9,24 @@ require_tcp() {
     }
 }
 
+require_postgres_isolation() {
+    if [ ! -s /check/postgres ]; then
+        echo "Missing PostgreSQL addresses" >&2
+        exit 1
+    fi
+    while read -r host address; do
+        for target in "$host" "$address"; do
+            if nc -z -w 2 "$target" 5432; then
+                echo "$1 can reach PostgreSQL directly at $target:5432" >&2
+                exit 1
+            fi
+        done
+    done < /check/postgres
+}
+
 routes=$(ip -4 route)
 echo "$routes"
-if [ "$1" = internal ]; then
+if [ "$1" = net-trusted ]; then
     ipv6_routes=$(ip -6 route)
     echo "$ipv6_routes"
     # Internal profiles need only directly connected networks.
@@ -20,6 +35,19 @@ if [ "$1" = internal ]; then
         exit 1
     fi
     echo "No default or gateway routes on the internal network"
+
+    # Only the trusted probe can resolve the database names. Verify each IP before sharing it.
+    shift
+    : > /check/postgres
+    for host in "$@"; do
+        address=$(nslookup "$host" | awk '/^Name:/ {answer=1} answer && /^Address/ && $NF ~ /^[0-9.]+$/ {print $NF; exit}')
+        if [ -z "$address" ]; then
+            echo "Cannot resolve $host on the trusted network" >&2
+            exit 1
+        fi
+        require_tcp "$address" 5432
+        echo "$host $address" >> /check/postgres
+    done
     exit 0
 fi
 
@@ -29,22 +57,28 @@ if ! echo "$routes" | grep -q '^default '; then
 fi
 
 case "$1" in
-    trusted-egress|karton|karton-test)
+    net-trusted-egress)
         require_tcp redis 6379
-        case "$1" in
-            trusted-egress) require_tcp postgres 5432 ;;
-            karton|karton-test) require_tcp karton-db-proxy 8000 ;;
-        esac
+        require_tcp postgres 5432
         require_tcp s3mock 9090
-        if [ "$1" = karton-test ]; then
-            require_tcp test-nginx 80
-        fi
         ;;
-    test-fixture-egress)
-        # test-nginx itself waits for this default route check.
-        exit 0
+    net-karton)
+        require_tcp redis 6379
+        require_tcp karton-db-proxy 8000
+        require_postgres_isolation "$1"
+        require_tcp s3mock 9090
         ;;
-    test-runner)
+    net-karton-test)
+        require_tcp redis 6379
+        require_tcp karton-db-proxy 8000
+        require_postgres_isolation "$1"
+        require_tcp s3mock 9090
+        require_tcp test-nginx 80
+        ;;
+    net-test-fixture-egress)
+        require_postgres_isolation "$1"
+        ;;
+    net-test-runner)
         require_tcp test-redis 6379
         require_tcp postgres-test 5432
         require_tcp test-nginx 80

@@ -18,10 +18,15 @@ x-net-karton-test: &net-karton-test
   networks: !override [backend, karton-egress, test_targets]
 
 services:
+  check-net-trusted:
+    <<: *net-trusted
+    command: [net-trusted, postgres, postgres-test]
+
   check-net-karton:
     <<: *net-karton-test
-    depends_on: [test-nginx]
-    command: [karton-test]
+    depends_on:
+      test-nginx: {condition: service_started}
+    command: [net-karton-test]
 
   # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 

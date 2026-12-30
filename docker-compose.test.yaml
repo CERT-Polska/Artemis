@@ -22,7 +22,7 @@ networks:
 
 x-network-check: &network-check
   image: alpine:3.23
-  volumes: ["./docker/check_network.sh:/check_network.sh:ro"]
+  volumes: ["./docker/check_network.sh:/check_network.sh:ro", "network-check:/check:ro"]
   entrypoint: ["sh", "/check_network.sh"]
 
 x-net-trusted: &net-trusted
@@ -51,18 +51,23 @@ services:
   # Probes use the same networks but replace the dependency on themselves.
   check-net-trusted:
     <<: [*net-trusted, *network-check]
-    depends_on: {}
-    command: [internal]
+    volumes: ["./docker/check_network.sh:/check_network.sh:ro", "network-check:/check"]
+    depends_on:
+      postgres-test: {condition: service_started}
+    command: [net-trusted, postgres-test]
 
   check-net-test-fixture-egress:
     <<: [*net-test-fixture-egress, *network-check]
-    depends_on: {}
-    command: [test-fixture-egress]
+    depends_on: *require-trusted
+    command: [net-test-fixture-egress]
 
   check-net-test-runner:
     <<: [*net-test-runner, *network-check]
-    depends_on: [test-redis, postgres-test, test-nginx]
-    command: [test-runner]
+    depends_on:
+      test-redis: {condition: service_started}
+      postgres-test: {condition: service_started}
+      test-nginx: {condition: service_started}
+    command: [net-test-runner]
 
   # PostgreSQL must stay off backend because Karton workers share it.
   postgres-test:
@@ -582,4 +587,5 @@ services:
       - ./test/data/admin_panel_login_bruter_basic_auth/.htpasswd:/etc/nginx/.htpasswd
 
 volumes:
+  network-check:
   data-test:

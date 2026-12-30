@@ -40,9 +40,9 @@ if [ "$1" = net-trusted ]; then
     shift
     : > /check/postgres
     for host in "$@"; do
-        address=$(nslookup "$host" | awk '/^Name:/ {answer=1} answer && /^Address/ && $NF ~ /^[0-9.]+$/ {print $NF; exit}')
+        address=$(timeout 60 sh -c 'until getent ahostsv4 "$1"; do sleep 1; done' sh "$host" | awk 'NR == 1 {print $1}')
         if [ -z "$address" ]; then
-            echo "Cannot resolve $host on the trusted network" >&2
+            echo "Cannot resolve $host to IPv4 on the trusted network within 60 seconds" >&2
             exit 1
         fi
         require_tcp "$address" 5432

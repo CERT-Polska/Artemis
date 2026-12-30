@@ -27,7 +27,7 @@ x-docker-logging: &docker-logging
       tag: "{{.Name}}/{{.ID}}"
 
 x-karton-worker: &karton-worker
-  <<: [*logging, *artemis-build-or-image]
+  <<: [*docker-logging, *artemis-build-or-image]
   networks: [default, backend]
   depends_on:
     karton-db-proxy:
@@ -120,7 +120,7 @@ services:
 
   karton-db-proxy:
     networks: [backend]
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*docker-logging, *artemis-build-or-image]
     env_file: .env
     entrypoint: ""
     restart: always
@@ -219,7 +219,7 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-dashboard:
-    <<: [*logging]
+    <<: *docker-logging
     networks: [default, backend]
     command: ["/wait-for-dependencies.sh", "karton-dashboard", "run", "--host", "0.0.0.0"]
     env_file: .env
@@ -293,14 +293,6 @@ services:
     <<: *karton-worker
     command: "python3 -m artemis.modules.joomla_scanner"
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
-
-  karton-logger:
-    <<: [*logging, *artemis-build-or-image]
-    networks: [default, backend]
-    command: "python3 -m artemis.karton_logger"
-    env_file: .env
-    restart: always
-    volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/", "./artemis-logs/:/artemis-logs"]
 
   karton-mail_dns_scanner:
     <<: *karton-worker
@@ -409,7 +401,7 @@ services:
     entrypoint: ["python3", "-m", "artemis.recover_started_tasks"]
 
   karton-system:
-    <<: [*logging]
+    <<: *docker-logging
     networks: [default, backend]
     entrypoint: ["/wait-for-dependencies.sh"]
     command: ["karton-system", "--setup-bucket", "--gc-interval", "14400"]

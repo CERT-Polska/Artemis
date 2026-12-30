@@ -11,10 +11,13 @@ First, you need to prepare a machine. The recommended configuration for the scan
 - 2 cores,
 - 30GB of free disk space to store Docker images and scan results.
 
+Keep ``172.30.0.0/22`` free for the four Docker networks with fixed addresses
+(logging, PostgreSQL, trusted services and egress).
+
 To start Artemis:
 
 - clone the ``https://github.com/CERT-Polska/Artemis/`` repository,
-- copy the ``.env.example`` file to ``.env``,
+- copy the ``env.example`` file to ``.env``,
 - set ``FRONTEND_USERNAME`` and ``FRONTEND_PASSWORD`` in ``.env`` (these credentials will be required when logging in at ``localhost:5000``),
 - execute the following command in your terminal in the ``Artemis`` directory:
 
@@ -33,7 +36,7 @@ We strongly recommend setting the ``CUSTOM_USER_AGENT`` and configuring rate-lim
 .. note ::
 
    Setting the mode to ``development`` provides you with some quality of life changes when developing project, e.g. enables use of pdb in the containers,
-   starts web container in hot reload and mounts working directory to volumes of Karton workers
+   enables hot reload for the web container and mounts only the Artemis source directory into Karton workers
 
 **We recommend you to add additional Artemis modules from** https://github.com/CERT-Polska/Artemis-modules-extra/ -
 these modules haven't been included in core due to licensing reasons, but provide additional features such
@@ -45,12 +48,9 @@ the Artemis directory** and run ``./scripts/start``.
 
 .. note ::
 
-   Artemis exposes its API/web interface on port 5000. Even with authentication enabled,
-   it is strongly recommended **not** to expose this port publicly (e.g. keep it on an
-   internal network only), to prevent unauthorized use of the scanner and reduce exposure
-   to attacks such as brute force or credential stuffing.
-
-   To add SSL termination consider using a reverse proxy such as nginx.
+   Artemis publishes the API and dashboard only on ``127.0.0.1:5000`` so Karton workers
+   cannot reach them through the Docker host. For remote access, use an SSH tunnel
+   or a reverse proxy such as nginx that blocks traffic from workers.
 
 **If you want to increase the number of instances of a module to speed up scanning, modify the numbers of instances in the** ``.env``
 file (by adding or updating the ``NUM_WORKERS_PER_CONTAINER_MODULE_NAME`` setting, e.g. by changing ``NUM_WORKERS_PER_CONTAINER_BRUTER=5``

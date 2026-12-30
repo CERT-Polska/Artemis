@@ -1,5 +1,20 @@
 networks:
+  # Limit dynamic IPs to the upper half of each subnet so Docker cannot assign
+  # a static IP from the lower half to another container while its owner is stopped.
+  # https://docs.docker.com/reference/cli/docker/network/connect/#network-implications-of-stopping-pausing-or-restarting-containers
   postgres:
+    ipam:
+      config:
+        - subnet: 172.30.1.0/24
+          ip_range: 172.30.1.128/25
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  trusted:
+    ipam:
+      config:
+        - subnet: 172.30.2.0/24
+          ip_range: 172.30.2.128/25
     internal: true
     driver_opts:
       com.docker.network.bridge.gateway_mode_ipv4: isolated
@@ -14,7 +29,11 @@ networks:
     ipam:
       config:
         - subnet: 172.30.0.0/24
-  egress: {}
+  egress:
+    ipam:
+      config:
+        - subnet: 172.30.3.0/24
+          ip_range: 172.30.3.128/25
   karton-egress:
     driver_opts:
       # Linux bridge names are limited to 15 bytes (15 ASCII characters).
@@ -52,36 +71,52 @@ x-docker-logging: &docker-logging
 
 x-network-check: &network-check
   image: alpine:3.23
-  volumes: ["./docker/check_network.sh:/check_network.sh:ro", "network-check:/check:ro"]
+  volumes: ["./docker/check_network.sh:/check_network.sh:ro"]
   entrypoint: ["sh", "/check_network.sh"]
 
+x-net-shared: &net-shared
+  networks: [backend, trusted]
+x-net-dashboard: &net-dashboard
+  networks: [trusted]
 x-net-trusted: &net-trusted
   networks: [backend, postgres]
   depends_on: &require-trusted
     check-net-trusted: {condition: service_completed_successfully}
 x-net-trusted-egress: &net-trusted-egress
-  networks: [backend, egress, postgres]
+  networks: [trusted, egress, postgres]
   depends_on:
     check-net-trusted-egress: {condition: service_completed_successfully}
+x-net-web: &net-web
+  <<: *net-trusted-egress
+  networks:
+    postgres: {ipv4_address: 172.30.1.4}
+    trusted: {ipv4_address: 172.30.2.4}
+    egress: {ipv4_address: 172.30.3.4}
 x-net-karton: &net-karton
   networks: [backend, karton-egress]
   depends_on: &require-karton
     check-net-karton: {condition: service_completed_successfully}
 
+x-karton-env: &karton-env
+  env_file: .env
+  environment:
+    POSTGRES_CONN_STR: ""
+    FRONTEND_USERNAME: ""
+    FRONTEND_PASSWORD: ""
+    API_TOKEN: ""
+
 x-karton-worker: &karton-worker
-  <<: [*net-karton, *logging, *artemis-build-or-image]
+  <<: [*net-karton, *karton-env, *logging, *artemis-build-or-image]
   depends_on:
     <<: *require-karton
     karton-db-proxy:
       condition: service_healthy
-  env_file: .env
   restart: always
 
 services:
   # Probes use the same networks but replace the dependency on themselves.
   check-net-trusted:
     <<: [*net-trusted, *network-check]
-    volumes: ["./docker/check_network.sh:/check_network.sh:ro", "network-check:/check"]
     depends_on:
       postgres: {condition: service_started}
     command: [net-trusted, postgres]
@@ -121,7 +156,8 @@ services:
   # PostgreSQL must stay off backend because Karton workers share it.
   postgres:
     <<: *docker-logging
-    networks: [postgres]
+    networks:
+      postgres: {ipv4_address: 172.30.1.2}
     command: -c 'max_connections=2000'
     image: postgres:16
     restart: always
@@ -140,7 +176,7 @@ services:
   # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 
   redis:
-    <<: [*net-trusted, *docker-logging]
+    <<: [*net-shared, *docker-logging]
     # Valkey (BSD-licensed Redis fork) - the service keeps the "redis" name so that hostnames and volumes stay unchanged
     image: valkey/valkey:9.2.2
     command: valkey-server --io-threads 4
@@ -157,7 +193,7 @@ services:
       - data-redis:/data
 
   s3mock:
-    <<: [*net-trusted, *docker-logging]
+    <<: [*net-shared, *docker-logging]
     image: adobe/s3mock:latest
     environment:
       - COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=bucket
@@ -233,9 +269,9 @@ services:
     restart: always
 
   web:
-    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
+    <<: [*net-web, *docker-logging, *artemis-build-or-image]
     env_file: .env
-    ports: ["5000:5000"]
+    ports: ["127.0.0.1:5000:5000"]
     restart: always
     volumes:
       - data-web:/data
@@ -269,9 +305,8 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-dashboard:
-    <<: [*net-karton, *logging]
+    <<: [*net-dashboard, *karton-env, *logging]
     command: ["/wait-for-dependencies.sh", "karton-dashboard", "run", "--host", "0.0.0.0"]
-    env_file: .env
     image: certpl/karton-dashboard:latest
     restart: always
     # Prevent NDOTS-based DNS search expansion – see the note on the
@@ -344,9 +379,8 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-logger:
-    <<: [*net-karton, *logging, *artemis-build-or-image]
+    <<: [*net-karton, *karton-env, *logging, *artemis-build-or-image]
     command: "python3 -m artemis.karton_logger"
-    env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/", "./artemis-logs/:/artemis-logs"]
 
@@ -447,20 +481,18 @@ services:
 
   # Requeue interrupted work once per Compose startup alongside consumers.
   recover-started-tasks:
-    <<: [*net-karton, *docker-logging, *artemis-build-or-image]
+    <<: [*net-karton, *karton-env, *docker-logging, *artemis-build-or-image]
     restart: "no"
     depends_on:
       <<: *require-karton
       redis:
         condition: service_healthy
-    env_file: .env
     entrypoint: ["python3", "-m", "artemis.recover_started_tasks"]
 
   karton-system:
-    <<: [*net-karton, *logging]
+    <<: [*net-karton, *karton-env, *logging]
     entrypoint: ["/wait-for-dependencies.sh"]
     command: ["karton-system", "--setup-bucket", "--gc-interval", "14400"]
-    env_file: .env
     image: "certpl/karton-system:v6.2.0"
     # Prevent NDOTS-based DNS search expansion – see the note on the
     # x-artemis-build-or-image anchor above (#2310).
@@ -498,7 +530,6 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
 volumes:
-  network-check:
   data-nuclei-templates:
   data-nuclei-config:
   data-postgres:

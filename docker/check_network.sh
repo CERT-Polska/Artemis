@@ -57,9 +57,13 @@ if ! echo "$routes" | grep -q '^default '; then
 fi
 
 case "$1" in
-    net-trusted-egress)
+    net-trusted-egress|net-trusted-egress-test)
         require_tcp redis 6379
         require_tcp postgres 5432
+        if [ "$1" = net-trusted-egress-test ]; then
+            require_tcp test-redis 6379
+            require_tcp postgres-test 5432
+        fi
         require_tcp s3mock 9090
         ;;
     net-karton)
@@ -70,6 +74,7 @@ case "$1" in
         ;;
     net-karton-test)
         require_tcp redis 6379
+        require_tcp test-redis 6379
         require_tcp karton-db-proxy 8000
         require_postgres_isolation "$1"
         require_tcp s3mock 9090

@@ -5,6 +5,8 @@ x-artemis-build: &artemis-build
 # Inherit production networks unless a service needs access to test targets.
 x-net-test-runner: &net-test-runner
   networks: !override [backend, egress, postgres, test_targets]
+  depends_on:
+    check-net-test-runner: {condition: service_completed_successfully}
 x-net-test-fixture-egress: &net-test-fixture-egress
   networks: [test_targets, fixture-egress]
   depends_on:
@@ -16,9 +18,16 @@ services:
   check-net-trusted:
     command: [net-trusted, postgres, postgres-test]
 
+  check-net-trusted-egress:
+    depends_on:
+      test-redis: {condition: service_started}
+      postgres-test: {condition: service_started}
+    command: [net-trusted-egress-test]
+
   check-net-karton:
     <<: *net-karton-test
     depends_on:
+      test-redis: {condition: service_started}
       test-nginx: {condition: service_started}
     command: [net-karton-test]
 

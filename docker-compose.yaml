@@ -95,7 +95,7 @@ services:
     <<: *docker-logging
     networks: [backend]
     command: -c 'max_connections=2000'
-    image: postgres:16
+    image: postgres:19
     restart: always
     shm_size: 256mb
     environment:

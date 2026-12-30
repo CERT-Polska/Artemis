@@ -15,7 +15,7 @@ x-docker-logging: &docker-logging
   logging:
     driver: syslog
     options:
-      syslog-address: "udp://172.30.0.2:514"
+      syslog-address: "udp://${SYSLOG_IP:?Set SYSLOG_IP in Artemis .env}:514"
       tag: "{{.Name}}/{{.ID}}"
 
 x-karton-worker: &karton-worker
@@ -44,7 +44,7 @@ services:
     build: ./docker/syslog
     networks:
       logging:
-        ipv4_address: 172.30.0.2
+        ipv4_address: ${SYSLOG_IP:?Set SYSLOG_IP in Artemis .env}
     volumes:
       - ./docker/syslog/syslog-ng.conf:/config/syslog-ng.conf:ro
       - ./artemis-logs:/var/log/syslog

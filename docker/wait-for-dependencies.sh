@@ -3,6 +3,10 @@
 # We use this file instead of docker-compose depends_on mechanism as depends_on is not taken
 # into account on restarts.
 
+is_karton_worker() {
+    [[ "$*" == *artemis.modules.* ]]
+}
+
 # Keep in sync with assert_supported_landlock_abi() in artemis/sandboxing.py.
 # This file is mounted into certpl/karton-system and certpl/karton-dashboard,
 # which don't contain the artemis package, hence the duplication.
@@ -23,7 +27,7 @@ fi
 
 /wait-for-it.sh --quiet --timeout=30 -h s3mock -p 9090
 /wait-for-it.sh --quiet --timeout=30 -h redis -p 6379
-if [[ "$*" == *artemis.modules.* ]] && ! /wait-for-it.sh --quiet --timeout=30 -h karton-db-proxy -p 8000; then
+if is_karton_worker "$@" && ! /wait-for-it.sh --quiet --timeout=30 -h karton-db-proxy -p 8000; then
     echo "Karton DB proxy unavailable, refusing to start worker" >&2
     exit 1
 fi

@@ -75,21 +75,21 @@ case "$1" in
     net-karton)
         require_tcp redis 6379
         require_tcp karton-db-proxy 8000
-        check_endpoints "$@"
+        check_endpoints "$1" postgres
         require_tcp s3mock 9090
         ;;
     net-karton-test)
         require_tcp redis 6379
         require_tcp test-redis 6379
         require_tcp karton-db-proxy 8000
-        check_endpoints "$@"
+        check_endpoints "$1" postgres postgres-test web
         # A published web port could also be reachable through the Docker host.
         require_unreachable "$(echo "$routes" | awk '/^default / {print $3; exit}')" 5000
         require_tcp s3mock 9090
         require_tcp test-nginx 80
         ;;
     net-test-fixture-egress)
-        check_endpoints "$@"
+        check_endpoints "$1" postgres postgres-test web
         ;;
     net-test-runner)
         require_tcp test-redis 6379

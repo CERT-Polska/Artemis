@@ -1,4 +1,7 @@
 networks:
+  # Limit dynamic IPs to the upper half of each subnet so Docker cannot assign
+  # a static IP from the lower half to another container while its owner is stopped.
+  # https://docs.docker.com/reference/cli/docker/network/connect/#network-implications-of-stopping-pausing-or-restarting-containers
   postgres:
     ipam:
       config:
@@ -133,7 +136,7 @@ services:
       redis: {condition: service_started}
       karton-db-proxy: {condition: service_started}
       s3mock: {condition: service_started}
-    command: [net-karton, postgres]
+    command: [net-karton]
 
   syslog:
     <<: *logging

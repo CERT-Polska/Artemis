@@ -64,7 +64,7 @@ services:
   check-net-test-fixture-egress:
     <<: [*net-test-fixture-egress, *network-check]
     depends_on: *require-trusted
-    command: [net-test-fixture-egress, postgres-test]
+    command: [net-test-fixture-egress]
 
   check-net-test-runner:
     <<: [*net-test-runner, *network-check]

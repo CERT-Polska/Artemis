@@ -1,11 +1,12 @@
 import asyncio
 import dataclasses
 import datetime
+import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Type
 
 import aiohttp
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from karton.core.backend import KartonBackend, KartonServiceInfo
 from karton.core.config import Config as KartonConfig
@@ -36,6 +37,10 @@ from artemis.modules.runtime_configuration.nuclei_configuration import (
 )
 from artemis.producer import create_tasks
 from artemis.reporting.base.language import Language
+from artemis.task_utils import (
+    get_analysis_num_finished_tasks,
+    get_analysis_num_in_progress_tasks,
+)
 from artemis.templating import (
     dedent,
     render_markdown,
@@ -58,6 +63,50 @@ else:
     BLOCKLIST = []
 
 API_SERVICE_INFO = KartonServiceInfo.create(identity="artemis.api")
+
+
+def _add_scan_progress(analysis: Dict[str, Any], num_pending_tasks_by_id: Dict[str, int]) -> None:
+    """Fill the same progress counters that the analyses table shows in the UI."""
+    analysis_id = analysis["id"]
+    num_pending_tasks = num_pending_tasks_by_id.get(analysis_id, 0)
+    num_finished_tasks = get_analysis_num_finished_tasks(redis, analysis_id)
+    num_in_progress_tasks = get_analysis_num_in_progress_tasks(redis, analysis_id)
+    num_all_tasks = num_finished_tasks + num_in_progress_tasks + num_pending_tasks
+
+    analysis["num_pending_tasks"] = num_pending_tasks
+    analysis["num_finished_tasks"] = num_finished_tasks
+    analysis["num_in_progress_tasks"] = num_in_progress_tasks
+    analysis["num_all_tasks"] = num_all_tasks
+    analysis["percentage_finished_tasks"] = 100.0 * num_finished_tasks / num_all_tasks if num_all_tasks else None
+
+
+def _count_queued_tasks(karton_names: Optional[list[str]]) -> int:
+    # We check the backend redis queue length directly to avoid the long runtimes of
+    # KartonState.get_all_tasks()
+    backend = KartonBackend(config=KartonConfig(), service_info=API_SERVICE_INFO)
+
+    if karton_names:
+        sum_all = 0
+        for karton_name in karton_names:
+            sum_all += sum([backend.redis.llen(key) for key in backend.redis.keys(f"karton.queue.*:{karton_name}")])
+        return sum_all
+    return sum([backend.redis.llen(key) for key in backend.redis.keys("karton.queue.*")])
+
+
+async def _karton_names_from_legacy_json_body(request: Request) -> Optional[list[str]]:
+    """Keep accepting a JSON list body, which GET /api/num-queued-tasks used historically."""
+    raw_body = await request.body()
+    if not raw_body:
+        return None
+
+    try:
+        payload = json.loads(raw_body)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail="Invalid JSON body") from exc
+
+    if not isinstance(payload, list) or not all(isinstance(item, str) for item in payload):
+        raise HTTPException(status_code=400, detail="karton_names must be a list of strings")
+    return payload
 
 
 class ReportGenerationTaskModel(BaseModel):
@@ -159,8 +208,22 @@ def list_analysis(tag: Optional[str] = None) -> list[Dict[str, Any]]:
     else:
         analyses = db.list_analysis()
     for analysis in analyses:
-        analysis["num_pending_tasks"] = num_pending_tasks.get(analysis["id"], 0)
+        _add_scan_progress(analysis, num_pending_tasks)
     return analyses
+
+
+@router.get("/analyses/{analysis_id}", dependencies=[Depends(verify_api_token)])
+def get_analysis(analysis_id: str) -> Dict[str, Any]:
+    """Returns a single analysis identified by the ID returned from POST /api/add."""
+    analysis = db.get_analysis_by_id(analysis_id)
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Analysis not found")
+
+    num_pending_tasks = get_num_pending_tasks(KartonBackend(config=KartonConfig(), service_info=API_SERVICE_INFO))
+    _add_scan_progress(analysis, num_pending_tasks)
+    # Same rule as the UI: an analysis is finished when it has no pending Karton tasks.
+    analysis["finished"] = analysis["num_pending_tasks"] == 0
+    return analysis
 
 
 @router.get("/get-modules-that-can-be-disabled", dependencies=[Depends(verify_api_token)])
@@ -177,19 +240,20 @@ def get_binds_that_can_be_disabled_endpoint() -> list[dict[str, str]]:
 
 
 @router.get("/num-queued-tasks", dependencies=[Depends(verify_api_token)])
-def num_queued_tasks(karton_names: Optional[list[str]] = None) -> int:
-    """Return the number of queued tasks for all or only some kartons."""
-    # We check the backend redis queue length directly to avoid the long runtimes of
-    # KartonState.get_all_tasks()
-    backend = KartonBackend(config=KartonConfig(), service_info=API_SERVICE_INFO)
+async def num_queued_tasks(
+    request: Request,
+    karton_names: Optional[list[str]] = Query(default=None),
+) -> int:
+    """Return the number of queued tasks for all or only some kartons.
 
-    if karton_names:
-        sum_all = 0
-        for karton_name in karton_names:
-            sum_all += sum([backend.redis.llen(key) for key in backend.redis.keys(f"karton.queue.*:{karton_name}")])
-        return sum_all
-    else:
-        return sum([backend.redis.llen(key) for key in backend.redis.keys("karton.queue.*")])
+    Filter modules with repeated query parameters, for example
+    ``?karton_names=nuclei&karton_names=port_scanner``. A JSON list body is still
+    accepted for compatibility with older clients.
+    """
+    names = karton_names
+    if names is None:
+        names = await _karton_names_from_legacy_json_body(request)
+    return _count_queued_tasks(names)
 
 
 @router.get("/task-results", dependencies=[Depends(verify_api_token)])
@@ -209,6 +273,15 @@ def get_task_results(
         analysis_id=analysis_id,
         task_filter=TaskFilter.INTERESTING if only_interesting else None,
     ).data
+
+
+@router.get("/task-results/{task_id}", dependencies=[Depends(verify_api_token)])
+def get_task_result(task_id: str) -> Dict[str, Any]:
+    """Returns a single scanning task result identified by its ID."""
+    task = db.get_task_by_id(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task
 
 
 @router.post("/stop-and-delete-analysis", dependencies=[Depends(verify_api_token)])

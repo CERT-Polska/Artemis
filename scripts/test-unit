@@ -12,7 +12,7 @@ docker compose -f docker-compose.test.yaml down --remove-orphans
 python3 test/data/svn/generate_wc_db.py
 
 # Let's first start everything except the test container and perform relevant setup
-docker compose -f docker-compose.test.yaml up -d --build --scale test=0 --scale=test-e2e=0
+docker compose -f docker-compose.test.yaml up -d --build --scale test=0 --scale=test-e2e=0 || exit 1
 
 # Wait for the dependency services to be available
 for attempt in 1 2 3; do
@@ -31,8 +31,9 @@ for attempt in 1 2 3; do
                       static-redirect-to-example-com.test:8082 \
                       static-redirect-to-example-com.test:8083 \
                       php-trailing-slash-open-redirect.test:80 \
+                      crawl-scope-app.test:80 \
                     redirect-reflect-app.test:5000; do
-                /wait-for-it.sh --quiet --timeout=30 "$endpoint"
+                /wait-for-it.sh --timeout=30 "$endpoint" || exit 1
             done
         '; then
         break

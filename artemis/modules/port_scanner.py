@@ -213,8 +213,9 @@ class PortScanner(ArtemisBase):
                     str(Config.Modules.PortScanner.PORT_SCANNER_TIMEOUT_MILLISECONDS),
                 ]
                 + (
-                    ["-rate", str(max(1, int(self.requests_per_second_for_current_tasks)) * len(new_target_ips))]
-                    if int(self.requests_per_second_for_current_tasks)
+                    # Naabu accepts only whole numbers. Without this option it sends 1000 or more packets per second.
+                    ["-rate", str(max(1, int(self.requests_per_second_for_current_tasks * len(new_target_ips))))]
+                    if self.requests_per_second_for_current_tasks
                     else []
                 ),
                 stdout=subprocess.PIPE,

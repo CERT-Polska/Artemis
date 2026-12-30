@@ -3,6 +3,7 @@ import urllib.parse
 from test.base import ArtemisModuleTestCase
 from unittest.mock import patch
 
+import requests
 from karton.core import Task
 
 from artemis.binds import TaskStatus, TaskType
@@ -11,6 +12,16 @@ from artemis.modules.nuclei import Nuclei
 
 def _param_names(url: str) -> list[str]:
     return list(urllib.parse.parse_qs(urllib.parse.urlparse(url).query, keep_blank_values=True).keys())
+
+
+def _check_static_redirect_service(host: str, port: int, timeout: float = 5.0) -> None:
+    url = f"http://{host}:{port}/check-redirect"
+    response = requests.get(url, allow_redirects=False, timeout=timeout)
+    if not response.is_redirect:
+        raise AssertionError(f"Expected redirect from {url}, got HTTP {response.status_code}")
+    location = response.headers.get("Location", "")
+    if "example.com" not in location:
+        raise AssertionError(f"Expected redirect to example.com from {url}, got Location={location!r}")
 
 
 def _reflected_xss_urls(status_reason: str) -> list[str]:
@@ -232,6 +243,7 @@ class NucleiShortTemplateListTest(ArtemisModuleTestCase):
 
         for port in [80, 8080, 8081, 8082, 8083]:
             with self.subTest(port=port):
+                _check_static_redirect_service("static-redirect-to-example-com.test", port)
                 self.mock_db.reset_mock()
                 task = Task(
                     {"type": TaskType.NUCLEI_TARGET},

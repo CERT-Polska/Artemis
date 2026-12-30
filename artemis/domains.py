@@ -24,6 +24,20 @@ def to_ascii_domain(domain: str) -> str:
     return ".".join(label if label.isascii() else idna.encode(label).decode("ascii") for label in labels)
 
 
+def to_unicode_domain(domain: str) -> str:
+    """Decodes the punycode labels only. Labels that are not valid punycode are kept as written."""
+    return ".".join(_label_to_unicode(label) for label in domain.lower().split("."))
+
+
+def _label_to_unicode(label: str) -> str:
+    if not label.startswith("xn--"):
+        return label
+    try:
+        return idna.decode(label)
+    except idna.IDNAError:
+        return label
+
+
 def is_main_domain(domain: str) -> bool:
     """
     Main domain (e.g. of an institution) is one that is registered directly under a public suffix.

@@ -11,6 +11,9 @@ First, you need to prepare a machine. The recommended configuration for the scan
 - 2 cores,
 - 30GB of free disk space to store Docker images and scan results.
 
+Keep ``172.30.0.0/22`` free for the four Docker networks with fixed addresses
+(logging, PostgreSQL, trusted services and egress).
+
 To start Artemis:
 
 - clone the ``https://github.com/CERT-Polska/Artemis/`` repository,
@@ -45,12 +48,9 @@ the Artemis directory** and run ``./scripts/start``.
 
 .. note ::
 
-   Artemis exposes its API/web interface on port 5000. Even with authentication enabled,
-   it is strongly recommended **not** to expose this port publicly (e.g. keep it on an
-   internal network only), to prevent unauthorized use of the scanner and reduce exposure
-   to attacks such as brute force or credential stuffing.
-
-   To add SSL termination consider using a reverse proxy such as nginx.
+   Artemis publishes the API and dashboard only on ``127.0.0.1:5000`` so Karton workers
+   cannot reach them through the Docker host. For remote access, use an SSH tunnel
+   or a reverse proxy such as nginx that blocks traffic from workers.
 
 **If you want to increase the number of instances of a module to speed up scanning, modify the numbers of instances in the** ``.env``
 file (by adding or updating the ``NUM_WORKERS_PER_CONTAINER_MODULE_NAME`` setting, e.g. by changing ``NUM_WORKERS_PER_CONTAINER_BRUTER=5``

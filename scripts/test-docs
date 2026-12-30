@@ -16,7 +16,7 @@ if ! "${COMPOSE[@]}" build; then
     exit 1
 fi
 
-if ! "${COMPOSE[@]}" up -d --quiet-pull --scale test=0 --scale test-e2e=0; then
+if ! compose_up -d --quiet-pull --scale test=0 --scale test-e2e=0; then
     echo "Starting the containers failed" >&2
     "${COMPOSE[@]}" ps -a
     "${COMPOSE[@]}" down --remove-orphans

@@ -1,3 +1,27 @@
+networks:
+  postgres:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  backend:
+    internal: true
+    driver_opts:
+      # Paired with `internal: true`, `isolated` prevents host access from inside the container.
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  # The Docker daemon sends logs directly to this bridge IP without a published port.
+  logging:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  egress: {}
+  karton-egress:
+    driver_opts:
+      # Linux bridge names are limited to 15 bytes (15 ASCII characters).
+      com.docker.network.bridge.name: karton-egress
+      # Service-to-service traffic belongs on backend.
+      com.docker.network.bridge.enable_icc: "false"
+
 x-artemis-build-or-image:
   &artemis-build-or-image
   image: "${ARTEMIS_BUILD_IMAGE:-certpl/artemis:latest}"
@@ -26,28 +50,59 @@ x-docker-logging: &docker-logging
       syslog-address: "udp://172.30.0.2:514"
       tag: "{{.Name}}/{{.ID}}"
 
-x-karton-worker: &karton-worker
-  <<: [*logging, *artemis-build-or-image]
-  networks: [default, backend]
+x-network-check: &network-check
+  image: alpine:3.23
+  volumes: ["./docker/check_network.sh:/check_network.sh:ro", "network-check:/check:ro"]
+  entrypoint: ["sh", "/check_network.sh"]
+
+x-net-trusted: &net-trusted
+  networks: [backend, postgres]
+  depends_on: &require-trusted
+    check-net-trusted: {condition: service_completed_successfully}
+x-net-trusted-egress: &net-trusted-egress
+  networks: [backend, egress, postgres]
   depends_on:
+    check-net-trusted-egress: {condition: service_completed_successfully}
+x-net-karton: &net-karton
+  networks: [backend, karton-egress]
+  depends_on: &require-karton
+    check-net-karton: {condition: service_completed_successfully}
+
+x-karton-worker: &karton-worker
+  <<: [*net-karton, *logging, *artemis-build-or-image]
+  depends_on:
+    <<: *require-karton
     karton-db-proxy:
       condition: service_healthy
   env_file: .env
   restart: always
 
-# Keep redis, postgres, s3mock and karton-db-proxy on the internal backend network
-# to prevent outbound internet access. The proxy must reach PostgreSQL on this network.
-networks:
-  backend:
-    internal: true
-  # The Docker daemon sends logs directly to this bridge IP without a published port.
-  logging:
-    internal: true
-    ipam:
-      config:
-        - subnet: 172.30.0.0/24
-
 services:
+  # Probes use the same networks but replace the dependency on themselves.
+  check-net-trusted:
+    <<: [*net-trusted, *network-check]
+    volumes: ["./docker/check_network.sh:/check_network.sh:ro", "network-check:/check"]
+    depends_on:
+      postgres: {condition: service_started}
+    command: [net-trusted, postgres]
+
+  check-net-trusted-egress:
+    <<: [*net-trusted-egress, *network-check]
+    depends_on:
+      redis: {condition: service_started}
+      postgres: {condition: service_started}
+      s3mock: {condition: service_started}
+    command: [net-trusted-egress]
+
+  check-net-karton:
+    <<: [*net-karton, *network-check]
+    depends_on:
+      <<: *require-trusted
+      redis: {condition: service_started}
+      karton-db-proxy: {condition: service_started}
+      s3mock: {condition: service_started}
+    command: [net-karton]
+
   syslog:
     <<: *logging
     build: ./docker/syslog
@@ -63,46 +118,10 @@ services:
       - PGID=0
     restart: always
 
-  redis:
-    <<: *docker-logging
-    # Valkey (BSD-licensed Redis fork) - the service keeps the "redis" name so that hostnames and volumes stay unchanged
-    image: valkey/valkey:9.2.2
-    networks: [backend]
-    command: valkey-server --io-threads 4
-    healthcheck:
-      test: ["CMD-SHELL", "valkey-cli ping | grep -q '^PONG$'"]
-      interval: 2s
-      timeout: 2s
-      retries: 120
-    # Valkey saves the dataset on shutdown, which for a large task queue may take longer
-    # than the default 10s after which Docker kills the container.
-    stop_grace_period: 2m
-    restart: always
-    volumes:
-      - data-redis:/data
-
-  s3mock:
-    image: adobe/s3mock:latest
-    networks: [backend]
-    environment:
-      - COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=bucket
-      - AWS_ACCESS_KEY_ID=access
-      - AWS_ACCESS_SECRET=secret
-    <<: *docker-logging
-    deploy:
-      resources:
-        limits:
-          memory: 250M
-    healthcheck:
-      test: "wget 127.0.0.1:9090 -O/dev/null || exit 1"
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-
+  # PostgreSQL must stay off backend because Karton workers share it.
   postgres:
     <<: *docker-logging
-    networks: [backend]
+    networks: [postgres]
     command: -c 'max_connections=2000'
     image: postgres:16
     restart: always
@@ -118,13 +137,50 @@ services:
       interval: 2s
       retries: 30
 
+  # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
+
+  redis:
+    <<: [*net-trusted, *docker-logging]
+    # Valkey (BSD-licensed Redis fork) - the service keeps the "redis" name so that hostnames and volumes stay unchanged
+    image: valkey/valkey:9.2.2
+    command: valkey-server --io-threads 4
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q '^PONG$'"]
+      interval: 2s
+      timeout: 2s
+      retries: 120
+    # Valkey saves the dataset on shutdown, which for a large task queue may take longer
+    # than the default 10s after which Docker kills the container.
+    stop_grace_period: 2m
+    restart: always
+    volumes:
+      - data-redis:/data
+
+  s3mock:
+    <<: [*net-trusted, *docker-logging]
+    image: adobe/s3mock:latest
+    environment:
+      - COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=bucket
+      - AWS_ACCESS_KEY_ID=access
+      - AWS_ACCESS_SECRET=secret
+    deploy:
+      resources:
+        limits:
+          memory: 250M
+    healthcheck:
+      test: "wget 127.0.0.1:9090 -O/dev/null || exit 1"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
   karton-db-proxy:
-    networks: [backend]
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*net-trusted, *logging, *artemis-build-or-image]
     env_file: .env
     entrypoint: ""
     restart: always
     depends_on:
+      <<: *require-trusted
       postgres:
         condition: service_healthy
     command: "bash -c 'alembic upgrade head && exec uvicorn artemis.db_proxy:karton --host 0.0.0.0'"
@@ -134,8 +190,7 @@ services:
       retries: 30
 
   autoreporter:
-    <<: [*docker-logging, *artemis-build-or-image]
-    networks: [default, backend]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always
@@ -147,23 +202,20 @@ services:
       - cpe-nvd-data:/data/cpe-nvd
 
   cleanup:
-    <<: [*docker-logging, *artemis-build-or-image]
-    networks: [default, backend]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.cleanup'"
     env_file: .env
     restart: always
 
   metrics:
-    <<: [*docker-logging, *artemis-build-or-image]
-    networks: [default, backend]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
     command: "python3 -m artemis.metrics"
 
   cpe-nvd-service:
-    <<: [*docker-logging, *artemis-build-or-image]
-    networks: [default, backend]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     command: "python3 -m artemis.cpe_tools.cpe_main_process"
     env_file: .env
     environment:
@@ -173,8 +225,7 @@ services:
     restart: always
 
   autoarchiver:
-    <<: [*docker-logging, *artemis-build-or-image]
-    networks: [default, backend]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     env_file: .env
     volumes:
       - ./archived-task-results/:/opt/archived-task-results/
@@ -182,8 +233,7 @@ services:
     restart: always
 
   web:
-    <<: [*docker-logging, *artemis-build-or-image]
-    networks: [default, backend]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     env_file: .env
     ports: ["5000:5000"]
     restart: always
@@ -219,8 +269,7 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-dashboard:
-    <<: [*logging]
-    networks: [default, backend]
+    <<: [*net-karton, *logging]
     command: ["/wait-for-dependencies.sh", "karton-dashboard", "run", "--host", "0.0.0.0"]
     env_file: .env
     image: certpl/karton-dashboard:latest
@@ -295,8 +344,7 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-logger:
-    <<: [*logging, *artemis-build-or-image]
-    networks: [default, backend]
+    <<: [*net-karton, *logging, *artemis-build-or-image]
     command: "python3 -m artemis.karton_logger"
     env_file: .env
     restart: always
@@ -399,18 +447,17 @@ services:
 
   # Requeue interrupted work once per Compose startup alongside consumers.
   recover-started-tasks:
-    <<: [*docker-logging, *artemis-build-or-image]
+    <<: [*net-karton, *docker-logging, *artemis-build-or-image]
     restart: "no"
-    networks: [backend]
     depends_on:
+      <<: *require-karton
       redis:
         condition: service_healthy
     env_file: .env
     entrypoint: ["python3", "-m", "artemis.recover_started_tasks"]
 
   karton-system:
-    <<: [*logging]
-    networks: [default, backend]
+    <<: [*net-karton, *logging]
     entrypoint: ["/wait-for-dependencies.sh"]
     command: ["karton-system", "--setup-bucket", "--gc-interval", "14400"]
     env_file: .env
@@ -451,6 +498,7 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
 volumes:
+  network-check:
   data-nuclei-templates:
   data-nuclei-config:
   data-postgres:

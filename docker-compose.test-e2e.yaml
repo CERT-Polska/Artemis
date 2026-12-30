@@ -2,16 +2,18 @@ x-artemis-build: &artemis-build
   context: .
   dockerfile: docker/Dockerfile
 
-x-net-backend: &net-backend
-  networks: !override [backend]
-x-net-backend-egress: &net-backend-egress
-  networks: !override [backend, egress]
+x-net-karton: &net-karton
+  networks: !override [backend, karton-egress]
+x-net-trusted: &net-trusted
+  networks: !override [backend, postgres]
+x-net-trusted-egress: &net-trusted-egress
+  networks: !override [backend, egress, postgres]
 x-net-test-runner: &net-test-runner
-  networks: !override [backend, egress, test_targets]
-x-net-test-fixture: &net-test-fixture
-  networks: [test_targets]
+  networks: !override [backend, egress, postgres, test_targets]
+x-net-test-fixture-egress: &net-test-fixture-egress
+  networks: [test_targets, fixture-egress]
   depends_on:
-    check-net-test-fixture: {condition: service_completed_successfully}
+    check-net-test-fixture-egress: {condition: service_completed_successfully}
 x-net-karton-test: &net-karton-test
   networks: !override [backend, karton-egress, test_targets]
 
@@ -41,7 +43,7 @@ services:
 
   # Django admin (BSD-3-Clause) and Gitea (MIT) use their own login forms and SQLite.
   test-django:
-    <<: *net-test-fixture
+    <<: *net-test-fixture-egress
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/admin/login/')"]
       interval: 2s
@@ -52,7 +54,7 @@ services:
       DJANGO_SUPERUSER_PASSWORD: "admin123!"
 
   test-gitea:
-    <<: *net-test-fixture
+    <<: *net-test-fixture-egress
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/user/login"]
       interval: 2s
@@ -75,22 +77,22 @@ services:
         exec gitea --config /tmp/app.ini web
 
   recover-started-tasks:
-    <<: [*net-backend]
+    <<: [*net-karton]
     env_file: env.test
     depends_on:
       test-redis:
         condition: service_healthy
 
   karton-db-proxy:
-    <<: *net-backend
+    <<: *net-trusted
     depends_on: !override
-      check-net-backend: {condition: service_completed_successfully}
+      check-net-trusted: {condition: service_completed_successfully}
       postgres-test:
         condition: service_healthy
     env_file: !override [.env, env.test]
 
   web:
-    <<: [*net-backend-egress]
+    <<: *net-trusted-egress
     env_file: env.test
     environment:
       API_TOKEN: api-token
@@ -221,8 +223,8 @@ services:
       SQL_INJECTION_STOP_ON_FIRST_MATCH: "false"
 
   karton-system:
-    <<: [*net-backend]
+    <<: [*net-karton]
     env_file: env.test
   cpe-nvd-service:
-    <<: [*net-backend-egress]
+    <<: [*net-trusted-egress]
     scale: 0

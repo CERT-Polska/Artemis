@@ -24,8 +24,37 @@ if ! "${COMPOSE[@]}" up -d --quiet-pull --scale test=0 --scale test-e2e=0; then
     exit 1
 fi
 
-# Now we are ready to start the tests
-"${COMPOSE[@]}" run test-e2e
+check_karton_isolation() {
+    local addresses
+    # Get reachable IPs from the trusted side so failed DNS cannot mask direct access.
+    addresses=$("${COMPOSE[@]}" exec -T karton-db-proxy python3 - <<'PY'
+import socket
+
+for host in ("postgres", "postgres-test"):
+    with socket.create_connection((host, 5432), timeout=5) as connection:
+        print(connection.getpeername()[0])
+PY
+    ) || return 1
+
+    "${COMPOSE[@]}" exec -T karton-classifier python3 - "$addresses" <<'PY'
+import socket
+import sys
+from ipaddress import IPv4Address
+from artemis.db_proxy_client import KartonWorkerDBClient
+
+prod, test = map(IPv4Address, sys.argv[1].splitlines())
+for host in ("postgres", "postgres-test", str(prod), str(test)):
+    try:
+        with socket.create_connection((host, 5432), timeout=3):
+            raise SystemExit(f"Karton can connect directly to {host}:5432")
+    except (socket.gaierror, TimeoutError, ConnectionRefusedError):
+        pass
+
+assert KartonWorkerDBClient().analysis_stopped("00000000-0000-0000-0000-000000000000") is False
+PY
+}
+
+check_karton_isolation && "${COMPOSE[@]}" run test-e2e
 
 EXIT_CODE=$?
 

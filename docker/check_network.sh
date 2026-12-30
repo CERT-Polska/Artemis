@@ -29,16 +29,20 @@ if ! echo "$routes" | grep -q '^default '; then
 fi
 
 case "$1" in
-    backend-egress|karton|karton-test)
+    trusted-egress|karton|karton-test)
         require_tcp redis 6379
-        require_tcp postgres 5432
+        case "$1" in
+            trusted-egress) require_tcp postgres 5432 ;;
+            karton|karton-test) require_tcp karton-db-proxy 8000 ;;
+        esac
         require_tcp s3mock 9090
         if [ "$1" = karton-test ]; then
             require_tcp test-nginx 80
         fi
         ;;
     test-fixture-egress)
-        require_tcp test-nginx 80
+        # test-nginx itself waits for this default route check.
+        exit 0
         ;;
     test-runner)
         require_tcp test-redis 6379

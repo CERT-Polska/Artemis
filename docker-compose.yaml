@@ -1,4 +1,8 @@
 networks:
+  postgres:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
   backend:
     internal: true
     driver_opts:
@@ -51,14 +55,14 @@ x-network-check: &network-check
   volumes: ["./docker/check_network.sh:/check_network.sh:ro"]
   entrypoint: ["sh", "/check_network.sh"]
 
-x-net-backend: &net-backend
-  networks: [backend]
-  depends_on: &require-backend
-    check-net-backend: {condition: service_completed_successfully}
-x-net-backend-egress: &net-backend-egress
-  networks: [backend, egress]
+x-net-trusted: &net-trusted
+  networks: [backend, postgres]
+  depends_on: &require-trusted
+    check-net-trusted: {condition: service_completed_successfully}
+x-net-trusted-egress: &net-trusted-egress
+  networks: [backend, egress, postgres]
   depends_on:
-    check-net-backend-egress: {condition: service_completed_successfully}
+    check-net-trusted-egress: {condition: service_completed_successfully}
 x-net-karton: &net-karton
   networks: [backend, karton-egress]
   depends_on: &require-karton
@@ -75,19 +79,19 @@ x-karton-worker: &karton-worker
 
 services:
   # Probes use the same networks but replace the dependency on themselves.
-  check-net-backend:
-    <<: [*net-backend, *network-check]
+  check-net-trusted:
+    <<: [*net-trusted, *network-check]
     depends_on: {}
     command: [internal]
 
-  check-net-backend-egress:
-    <<: [*net-backend-egress, *network-check]
+  check-net-trusted-egress:
+    <<: [*net-trusted-egress, *network-check]
     depends_on: [redis, postgres, s3mock]
-    command: [backend-egress]
+    command: [trusted-egress]
 
   check-net-karton:
     <<: [*net-karton, *network-check]
-    depends_on: [redis, postgres, s3mock]
+    depends_on: [redis, karton-db-proxy, s3mock]
     command: [karton]
 
   syslog:
@@ -105,10 +109,29 @@ services:
       - PGID=0
     restart: always
 
+  # PostgreSQL must stay off backend because Karton workers share it.
+  postgres:
+    <<: *docker-logging
+    networks: [postgres]
+    command: -c 'max_connections=2000'
+    image: postgres:16
+    restart: always
+    shm_size: 256mb
+    environment:
+      POSTGRES_DB: artemis
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - data-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres", "-d", "artemis"]
+      interval: 2s
+      retries: 30
+
   # Below this line, use *net-* anchors for all networking. Do not declare networks: [...] directly.
 
   redis:
-    <<: [*net-backend, *docker-logging]
+    <<: [*net-trusted, *docker-logging]
     # Valkey (BSD-licensed Redis fork) - the service keeps the "redis" name so that hostnames and volumes stay unchanged
     image: valkey/valkey:9.2.2
     command: valkey-server --io-threads 4
@@ -125,7 +148,7 @@ services:
       - data-redis:/data
 
   s3mock:
-    <<: [*net-backend, *docker-logging]
+    <<: [*net-trusted, *docker-logging]
     image: adobe/s3mock:latest
     environment:
       - COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=bucket
@@ -142,30 +165,13 @@ services:
       retries: 10
       start_period: 10s
 
-  postgres:
-    <<: [*net-backend, *docker-logging]
-    command: -c 'max_connections=2000'
-    image: postgres:16
-    restart: always
-    shm_size: 256mb
-    environment:
-      POSTGRES_DB: artemis
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-    volumes:
-      - data-postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres", "-d", "artemis"]
-      interval: 2s
-      retries: 30
-
   karton-db-proxy:
-    <<: [*net-backend, *logging, *artemis-build-or-image]
+    <<: [*net-trusted, *logging, *artemis-build-or-image]
     env_file: .env
     entrypoint: ""
     restart: always
     depends_on:
-      <<: *require-backend
+      <<: *require-trusted
       postgres:
         condition: service_healthy
     command: "bash -c 'alembic upgrade head && exec uvicorn artemis.db_proxy:karton --host 0.0.0.0'"
@@ -175,7 +181,7 @@ services:
       retries: 30
 
   autoreporter:
-    <<: [*net-backend-egress, *docker-logging, *artemis-build-or-image]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.reporting.task_handler'"
     env_file: .env
     restart: always
@@ -187,20 +193,20 @@ services:
       - cpe-nvd-data:/data/cpe-nvd
 
   cleanup:
-    <<: [*net-backend-egress, *docker-logging, *artemis-build-or-image]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     command: "bash -c 'alembic upgrade head && python3 -m artemis.cleanup'"
     env_file: .env
     restart: always
 
   metrics:
-    <<: [*net-backend-egress, *docker-logging, *artemis-build-or-image]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     env_file: .env
     restart: always
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
     command: "python3 -m artemis.metrics"
 
   cpe-nvd-service:
-    <<: [*net-backend-egress, *docker-logging, *artemis-build-or-image]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     command: "python3 -m artemis.cpe_tools.cpe_main_process"
     env_file: .env
     environment:
@@ -210,7 +216,7 @@ services:
     restart: always
 
   autoarchiver:
-    <<: [*net-backend-egress, *docker-logging, *artemis-build-or-image]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     env_file: .env
     volumes:
       - ./archived-task-results/:/opt/archived-task-results/
@@ -218,7 +224,7 @@ services:
     restart: always
 
   web:
-    <<: [*net-backend-egress, *docker-logging, *artemis-build-or-image]
+    <<: [*net-trusted-egress, *docker-logging, *artemis-build-or-image]
     env_file: .env
     ports: ["5000:5000"]
     restart: always
@@ -254,7 +260,7 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-dashboard:
-    <<: [*net-backend, *logging]
+    <<: [*net-karton, *logging]
     command: ["/wait-for-dependencies.sh", "karton-dashboard", "run", "--host", "0.0.0.0"]
     env_file: .env
     image: certpl/karton-dashboard:latest
@@ -432,17 +438,17 @@ services:
 
   # Requeue interrupted work once per Compose startup alongside consumers.
   recover-started-tasks:
-    <<: [*net-backend, *docker-logging, *artemis-build-or-image]
+    <<: [*net-karton, *docker-logging, *artemis-build-or-image]
     restart: "no"
     depends_on:
-      <<: *require-backend
+      <<: *require-karton
       redis:
         condition: service_healthy
     env_file: .env
     entrypoint: ["python3", "-m", "artemis.recover_started_tasks"]
 
   karton-system:
-    <<: [*net-backend, *logging]
+    <<: [*net-karton, *logging]
     entrypoint: ["/wait-for-dependencies.sh"]
     command: ["karton-system", "--setup-bucket", "--gc-interval", "14400"]
     env_file: .env

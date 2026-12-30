@@ -91,9 +91,35 @@ Response:
          "created_at": "2025-01-15T10:30:00",
          "stopped": false,
          "num_pending_tasks": 5,
+         "num_finished_tasks": 12,
+         "num_in_progress_tasks": 2,
+         "num_all_tasks": 19,
+         "percentage_finished_tasks": 63.1578947368421,
          "disabled_modules": "admin_panel_login_bruter,api_scanner,dangling_dns_detector,example,humble,ssh_bruter,xss_scanner",
       }
    ]
+
+Each analysis includes the same progress counters as the UI:
+
+- ``num_pending_tasks`` -- tasks waiting in Karton or already started.
+- ``num_finished_tasks`` -- tasks that have already completed.
+- ``num_in_progress_tasks`` -- tasks currently being processed.
+- ``num_all_tasks`` -- sum of the three counters above.
+- ``percentage_finished_tasks`` -- ``num_finished_tasks / num_all_tasks * 100``, or ``null`` when the analysis has no tasks yet.
+
+To fetch a single analysis, use the ID returned by ``POST /api/add``:
+
+..
+   test-id:: step2-get-analysis
+
+.. code-block:: bash
+
+   curl -s http://localhost:5000/api/analyses/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee \
+      -H "X-API-Token: YOUR_API_TOKEN"
+
+The response is a single analysis object with the same fields as in the list above, plus
+``finished``. ``finished`` is ``true`` when the analysis has no pending tasks left, and
+``false`` otherwise. If the analysis does not exist, the API returns ``404``.
 
 Step 3: Monitor queue
 ^^^^^^^^^^^^^^^^^^^^^
@@ -116,19 +142,16 @@ Response:
 
 The response is a plain integer. When it reaches ``0``, all tasks have been picked up by modules (though some may still be in progress).
 
-You can also filter by specific module names:
+You can also filter by specific module names with the ``karton_names`` query parameter.
+Repeat the parameter to count several modules:
 
 ..
    test-id:: step3-num-queued-tasks-filtered
 
 .. code-block:: bash
 
-  curl \
-    -X GET \
-    -s "http://localhost:5000/api/num-queued-tasks" \
-    -H "Content-Type: application/json" \
-    -H "X-API-Token: YOUR_API_TOKEN" \
-    -d '["nuclei"]'
+   curl -s "http://localhost:5000/api/num-queued-tasks?karton_names=nuclei&karton_names=port_scanner" \
+      -H "X-API-Token: YOUR_API_TOKEN"
 
 Step 4: Retrieve results
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -171,6 +194,19 @@ Response:
 - ``page_size`` *(int, default: 100)* -- Number of results per page.
 - ``analysis_id`` *(string, optional)* -- Filter results by a specific analysis.
 - ``search`` *(string, optional)* -- Search results by keyword.
+
+To fetch a single task result, use the ``id`` field from the list:
+
+..
+   test-id:: step4-get-task-result
+
+.. code-block:: bash
+
+   curl -s http://localhost:5000/api/task-results/result-uuid \
+      -H "X-API-Token: YOUR_API_TOKEN"
+
+The response is a single task result object with the same fields as in the list above.
+If the result does not exist, the API returns ``404``.
 
 Step 5: export the reports
 ^^^^^^^^^^^^^^^^^^^^^^^^^^

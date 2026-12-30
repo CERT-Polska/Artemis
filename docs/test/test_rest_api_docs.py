@@ -166,11 +166,27 @@ class RestApiDocsTestCase(BaseE2ETestCase):
                 "id",
                 "tag",
                 "num_pending_tasks",
+                "num_finished_tasks",
+                "num_in_progress_tasks",
+                "num_all_tasks",
+                "percentage_finished_tasks",
                 "disabled_modules",
                 "priority",
                 "desired_priority",
             },
         )
+        self.assertEqual(
+            analyses[0]["num_all_tasks"],
+            analyses[0]["num_finished_tasks"] + analyses[0]["num_in_progress_tasks"] + analyses[0]["num_pending_tasks"],
+        )
+
+        analysis_response = self._extract_and_execute("step2-get-analysis", dynamic)
+        self.assertEqual(analysis_response.status_code, 200)
+        analysis = analysis_response.json()
+        self.assertEqual(analysis["id"], analysis_id)
+        self.assertEqual(set(analysis.keys()), set(analyses[0].keys()) | {"finished"})
+        self.assertIsInstance(analysis["finished"], bool)
+        self.assertEqual(analysis["finished"], analysis["num_pending_tasks"] == 0)
 
         # Step 3: GET /api/num-queued-tasks - Check queue
         queue_response = self._extract_and_execute("step3-num-queued-tasks", dynamic)
@@ -178,8 +194,21 @@ class RestApiDocsTestCase(BaseE2ETestCase):
         num_queued = int(queue_response.content.strip())
         self.assertGreaterEqual(num_queued, 0)
 
+        filtered_queue_response = self._extract_and_execute("step3-num-queued-tasks-filtered", dynamic)
+        self.assertEqual(filtered_queue_response.status_code, 200)
+        self.assertGreaterEqual(int(filtered_queue_response.content.strip()), 0)
+
         # Wait for all scanning modules to finish processing before querying results.
         self.wait_for_tasks_finished()
+
+        finished_analysis_response = self._extract_and_execute("step2-get-analysis", dynamic)
+        self.assertEqual(finished_analysis_response.status_code, 200)
+        finished_analysis = finished_analysis_response.json()
+        self.assertTrue(finished_analysis["finished"])
+        self.assertEqual(finished_analysis["num_pending_tasks"], 0)
+        self.assertEqual(finished_analysis["num_in_progress_tasks"], 0)
+        self.assertGreater(finished_analysis["num_finished_tasks"], 0)
+        self.assertEqual(finished_analysis["percentage_finished_tasks"], 100.0)
 
         # Step 4: GET /api/task-results - Retrieve results
         # The docs show only_interesting=true, but we use only_interesting=false
@@ -213,6 +242,17 @@ class RestApiDocsTestCase(BaseE2ETestCase):
             },
         )
 
+        task_id = task_results[0]["id"]
+        task_response = self._extract_and_execute(
+            "step4-get-task-result",
+            {**dynamic, "result-uuid": task_id},
+        )
+        self.assertEqual(task_response.status_code, 200)
+        task_result = task_response.json()
+        self.assertEqual(task_result["id"], task_id)
+        self.assertEqual(task_result["analysis_id"], analysis_id)
+        self.assertEqual(set(task_result.keys()), set(task_results[0].keys()))
+
         # Step 5: POST /api/stop-and-delete-analysis - Clean up
         delete_response = self._extract_and_execute("step5-stop-and-delete", dynamic)
         self.assertEqual(delete_response.status_code, 200)
@@ -222,6 +262,9 @@ class RestApiDocsTestCase(BaseE2ETestCase):
         analyses_after = self._extract_and_execute("step2-list-analyses", dynamic)
         remaining_ids = [a["id"] for a in analyses_after.json()]
         self.assertNotIn(analysis_id, remaining_ids)
+
+        missing_analysis = self._extract_and_execute("step2-get-analysis", dynamic)
+        self.assertEqual(missing_analysis.status_code, 404)
 
     def test_api_add_rejects_both_enabled_and_disabled(self) -> None:
         """Test that POST /api/add rejects both enabled_modules and disabled_modules.

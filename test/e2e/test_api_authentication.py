@@ -21,8 +21,10 @@ class ApiAuthenticationTestCase(BaseE2ETestCase):
 
         endpoints: List[Tuple[str, str, Optional[Dict[str, Any]]]] = [
             ("GET", "api/analyses", None),
+            ("GET", "api/analyses/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", None),
             ("GET", "api/num-queued-tasks", None),
             ("GET", "api/task-results", None),
+            ("GET", "api/task-results/result-uuid", None),
             ("GET", "api/exports", None),
             ("POST", "api/add", {"targets": ["example.com"]}),
         ]

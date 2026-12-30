@@ -49,7 +49,7 @@ def main(
         num_queued_tasks_target_enumeration_kartons = int(
             session.get(
                 artemis_url + "api/num-queued-tasks",
-                json=["subdomain_enumeration", "port_scanner"],
+                params=[("karton_names", "subdomain_enumeration"), ("karton_names", "port_scanner")],
             ).content
         )
 

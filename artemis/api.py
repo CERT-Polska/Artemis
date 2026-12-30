@@ -96,7 +96,7 @@ def add(
 
     for task in targets:
         if not Classifier.is_supported(task):
-            return {"error": f"Invalid task: {task}"}
+            raise HTTPException(status_code=400, detail=f"Invalid task: {task}")
 
     identities_that_can_be_disabled = set([bind.identity for bind in get_binds_that_can_be_disabled()])
 

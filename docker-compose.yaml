@@ -11,23 +11,15 @@ x-artemis-build-or-image:
   dns_opt:
     - ndots:0
 
-x-logging:
-  &logging
-  logging:
-      driver: json-file
-      options:
-        max-size: "20m"
-        max-file: "1"
-
 x-docker-logging: &docker-logging
   logging:
     driver: syslog
     options:
-      syslog-address: "udp://172.30.0.2:514"
+      syslog-address: "udp://${SYSLOG_IP:?Set SYSLOG_IP in Artemis .env}:514"
       tag: "{{.Name}}/{{.ID}}"
 
 x-karton-worker: &karton-worker
-  <<: [*logging, *artemis-build-or-image]
+  <<: [*docker-logging, *artemis-build-or-image]
   networks: [default, backend]
   depends_on:
     karton-db-proxy:
@@ -49,11 +41,10 @@ networks:
 
 services:
   syslog:
-    <<: *logging
     build: ./docker/syslog
     networks:
       logging:
-        ipv4_address: 172.30.0.2
+        ipv4_address: ${SYSLOG_IP:?Set SYSLOG_IP in Artemis .env}
     volumes:
       - ./docker/syslog/syslog-ng.conf:/config/syslog-ng.conf:ro
       - ./artemis-logs:/var/log/syslog
@@ -120,7 +111,7 @@ services:
 
   karton-db-proxy:
     networks: [backend]
-    <<: [*logging, *artemis-build-or-image]
+    <<: [*docker-logging, *artemis-build-or-image]
     env_file: .env
     entrypoint: ""
     restart: always
@@ -219,7 +210,7 @@ services:
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
 
   karton-dashboard:
-    <<: [*logging]
+    <<: *docker-logging
     networks: [default, backend]
     command: ["/wait-for-dependencies.sh", "karton-dashboard", "run", "--host", "0.0.0.0"]
     env_file: .env
@@ -293,14 +284,6 @@ services:
     <<: *karton-worker
     command: "python3 -m artemis.modules.joomla_scanner"
     volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/"]
-
-  karton-logger:
-    <<: [*logging, *artemis-build-or-image]
-    networks: [default, backend]
-    command: "python3 -m artemis.karton_logger"
-    env_file: .env
-    restart: always
-    volumes: ["${DOCKER_COMPOSE_ADDITIONAL_SHARED_DIRECTORY:-./shared}:/shared/", "./artemis-logs/:/artemis-logs"]
 
   karton-mail_dns_scanner:
     <<: *karton-worker
@@ -409,7 +392,7 @@ services:
     entrypoint: ["python3", "-m", "artemis.recover_started_tasks"]
 
   karton-system:
-    <<: [*logging]
+    <<: *docker-logging
     networks: [default, backend]
     entrypoint: ["/wait-for-dependencies.sh"]
     command: ["karton-system", "--setup-bucket", "--gc-interval", "14400"]

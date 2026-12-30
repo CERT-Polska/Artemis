@@ -10,7 +10,7 @@ FORM = '<form method="post"{}><input name="username"><input type="password" name
 
 
 class TestAdminPanelLoginBruterFormURL(unittest.TestCase):
-    def _posted_to(self, page_url: str, action: str, login_path: str = "/admin") -> str:
+    def _posted_to(self, page_url: str, action: str, login_path: str = "/admin") -> str | None:
         """Returns the URL the credentials were sent to if the login path redirects to page_url."""
         module = MagicMock()
         module.throttle_request.side_effect = lambda f: f()
@@ -24,7 +24,10 @@ class TestAdminPanelLoginBruterFormURL(unittest.TestCase):
 
             AdminPanelLoginBruter.brute_force_login_path(module, BASE_URL, login_path, "admin", "admin")
 
-        (request,) = [item for item in mocker.request_history if item.method == "POST"]
+        posts = [item for item in mocker.request_history if item.method == "POST"]
+        if not posts:
+            return None
+        (request,) = posts
         return str(request.url)
 
     def test_no_redirect(self) -> None:
@@ -45,13 +48,15 @@ class TestAdminPanelLoginBruterFormURL(unittest.TestCase):
             "https://panel.example/panel/login.php",
         )
 
+    def test_redirect_stripping_authorization_skips_login(self) -> None:
+        for url in ("http://other.example/panel/", "http://panel.example:8000/"):
+            with self.subTest(url=url):
+                self.assertIsNone(self._posted_to(url, ' action="login.php"'))
+
     def test_fragment_of_the_login_path_is_dropped(self) -> None:
         self.assertEqual(
             self._posted_to(BASE_URL + "/panel/login.php", "", login_path="/#/login"), BASE_URL + "/panel/login.php"
         )
-
-    def test_redirect_to_another_host_is_not_used_as_the_base(self) -> None:
-        self.assertEqual(self._posted_to("http://other.example/panel/", ' action="login.php"'), BASE_URL + "/login.php")
 
 
 if __name__ == "__main__":

@@ -62,6 +62,7 @@ class HTTPResponse:
     is_redirect: bool
     url: str
     headers: Dict[str, str]
+    redirect_history: tuple[str, ...] = ()
 
     def json(self) -> Any:
         return json.loads(self.content)
@@ -202,6 +203,7 @@ def request(
                 is_redirect=bool(response.history),
                 url=response.url,
                 headers=response.headers,
+                redirect_history=tuple(hop.url for hop in response.history),
             )
         except Exception as e:
             if logger is not None:

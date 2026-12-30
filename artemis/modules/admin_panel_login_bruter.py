@@ -1,8 +1,10 @@
 import base64
 import binascii
+import logging
 import os
 import random
 import urllib.parse
+from itertools import pairwise
 from typing import IO, Any, List, Optional, Tuple
 
 import requests
@@ -28,6 +30,24 @@ class RateLimitedError(Exception):
 def _abort_if_rate_limited(response: Any) -> None:
     if response is not None and response.status_code == 429:
         raise RateLimitedError()
+
+
+def _get_login_page(
+    url: str, logger: logging.Logger, session: requests.Session
+) -> Optional[http_requests.HTTPResponse]:
+    try:
+        response = http_requests.get(url, session=session, logger=logger)
+    except requests.RequestException as e:
+        logger.debug(f"Error checking URL {url}: {e}")
+        return None
+    _abort_if_rate_limited(response)
+    # Retrying the original URL can repeat a 401 if Requests strips Authorization on the way.
+    # Use Requests' own policy to avoid classifying redirects as same-origin or cross-origin ourselves.
+    # https://github.com/CERT-Polska/Artemis/pull/3859
+    redirects = pairwise((*response.redirect_history, response.url))
+    if any(session.should_strip_auth(old, new) for old, new in redirects):  # type: ignore[no-untyped-call]
+        return None
+    return response
 
 
 COMMON_USERNAMES: List[str] = ["admin"]
@@ -119,17 +139,9 @@ class AdminPanelLoginBruter(ArtemisBase):
         return response.headers.get("WWW-Authenticate", "").lower().startswith("basic")
 
     def _is_login_path(self, url: str) -> bool:
-        try:
-            response = http_requests.get(url, logger=self.log)
-            if not response:
-                return False
-            _abort_if_rate_limited(response)
-            if response.status_code == 200:
-                return True
-            return self._is_basic_auth_challenge(response)
-        except requests.RequestException as e:
-            self.log.debug(f"Error checking URL {url}: {e}")
-            return False
+        with requests.Session() as session:
+            response = _get_login_page(url, self.log, session)
+        return response is not None and (response.status_code == 200 or self._is_basic_auth_challenge(response))
 
     def _try_json_login(
         self, session: requests.Session, login_url: str, username: str, password: str
@@ -299,15 +311,14 @@ class AdminPanelLoginBruter(ArtemisBase):
         login_mechanism_found = False
 
         try:
-            response = self.throttle_request(
-                lambda: http_requests.request("get", login_url, session=session, logger=self.log)
-            )
-            _abort_if_rate_limited(response)
+            response = self.throttle_request(lambda: _get_login_page(login_url, self.log, session))
+            if response is None:
+                return False, None
             if self._is_basic_auth_challenge(response):
                 if detected_logins is not None:
                     detected_logins.add((login_url, "http_basic_auth"))
                 return self._try_basic_auth(session, login_url, username, password)
-            if not response or response.status_code != 200:
+            if response.status_code != 200:
                 # GET failed — the path may still be a JSON-only API endpoint;
                 # attempt JSON login before giving up.
                 return self._try_json_login(session, login_url, username, password)

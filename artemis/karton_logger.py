@@ -9,7 +9,8 @@ from karton.core.karton import LogConsumer
 
 from artemis.config import Config
 
-LOGS_PATH = Path("/karton-logs")
+LOGS_PATH = Path("/artemis-logs")
+LOG_PREFIX = "karton-"
 LOG_DATE_FORMAT = "%Y-%m-%d"
 
 
@@ -26,7 +27,9 @@ class FileLogger(LogConsumer):
                     self.opened_file.close()
                 self._rotate_logs()
                 self.opened_file_date = datetime.datetime.now().date()
-                self.opened_file = open(LOGS_PATH / f"{self.opened_file_date.strftime(LOG_DATE_FORMAT)}.log", "a")
+                self.opened_file = open(
+                    LOGS_PATH / f"{LOG_PREFIX}{self.opened_file_date.strftime(LOG_DATE_FORMAT)}.log", "a"
+                )
                 # There should be one instance of the consumer, but for extra safety let's lock the file.
                 # From the documentation (https://docs.python.org/3/library/fcntl.html):
                 # "If LOCK_NB is used and the lock cannot be acquired, an OSError will be raised"
@@ -40,7 +43,7 @@ class FileLogger(LogConsumer):
         for file_name in os.listdir(LOGS_PATH):
             if "." not in file_name:
                 continue
-            log_date_str, _ = file_name.split(".", 1)
+            log_date_str, _ = file_name.removeprefix(LOG_PREFIX).split(".", 1)
             try:
                 log_date = datetime.datetime.strptime(log_date_str, LOG_DATE_FORMAT).date()
             except ValueError:
@@ -49,7 +52,8 @@ class FileLogger(LogConsumer):
             if (
                 log_date
                 < (
-                    datetime.datetime.now() - datetime.timedelta(days=Config.Miscellaneous.REMOVE_LOGS_AFTER_DAYS)
+                    datetime.datetime.now()
+                    - datetime.timedelta(days=Config.Miscellaneous.REMOVE_KARTON_LOGS_AFTER_DAYS)
                 ).date()
             ):
                 try:

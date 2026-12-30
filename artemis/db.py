@@ -141,7 +141,7 @@ class TaskResult(Base):  # type: ignore
     __tablename__ = "task_result"
     id = Column(String, primary_key=True)
     analysis_id = Column(String, index=True)
-    created_at = Column(DateTime, server_default=text("NOW()"))
+    created_at = Column(DateTime, server_default=text("NOW()"), index=True)
     status = Column(String, index=True)
     tag = Column(String, index=True)
     receiver = Column(String, index=True)
@@ -162,7 +162,10 @@ class TaskResult(Base):  # type: ignore
         ),
     )
 
-    __table_args__ = (Index("task_result_fulltext", fulltext, postgresql_using="gin"),)
+    __table_args__ = (
+        Index("task_result_fulltext", fulltext, postgresql_using="gin"),
+        Index("ix_task_result_status_created_at", status, created_at),
+    )
 
 
 class ReportGenerationTaskStatus(str, enum.Enum):

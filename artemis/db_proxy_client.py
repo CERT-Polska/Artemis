@@ -1,5 +1,5 @@
 import json
-from typing import Any
+from typing import Any, Literal
 
 import requests
 from karton.core import Task
@@ -19,26 +19,24 @@ class DBProxy:
         self.session = requests.Session()
         self.session.trust_env = False
 
-    def post(self, operation: str, **payload: Any) -> requests.Response:
-        response = self.session.post(
+    def call(self, method: Literal["GET", "POST"], operation: str, **payload: Any) -> Any:
+        is_read = method == "GET"
+        with self.session.request(
+            method,
             f"{self.url}/{operation}",
-            data=json.dumps(payload, cls=JSONEncoderAdditionalTypes).encode(),
-            headers={"Content-Type": "application/json"},
+            params=payload if is_read else None,
+            data=None if is_read else json.dumps(payload, cls=JSONEncoderAdditionalTypes).encode(),
+            headers=None if is_read else {"Content-Type": "application/json"},
             timeout=(self.CONNECT_TIMEOUT_SECONDS, self.READ_TIMEOUT_SECONDS),
             allow_redirects=False,
             stream=True,
-        )
-        if response.status_code != 200:
-            response.close()
-            raise requests.HTTPError(f"{operation} returned HTTP {response.status_code}", response=response)
-        return response
-
-    def call(self, operation: str, **payload: Any) -> Any:
-        with self.post(operation, **payload) as response:
+        ) as response:
+            if response.status_code != 200:
+                raise requests.HTTPError(f"{operation} returned HTTP {response.status_code}", response=response)
             return response.json()
 
-    def call_bool(self, operation: str, **payload: Any) -> bool:
-        result = self.call(operation, **payload)
+    def call_bool(self, method: Literal["GET", "POST"], operation: str, **payload: Any) -> bool:
+        result = self.call(method, operation, **payload)
         if not isinstance(result, bool):
             raise ValueError(f"Expected a boolean from {operation}")
         return result
@@ -49,19 +47,21 @@ class KartonWorkerDBClient:
         self._proxy = DBProxy("karton-db-proxy")
 
     def analysis_stopped(self, analysis_id: str) -> bool:
-        return self._proxy.call_bool("analysis-stopped", analysis_id=analysis_id)
+        return self._proxy.call_bool("GET", "analysis-stopped", analysis_id=analysis_id)
 
     def analysis_target(self, analysis_id: str) -> str | None:
-        target = self._proxy.call("analysis-target", analysis_id=analysis_id)
+        target = self._proxy.call("GET", "analysis-target", analysis_id=analysis_id)
         if target is not None and not isinstance(target, str):
             raise ValueError("Invalid analysis target")
         return target
 
     def task_failed(self, task_id: str) -> bool:
-        return self._proxy.call_bool("task-failed", task_id=task_id)
+        return self._proxy.call_bool("GET", "task-failed", task_id=task_id)
 
     def save_module_started_task(self, module_identity: str, task: Task) -> bool:
-        return self._proxy.call_bool("start", module_identity=module_identity, task=task.to_dict())
+        return self._proxy.call_bool(
+            "POST", "save-module-started-task", module_identity=module_identity, task=task.to_dict()
+        )
 
     def save_task_result(
         self, task: Task, *, status: TaskStatus, status_reason: str | None = None, data: Any = None
@@ -70,7 +70,7 @@ class KartonWorkerDBClient:
             data = data.dict()
         elif isinstance(data, Exception):
             data = str(data)
-        self._proxy.call("result", task=task.to_dict(), status=status, status_reason=status_reason, data=data)
+        self._proxy.call("POST", "result", task=task.to_dict(), status=status, status_reason=status_reason, data=data)
 
     def save_task_logs(self, task_id: str, logs: bytes) -> None:
-        self._proxy.call("logs", task_id=task_id, logs=logs.decode("utf-8", errors="replace"))
+        self._proxy.call("POST", "logs", task_id=task_id, logs=logs.decode("utf-8", errors="replace"))

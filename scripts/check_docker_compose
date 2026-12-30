@@ -6,3 +6,13 @@ if [ $? -ne 0 ]; then
     echo "https://docs.docker.com/compose/install/linux/#install-using-the-repository"
     exit 1
 fi
+
+compose_up() {
+    local status
+    "${COMPOSE[@]}" up "$@" || {
+        status=$?
+        # Detached startup hides probe output, and each test stack has different probes.
+        "${COMPOSE[@]}" config --services | grep '^check-net-' | xargs -r "${COMPOSE[@]}" logs --no-color
+        return "$status"
+    }
+}

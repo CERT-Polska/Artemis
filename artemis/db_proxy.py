@@ -11,18 +11,18 @@ karton = FastAPI(openapi_url=None)
 db = KartonWorkerDB()
 
 
-@karton.post("/analysis-stopped")
-def analysis_stopped(analysis_id: str = Body(embed=True)) -> bool:
+@karton.get("/analysis-stopped")
+def analysis_stopped(analysis_id: str) -> bool:
     return db.analysis_stopped(analysis_id)
 
 
-@karton.post("/analysis-target")
-def analysis_target(analysis_id: str = Body(embed=True)) -> str | None:
+@karton.get("/analysis-target")
+def analysis_target(analysis_id: str) -> str | None:
     return db.analysis_target(analysis_id)
 
 
-@karton.post("/task-failed")
-def task_failed(task_id: str = Body(embed=True)) -> bool:
+@karton.get("/task-failed")
+def task_failed(task_id: str) -> bool:
     return db.task_failed(task_id)
 
 
@@ -36,8 +36,8 @@ def parse_task(task: TaskData) -> Task:
         raise HTTPException(422, "Invalid task state or priority") from exc
 
 
-@karton.post("/start")
-def start(module_identity: str = Body(), task: TaskData = Body()) -> bool:
+@karton.post("/save-module-started-task")
+def save_module_started_task(module_identity: str = Body(), task: TaskData = Body()) -> bool:
     return db.save_module_started_task(module_identity, parse_task(task))
 
 

@@ -33,7 +33,7 @@ We strongly recommend setting the ``CUSTOM_USER_AGENT`` and configuring rate-lim
 .. note ::
 
    Setting the mode to ``development`` provides you with some quality of life changes when developing project, e.g. enables use of pdb in the containers,
-   opens the PostgreSQL port on your machine, enables hot reload for the web container and mounts only the Artemis source directory into Karton workers
+   enables hot reload for the web container and mounts only the Artemis source directory into Karton workers
 
 **We recommend you to add additional Artemis modules from** https://github.com/CERT-Polska/Artemis-modules-extra/ -
 these modules haven't been included in core due to licensing reasons, but provide additional features such

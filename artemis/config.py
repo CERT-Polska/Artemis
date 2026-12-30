@@ -78,12 +78,13 @@ class Config:
         ] = get_config("DB_CONN_STR")
 
         class Autoarchiver:
+            AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING: Annotated[
+                bool,
+                "Permanently delete task results selected by age or tag without writing an archive.",
+            ] = get_config("AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING", default=False, cast=bool)
             AUTOARCHIVER_INTERVAL_SECONDS: Annotated[
                 int, "How frequently the archive process is triggered (in seconds)"
-            ] = get_config("AUTOARCHIVER_INTERVAL_SECONDS", default=3600, cast=int)
-            AUTOARCHIVER_TAG_ARCHIVE_MIN_AGE_SECONDS: Annotated[
-                int, "What should be the minimum age of a tag archive request to be handled."
-            ] = get_config("AUTOARCHIVER_TAG_ARCHIVE_MIN_AGE_SECONDS", default=0, cast=int)
+            ] = get_config("AUTOARCHIVER_INTERVAL_SECONDS", default=600, cast=int)
             AUTOARCHIVER_MIN_AGE_SECONDS_INTERESTING: Annotated[
                 int,
                 "How old the task results need to be to be archived (in seconds) for tasks that have status=INTERESTING",
@@ -302,8 +303,8 @@ class Config:
             "Password used to log in to the Artemis web interface.",
         ] = get_config("FRONTEND_PASSWORD", default="")
 
-        REMOVE_LOGS_AFTER_DAYS: Annotated[int, "After what number of days the logs in karton-logs are removed."] = (
-            get_config("REMOVE_LOGS_AFTER_DAYS", default=30)
+        REMOVE_KARTON_LOGS_AFTER_DAYS: Annotated[int, "Number of days to retain Karton logs."] = get_config(
+            "REMOVE_KARTON_LOGS_AFTER_DAYS", default=30, cast=int
         )
 
         STOP_SCANNING_MODULES_IF_FREE_DISK_SPACE_LOWER_THAN_MB: Annotated[

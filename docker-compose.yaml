@@ -11,14 +11,6 @@ x-artemis-build-or-image:
   dns_opt:
     - ndots:0
 
-x-logging:
-  &logging
-  logging:
-      driver: json-file
-      options:
-        max-size: "20m"
-        max-file: "1"
-
 x-docker-logging: &docker-logging
   logging:
     driver: syslog
@@ -49,7 +41,6 @@ networks:
 
 services:
   syslog:
-    <<: *logging
     build: ./docker/syslog
     networks:
       logging:

@@ -15,9 +15,7 @@ class TestResolvers(unittest.TestCase):
     def setUp(self) -> None:
         lookup.cache_clear()
         self.addCleanup(lookup.cache_clear)
-        self.host_lookup = self.enterContext(
-            patch("artemis.resolvers.socket.gethostbyname", side_effect=socket.gaierror)
-        )
+        self.host_lookup = self.enterContext(patch("artemis.resolvers.socket.getaddrinfo", side_effect=socket.gaierror))
         self.dns_lookup = self.enterContext(
             patch("artemis.resolvers.dns.resolver.resolve", side_effect=AssertionError("Unexpected DNS query"))
         )
@@ -32,13 +30,31 @@ class TestResolvers(unittest.TestCase):
             query.question[0].name, dns.rdatatype.from_text(query_type), dns.rdataclass.IN, response
         )
 
+    @staticmethod
+    def addrinfo(ip: str) -> tuple:  # type: ignore[type-arg]
+        return (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (ip, 0))
+
     def test_host_lookup(self) -> None:
         self.host_lookup.side_effect = None
-        self.host_lookup.return_value = "192.0.2.1"
+        self.host_lookup.return_value = [self.addrinfo("192.0.2.1")]
 
         self.assertEqual(lookup("host.example"), {"192.0.2.1"})
 
-        self.host_lookup.assert_called_once_with("host.example")
+        self.host_lookup.assert_called_once_with("host.example", None, socket.AF_INET)
+        self.dns_lookup.assert_not_called()
+
+    def test_host_lookup_returns_every_address(self) -> None:
+        self.host_lookup.side_effect = None
+        self.host_lookup.return_value = [
+            self.addrinfo("192.0.2.1"),
+            self.addrinfo("192.0.2.2"),
+            self.addrinfo("192.0.2.1"),
+        ]
+        # The same system resolver answers gethostbyname() with only one of the addresses.
+        self.enterContext(patch("artemis.resolvers.socket.gethostbyname", return_value="192.0.2.1"))
+
+        self.assertEqual(lookup("host.example"), {"192.0.2.1", "192.0.2.2"})
+
         self.dns_lookup.assert_not_called()
 
     def test_dns_fallback(self) -> None:
@@ -47,7 +63,7 @@ class TestResolvers(unittest.TestCase):
 
         self.assertEqual(lookup("HOST.EXAMPLE"), {"192.0.2.1", "192.0.2.2"})
 
-        self.host_lookup.assert_called_once_with("HOST.EXAMPLE")
+        self.host_lookup.assert_called_once_with("HOST.EXAMPLE", None, socket.AF_INET)
         self.dns_lookup.assert_called_once_with("host.example", "A")
 
     def test_nameserver_lookup(self) -> None:

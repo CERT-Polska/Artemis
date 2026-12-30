@@ -1,5 +1,5 @@
-github.com/projectdiscovery/wappalyzergo v0.3.15 h1:zWw6Mjrktz5z0x7q5r/4j/RYNRLzgTvaWo6oJa+t3Jg=
-github.com/projectdiscovery/wappalyzergo v0.3.15/go.mod h1:P7kKmND1xcKdsM3SBkuV+DwFlS5eZl7tHExBF7HhMX0=
+github.com/projectdiscovery/wappalyzergo v0.3.16 h1:JtbEkww7dwXDfQe1LwDx0p3U0EjIpOqxr+4sui4Ax7c=
+github.com/projectdiscovery/wappalyzergo v0.3.16/go.mod h1:P7kKmND1xcKdsM3SBkuV+DwFlS5eZl7tHExBF7HhMX0=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=

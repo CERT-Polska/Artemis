@@ -2,7 +2,9 @@
 
 cd `dirname $0`/..
 
+. scripts/check_docker_compose
+
 COMPOSE=(docker compose --env-file env.test -f docker-compose.test.yaml)
 "${COMPOSE[@]}" build test
-"${COMPOSE[@]}" up -d test-redis test-grafana
+compose_up -d test-redis test-grafana
 "${COMPOSE[@]}" run test python -m unittest discover test.external_network

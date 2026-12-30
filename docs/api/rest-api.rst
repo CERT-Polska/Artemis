@@ -69,31 +69,42 @@ The ``ids`` field contains the analysis IDs for each submitted target. Save thes
 Step 2: List analyses
 ^^^^^^^^^^^^^^^^^^^^^
 
-Use ``GET /api/analyses`` to list all analyses (scanned targets).
+Use ``GET /api/analyses`` to list analyses (scanned targets). The response is paginated.
 
 ..
    test-id:: step2-list-analyses
 
 .. code-block:: bash
 
-   curl -s http://localhost:5000/api/analyses \
+   curl -s "http://localhost:5000/api/analyses?page=1&page_size=100" \
       -H "X-API-Token: YOUR_API_TOKEN"
 
 Response:
 
 .. code-block:: json
 
-   [
-      {
-         "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-         "target": "example.com",
-         "tag": "monthly-scan-2025-01",
-         "created_at": "2025-01-15T10:30:00",
-         "stopped": false,
-         "num_pending_tasks": 5,
-         "disabled_modules": "admin_panel_login_bruter,api_scanner,dangling_dns_detector,example,humble,ssh_bruter,xss_scanner",
-      }
-   ]
+   {
+      "total": 1,
+      "items": [
+         {
+            "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            "target": "example.com",
+            "tag": "monthly-scan-2025-01",
+            "created_at": "2025-01-15T10:30:00",
+            "stopped": false,
+            "num_pending_tasks": 5,
+            "disabled_modules": "admin_panel_login_bruter,api_scanner,dangling_dns_detector,example,humble,ssh_bruter,xss_scanner",
+         }
+      ]
+   }
+
+**Query parameters:**
+
+- ``page`` *(int, default: 1)* -- Page number for pagination.
+- ``page_size`` *(int, default: 100)* -- Number of analyses per page.
+- ``tag`` *(string, optional)* -- Return only analyses with this tag.
+
+``total`` is the number of analyses matching the current filters.
 
 Step 3: Monitor queue
 ^^^^^^^^^^^^^^^^^^^^^
@@ -147,22 +158,25 @@ Response:
 
 .. code-block:: json
 
-   [
-      {
-         "id": "result-uuid",
-         "created_at": "2025-01-15T10:35:00",
-         "tag": "monthly-scan-2025-01",
-         "receiver": "nuclei",
-         "target_string": "example.com",
-         "status": "INTERESTING",
-         "status_reason": "Found vulnerability: ...",
-         "analysis_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-         "task": {},
-         "result": {},
-         "logs": null,
-         "additional_info": null
-      }
-   ]
+   {
+      "total": 1,
+      "items": [
+         {
+            "id": "result-uuid",
+            "created_at": "2025-01-15T10:35:00",
+            "tag": "monthly-scan-2025-01",
+            "receiver": "nuclei",
+            "target_string": "example.com",
+            "status": "INTERESTING",
+            "status_reason": "Found vulnerability: ...",
+            "analysis_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            "task": {},
+            "result": {},
+            "logs": null,
+            "additional_info": null
+         }
+      ]
+   }
 
 **Query parameters:**
 
@@ -171,6 +185,8 @@ Response:
 - ``page_size`` *(int, default: 100)* -- Number of results per page.
 - ``analysis_id`` *(string, optional)* -- Filter results by a specific analysis.
 - ``search`` *(string, optional)* -- Search results by keyword.
+
+``total`` is the number of task results matching the current filters.
 
 Step 5: export the reports
 ^^^^^^^^^^^^^^^^^^^^^^^^^^

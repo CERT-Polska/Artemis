@@ -60,6 +60,10 @@ else:
 API_SERVICE_INFO = KartonServiceInfo.create(identity="artemis.api")
 
 
+def _paginated_api_response(total: int, items: list[Dict[str, Any]]) -> Dict[str, Any]:
+    return {"total": total, "items": items}
+
+
 class ReportGenerationTaskModel(BaseModel):
     id: int
     created_at: datetime.datetime
@@ -151,16 +155,22 @@ def add(
 
 
 @router.get("/analyses", dependencies=[Depends(verify_api_token)])
-def list_analysis(tag: Optional[str] = None) -> list[Dict[str, Any]]:
-    """Returns the list of analysed targets. Any scanned target would be listed here."""
+def list_analysis(
+    tag: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(100, ge=1, le=1000),
+) -> Dict[str, Any]:
+    """Returns a page of analysed targets. Any scanned target would be listed here."""
+    result = db.get_paginated_analyses(
+        start=(page - 1) * page_size,
+        length=page_size,
+        ordering=[ColumnOrdering(column_name="created_at", ascending=False)],
+        tag=tag,
+    )
     num_pending_tasks = get_num_pending_tasks(KartonBackend(config=KartonConfig(), service_info=API_SERVICE_INFO))
-    if tag:
-        analyses = db.get_analyses_by_tag(tag)
-    else:
-        analyses = db.list_analysis()
-    for analysis in analyses:
+    for analysis in result.data:
         analysis["num_pending_tasks"] = num_pending_tasks.get(analysis["id"], 0)
-    return analyses
+    return _paginated_api_response(result.records_count_filtered, result.data)
 
 
 @router.get("/get-modules-that-can-be-disabled", dependencies=[Depends(verify_api_token)])
@@ -199,16 +209,17 @@ def get_task_results(
     page_size: int = Query(100, ge=1, le=1000),
     analysis_id: Optional[str] = None,
     search: Optional[str] = None,
-) -> list[Dict[str, Any]]:
+) -> Dict[str, Any]:
     """Return raw results of the scanning tasks."""
-    return db.get_paginated_task_results(
+    result = db.get_paginated_task_results(
         start=(page - 1) * page_size,
         length=page_size,
         ordering=[ColumnOrdering(column_name="created_at", ascending=True)],
         search_query=search,
         analysis_id=analysis_id,
         task_filter=TaskFilter.INTERESTING if only_interesting else None,
-    ).data
+    )
+    return _paginated_api_response(result.records_count_filtered, result.data)
 
 
 @router.post("/stop-and-delete-analysis", dependencies=[Depends(verify_api_token)])

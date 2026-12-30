@@ -79,9 +79,11 @@ class ApiInputValidationTestCase(unittest.TestCase):
     def test_task_results_pagination_offset(self) -> None:
         with patch("artemis.api.db") as db:
             db.get_paginated_task_results.return_value.data = []
+            db.get_paginated_task_results.return_value.records_count_filtered = 0
             response = self.client.get("/api/task-results", params={"page": 3, "page_size": 10})
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"total": 0, "items": []})
         self.assertEqual(db.get_paginated_task_results.call_args.kwargs["start"], 20)
         self.assertEqual(db.get_paginated_task_results.call_args.kwargs["length"], 10)
 

@@ -420,6 +420,7 @@ class DB:
         ordering: List[ColumnOrdering],
         *,
         search_query: Optional[str] = None,
+        tag: Optional[str] = None,
     ) -> PaginatedResults:
         ordering_postgresql = [
             (
@@ -437,6 +438,9 @@ class DB:
 
             if search_query:
                 query = query.filter(Analysis.fulltext.match(self._to_postgresql_query(search_query)))  # type: ignore
+
+            if tag:
+                query = query.filter(Analysis.tag == tag)
 
             records_count_filtered: int = query.count()
             results_page = [

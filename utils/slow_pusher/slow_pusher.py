@@ -53,14 +53,19 @@ def main(
             ).content
         )
 
-        existing_targets = set(
-            [
-                item["target"]
-                for item in session.get(
-                    artemis_url + "api/analyses",
-                ).json()
-            ]
-        ) & set(all_targets)
+        existing_targets = set()
+        page = 1
+        page_size = 1000
+        while True:
+            analyses_page = session.get(
+                artemis_url + "api/analyses",
+                params={"page": page, "page_size": page_size},
+            ).json()
+            existing_targets.update(item["target"] for item in analyses_page["items"])
+            if page * page_size >= analyses_page["total"]:
+                break
+            page += 1
+        existing_targets &= set(all_targets)
 
         LOGGER.info(f"Num queued tasks: {num_queued_tasks}")
         LOGGER.info(f"Num queued tasks for target enumeration kartons: {num_queued_tasks_target_enumeration_kartons}")

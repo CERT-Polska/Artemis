@@ -32,7 +32,7 @@ class ExportingTestCase(BaseE2ETestCase):
         for i in range(100):
             task_results = requests.get(
                 BACKEND_URL + "api/task-results?only_interesting=true", headers={"X-API-Token": "api-token"}
-            ).json()
+            ).json()["items"]
 
             if len(task_results) == 1:
                 break
@@ -212,7 +212,7 @@ class ExportingTestCase(BaseE2ETestCase):
         for i in range(100):
             task_results = requests.get(
                 BACKEND_URL + "api/task-results?only_interesting=true", headers={"X-API-Token": "api-token"}
-            ).json()
+            ).json()["items"]
 
             if len(task_results) == 1:
                 break
@@ -489,7 +489,7 @@ class ExportingTestCase(BaseE2ETestCase):
             for i in range(100):
                 task_results = requests.get(
                     BACKEND_URL + "api/task-results?only_interesting=true", headers={"X-API-Token": "api-token"}
-                ).json()
+                ).json()["items"]
 
                 if len(task_results) == 1:
                     break

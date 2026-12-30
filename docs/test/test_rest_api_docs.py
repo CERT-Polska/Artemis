@@ -155,7 +155,9 @@ class RestApiDocsTestCase(BaseE2ETestCase):
         # Step 2: GET /api/analyses - List analyses and verify ours exists
         analyses_response = self._extract_and_execute("step2-list-analyses", dynamic)
         self.assertEqual(analyses_response.status_code, 200)
-        analyses = analyses_response.json()
+        analyses_payload = analyses_response.json()
+        self.assertGreaterEqual(analyses_payload["total"], 1)
+        analyses = analyses_payload["items"]
         self.assertGreaterEqual(len(analyses), 1)
         self.assertEqual(
             set(analyses[0].keys()),
@@ -192,7 +194,9 @@ class RestApiDocsTestCase(BaseE2ETestCase):
 
         results_response = execute_parsed_curl(parsed)
         self.assertEqual(results_response.status_code, 200)
-        task_results = results_response.json()
+        task_results_payload = results_response.json()
+        self.assertGreaterEqual(task_results_payload["total"], 1)
+        task_results = task_results_payload["items"]
 
         self.assertGreaterEqual(len(task_results), 1)
         self.assertEqual(
@@ -220,7 +224,7 @@ class RestApiDocsTestCase(BaseE2ETestCase):
 
         # Verify the deleted analysis is gone
         analyses_after = self._extract_and_execute("step2-list-analyses", dynamic)
-        remaining_ids = [a["id"] for a in analyses_after.json()]
+        remaining_ids = [a["id"] for a in analyses_after.json()["items"]]
         self.assertNotIn(analysis_id, remaining_ids)
 
     def test_api_add_rejects_both_enabled_and_disabled(self) -> None:

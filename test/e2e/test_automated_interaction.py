@@ -50,7 +50,9 @@ class AutomatedInteractionTestCase(BaseE2ETestCase):
             .get("ok", False),
         )
 
-        analyses = requests.get(BACKEND_URL + "api/analyses", headers={"X-API-Token": "api-token"}).json()
+        analyses_payload = requests.get(BACKEND_URL + "api/analyses", headers={"X-API-Token": "api-token"}).json()
+        self.assertEqual(analyses_payload["total"], 1)
+        analyses = analyses_payload["items"]
         self.assertEqual(len(analyses), 1)
         self.assertEqual(
             set(analyses[0].keys()),
@@ -80,7 +82,7 @@ class AutomatedInteractionTestCase(BaseE2ETestCase):
         for i in range(100):
             task_results = requests.get(
                 BACKEND_URL + "api/task-results?only_interesting=true", headers={"X-API-Token": "api-token"}
-            ).json()
+            ).json()["items"]
 
             if len(task_results) == 1:
                 break
@@ -98,9 +100,11 @@ class AutomatedInteractionTestCase(BaseE2ETestCase):
             0,
         )
 
-        task_results = requests.get(
+        task_results_payload = requests.get(
             BACKEND_URL + "api/task-results?only_interesting=true", headers={"X-API-Token": "api-token"}
         ).json()
+        self.assertEqual(task_results_payload["total"], 1)
+        task_results = task_results_payload["items"]
         self.assertEqual(len(task_results), 1)
         self.assertEqual(
             set(task_results[0].keys()),
@@ -132,7 +136,8 @@ class AutomatedInteractionTestCase(BaseE2ETestCase):
         self.assertEqual(task_results[0]["tag"], "automated-interaction")
         self.assertEqual(task_results[0]["target_string"], "test-smtp-server.artemis")
 
-        task_results = requests.get(
+        task_results_payload = requests.get(
             BACKEND_URL + "api/task-results?search=should-not-exist", headers={"X-API-Token": "api-token"}
         ).json()
-        self.assertEqual(len(task_results), 0)
+        self.assertEqual(task_results_payload["total"], 0)
+        self.assertEqual(task_results_payload["items"], [])

@@ -18,7 +18,7 @@ class VCSTest(ArtemisModuleTestCase):
     # The reason for ignoring mypy error is https://github.com/CERT-Polska/karton/issues/201
     karton_class = VCSScanner  # type: ignore
 
-    def test_robots(self) -> None:
+    def test_git_credentials_are_redacted(self) -> None:
         data = [
             TestData("test-service-with-exposed-git", 80, False, TaskType.SERVICE),
         ]
@@ -37,4 +37,12 @@ class VCSTest(ArtemisModuleTestCase):
             (call,) = self.mock_db.save_task_result.call_args_list
             self.assertEqual(call.kwargs["status"], TaskStatus.INTERESTING)
             self.assertEqual(call.kwargs["status_reason"], "Found version control system data: git")
-            self.assertEqual(call.kwargs["data"], {"git": True, "svn": False, "hg": False})
+            self.assertEqual(
+                call.kwargs["data"],
+                {
+                    "git": True,
+                    "svn": False,
+                    "hg": False,
+                    "findings": {"git": {"username": "alice", "password_prefix": "sec"}},
+                },
+            )

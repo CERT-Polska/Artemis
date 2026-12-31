@@ -303,6 +303,7 @@ services:
     image: nginx:latest
     volumes:
       - ./test/data/git/git/:/usr/share/nginx/html/.git/
+      - ./test/data/git/config_with_credentials:/usr/share/nginx/html/.git/config:ro
 
   test-service-with-exposed-vcs:
     image: nginx:latest

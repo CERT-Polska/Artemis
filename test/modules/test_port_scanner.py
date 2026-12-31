@@ -74,3 +74,15 @@ class PortScannerTest(ArtemisModuleTestCase):
             "Found ports: 443 (service: http ssl: True, version: nginx/1.29.0, not scanned: TLS rejects this name)",
         )
         self.assertEqual([produced for produced in produced_tasks if produced.headers["type"] == TaskType.SERVICE], [])
+
+    @patch.object(Config.SSRF, "SSRF_PROTECTION_ENABLED", False)
+    def test_duplicate_ips_are_scanned_once(self) -> None:
+        # Several tasks (e.g. vhosts on one server) may resolve to the same IP: naabu must get it only once,
+        # otherwise the rate limit is multiplied and every open port is reported (and fingerprinted) twice.
+        with patch("artemis.modules.port_scanner.subprocess.Popen") as popen:
+            popen.return_value.communicate.return_value = (b"", b"")
+            popen.return_value.returncode = 0
+            self.karton.cache = type("Cache", (), {"get": lambda self, key: None})()
+            self.karton._scan(["192.0.2.1", "192.0.2.1", "192.0.2.2", "192.0.2.1"])
+        command = popen.call_args.args[0]
+        self.assertEqual(command[command.index("-host") + 1], "192.0.2.1,192.0.2.2")

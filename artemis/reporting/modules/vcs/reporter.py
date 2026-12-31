@@ -2,12 +2,30 @@ import os
 import urllib.parse
 from typing import Any, Dict, List
 
+from artemis import utils
 from artemis.reporting.base.language import Language
 from artemis.reporting.base.report import Report
 from artemis.reporting.base.report_type import ReportType
 from artemis.reporting.base.reporter import Reporter
 from artemis.reporting.base.templating import ReportEmailTemplateFragment
 from artemis.reporting.utils import get_target_url, get_top_level_target
+
+logger = utils.build_logger(__name__)
+
+
+def _validated_finding(value: object) -> dict[str, str] | None:
+    if not isinstance(value, dict):
+        return None
+    if not value:
+        return {}
+    if (
+        value.keys() == {"username", "password_prefix"}
+        and isinstance(value["username"], str)
+        and isinstance(value["password_prefix"], str)
+        and len(value["password_prefix"]) <= 3
+    ):
+        return value
+    return None
 
 
 class VCSReporter(Reporter):
@@ -24,35 +42,37 @@ class VCSReporter(Reporter):
 
         # Older scans only recorded detection flags. Never fetch repositories during export.
         result = task_result["result"]
-        if not isinstance(result, dict) or not isinstance(findings := result.get("findings"), dict):
+        findings = result.get("findings") if isinstance(result, dict) else None
+        if not isinstance(findings, dict):
             return []
 
-        reports = []
-        for vcs, path in (("svn", ".svn/wc.db"), ("git", ".git/config")):
-            credentials = findings.get(vcs)
-            if not isinstance(credentials, dict):
-                continue
-            if credentials and (
-                credentials.keys() != {"username", "password_prefix"}
-                or not isinstance(credentials["username"], str)
-                or not isinstance(credentials["password_prefix"], str)
-                or len(credentials["password_prefix"]) > 3
-            ):
-                continue
-            reports.append(
-                Report(
-                    top_level_target=get_top_level_target(task_result),
-                    target=urllib.parse.urljoin(get_target_url(task_result), path),
-                    report_type=(
-                        VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS
-                        if credentials
-                        else VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER
-                    ),
-                    additional_data=credentials,
-                    timestamp=task_result["created_at"],
-                )
+        svn = _validated_finding(findings.get("svn"))
+        git = _validated_finding(findings.get("git"))
+        if svn is None and git is None:
+            return []
+        target_url = get_target_url(task_result)
+
+        if svn is not None and git is not None:
+            logger.warning(
+                "Both SVN and Git repositories detected for the same target (%s); reporting both.",
+                target_url,
             )
-        return reports
+
+        return [
+            Report(
+                top_level_target=get_top_level_target(task_result),
+                target=urllib.parse.urljoin(target_url, path),
+                report_type=(
+                    VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS
+                    if credentials
+                    else VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER
+                ),
+                additional_data=credentials,
+                timestamp=task_result["created_at"],
+            )
+            for path, credentials in ((".svn/wc.db", svn), (".git/config", git))
+            if credentials is not None
+        ]
 
     @staticmethod
     def get_email_template_fragments() -> List[ReportEmailTemplateFragment]:

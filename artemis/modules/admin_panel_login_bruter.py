@@ -38,7 +38,7 @@ def _get_login_page(
     try:
         response = http_requests.get(url, session=session, logger=logger)
     except requests.RequestException as e:
-        logger.debug(f"Error checking URL {url}: {e}")
+        logger.error(f"Error checking URL {url}: {e}")
         return None
     _abort_if_rate_limited(response)
     # Retrying the original URL can repeat a 401 if Requests strips Authorization on the way.

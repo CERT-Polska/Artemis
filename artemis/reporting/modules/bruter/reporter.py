@@ -2,12 +2,7 @@ import os
 from typing import Any, Dict, List
 
 from artemis.models import FoundURL
-from artemis.reporting.base.language import Language
-from artemis.reporting.base.report import Report
-from artemis.reporting.base.report_type import ReportType
-from artemis.reporting.base.reporter import Reporter
-from artemis.reporting.base.templating import ReportEmailTemplateFragment
-from artemis.reporting.modules.bruter.classifier import (
+from artemis.modules.utils.bruter_classifier import (
     contains_crypto_keys,
     is_configuration_file,
     is_dead_letter,
@@ -20,6 +15,11 @@ from artemis.reporting.modules.bruter.classifier import (
     is_php_var_dump,
     is_sql_dump,
 )
+from artemis.reporting.base.language import Language
+from artemis.reporting.base.report import Report
+from artemis.reporting.base.report_type import ReportType
+from artemis.reporting.base.reporter import Reporter
+from artemis.reporting.base.templating import ReportEmailTemplateFragment
 from artemis.reporting.utils import get_top_level_target
 
 

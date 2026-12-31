@@ -12,7 +12,9 @@ class BruterAutoreporterIntegrationTest(BaseReportingTest):
     karton_class = Bruter  # type: ignore
 
     def test_sql_dumps(self) -> None:
-        message = self._run_task_and_get_message("test-service-with-bruteable-files-sql-dumps")
+        message = self._run_task_and_get_message(
+            "test-service-with-bruteable-files-sql-dumps", "localhost.sql", "exposed_sql_dump"
+        )
         self.assertIn(
             "<li>The following files contain database dumps:",
             message,
@@ -23,7 +25,9 @@ class BruterAutoreporterIntegrationTest(BaseReportingTest):
         )
 
     def test_htpasswd(self) -> None:
-        message = self._run_task_and_get_message("test-service-with-bruteable-files-htpasswd")
+        message = self._run_task_and_get_message(
+            "test-service-with-bruteable-files-htpasswd", "_.htpasswd", "exposed_password_file"
+        )
         self.assertIn(
             "<li>The following files contain passwords or password hashes:",
             message,
@@ -33,7 +37,7 @@ class BruterAutoreporterIntegrationTest(BaseReportingTest):
             message,
         )
 
-    def _run_task_and_get_message(self, host: str) -> str:
+    def _run_task_and_get_message(self, host: str, path: str, report_type: str) -> str:
         task = Task(
             {"type": TaskType.SERVICE, "service": Service.HTTP},
             payload={"host": host, "port": 80},
@@ -41,6 +45,7 @@ class BruterAutoreporterIntegrationTest(BaseReportingTest):
         )
         self.run_task(task)
         (call,) = self.mock_db.save_task_result.call_args_list
+        self.assertEqual(call.kwargs["data"]["classifications"], {f"http://{host}:80/{path}": report_type})
         data = {
             "created_at": None,
             "headers": {

@@ -1,7 +1,6 @@
 import os
 import tempfile
 import urllib.parse
-from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
 from artemis import config, utils
@@ -28,58 +27,38 @@ class VCSReporter(Reporter):
         if not task_result["status"] == "INTERESTING":
             return []
 
-        # A host can legitimately expose both .svn/wc.db and .git/HEAD (mid-migration mirrors, dual
-        # repos, honeypots). The DataLoader processes every task_result on every export, so an
-        # AssertionError here would crash every future export until the row is hand-deleted from
-        # the DB. Log and report both sides instead.
+        # Both repositories can be exposed. Only None means there is no finding.
         result = task_result["result"]
-        svn = VCSFinding.from_svn(get_target_url(task_result)) if result.get("svn") else None
-        git = VCSFinding.from_git(get_target_url(task_result)) if result.get("git") else None
+        if not (result.get("svn") or result.get("git")):
+            return []
+        target_url = get_target_url(task_result)
+        svn = VCSReporter._analyze_svn(target_url) if result.get("svn") else None
+        git = VCSReporter._analyze_git(target_url) if result.get("git") else None
 
-        if svn and git:
+        if svn is not None and git is not None:
             logger.warning(
                 "Both SVN and Git repositories detected for the same target (%s); reporting both.",
-                get_target_url(task_result),
+                target_url,
             )
 
         return [
             Report(
                 top_level_target=get_top_level_target(task_result),
-                target=finding.target,
+                target=urllib.parse.urljoin(target_url, path),
                 report_type=(
                     VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS
-                    if finding.credentials
+                    if credentials
                     else VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER
                 ),
-                additional_data=finding.credentials,
+                additional_data=credentials,
                 timestamp=task_result["created_at"],
             )
-            for finding in (svn, git)
-            if finding is not None
+            for path, credentials in ((".svn/wc.db", svn), (".git/config", git))
+            if credentials is not None
         ]
 
     @staticmethod
-    def get_email_template_fragments() -> List[ReportEmailTemplateFragment]:
-        return [
-            ReportEmailTemplateFragment.from_file(
-                os.path.join(os.path.dirname(__file__), "template_exposed_version_control_folder.jinja2"), priority=7
-            ),
-            ReportEmailTemplateFragment.from_file(
-                os.path.join(
-                    os.path.dirname(__file__), "template_exposed_version_control_folder_with_credentials.jinja2"
-                ),
-                priority=8,
-            ),
-        ]
-
-
-@dataclass
-class VCSFinding:
-    target: str
-    credentials: dict[str, str | None] = field(default_factory=dict)
-
-    @staticmethod
-    def from_svn(target_url: str) -> "VCSFinding | None":
+    def _analyze_svn(target_url: str) -> dict[str, str] | None:
         repo_url = urllib.parse.urljoin(target_url, ".svn/")
 
         db_url = urllib.parse.urljoin(repo_url, "wc.db")
@@ -114,21 +93,15 @@ class VCSFinding:
         if remote_url.startswith("http://") or remote_url.startswith("https://"):
             parsed_remote_url = urllib.parse.urlparse(remote_url)
             if parsed_remote_url.password:
-                return VCSFinding(
-                    target=db_url,
-                    credentials={
-                        "username": parsed_remote_url.username,
-                        "password_prefix": parsed_remote_url.password[:3],
-                    },
-                )
+                return {"username": parsed_remote_url.username or "", "password_prefix": parsed_remote_url.password[:3]}
 
-        if VCSFinding._is_public_repository(remote_url, "svn"):
+        if VCSReporter._is_public_repository(remote_url, "svn"):
             return None
 
-        return VCSFinding(target=db_url)
+        return {}
 
     @staticmethod
-    def from_git(target_url: str) -> "VCSFinding | None":
+    def _analyze_git(target_url: str) -> dict[str, str] | None:
         repo_url = urllib.parse.urljoin(target_url, ".git/")
         config_url = urllib.parse.urljoin(repo_url, "config")
 
@@ -161,19 +134,13 @@ class VCSFinding:
         if remote_url and (remote_url.startswith("http://") or remote_url.startswith("https://")):
             parsed_remote_url = urllib.parse.urlparse(remote_url)
             if parsed_remote_url.password:
-                return VCSFinding(
-                    target=config_url,
-                    credentials={
-                        "username": parsed_remote_url.username,
-                        "password_prefix": parsed_remote_url.password[:3],
-                    },
-                )
+                return {"username": parsed_remote_url.username or "", "password_prefix": parsed_remote_url.password[:3]}
 
         if not remote_url:  # local repo - something we want to report
             logger.info("No remote url, reporting")
-            return VCSFinding(target=config_url)
+            return {}
 
-        return None if VCSFinding._is_public_repository(remote_url, "git") else VCSFinding(target=config_url)
+        return None if VCSReporter._is_public_repository(remote_url, "git") else {}
 
     @staticmethod
     def _is_public_repository(remote_url: str, vcs: str) -> bool:
@@ -190,3 +157,17 @@ class VCSFinding:
         except Exception:
             logger.info("Unable to verify public access to %s remote", vcs)
             return False
+
+    @staticmethod
+    def get_email_template_fragments() -> List[ReportEmailTemplateFragment]:
+        return [
+            ReportEmailTemplateFragment.from_file(
+                os.path.join(os.path.dirname(__file__), "template_exposed_version_control_folder.jinja2"), priority=7
+            ),
+            ReportEmailTemplateFragment.from_file(
+                os.path.join(
+                    os.path.dirname(__file__), "template_exposed_version_control_folder_with_credentials.jinja2"
+                ),
+                priority=8,
+            ),
+        ]

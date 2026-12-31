@@ -1,6 +1,6 @@
 import unittest
 
-from artemis.reporting.modules.vcs.reporter import VCSFinding
+from artemis.reporting.modules.vcs.reporter import VCSReporter
 from artemis.reporting.utils import cached_get
 
 
@@ -8,7 +8,7 @@ class VCSRemoteAccessTest(unittest.TestCase):
     def test_public_git(self) -> None:
         for scheme in ("http", "https"):
             with self.subTest(scheme=scheme):
-                self.assertTrue(VCSFinding._is_public_repository(f"{scheme}://vcs.test/git/public.git", "git"))
+                self.assertTrue(VCSReporter._is_public_repository(f"{scheme}://vcs.test/git/public.git", "git"))
 
     def test_private_git(self) -> None:
         for scheme in ("http", "https"):
@@ -17,19 +17,19 @@ class VCSRemoteAccessTest(unittest.TestCase):
                 self.assertEqual(
                     cached_get(f"{url}/info/refs?service=git-upload-pack", allow_redirects=False).status_code, 403
                 )
-                self.assertFalse(VCSFinding._is_public_repository(url, "git"))
+                self.assertFalse(VCSReporter._is_public_repository(url, "git"))
 
     def test_public_svn(self) -> None:
         for scheme in ("http", "https"):
             with self.subTest(scheme=scheme):
-                self.assertTrue(VCSFinding._is_public_repository(f"{scheme}://vcs.test/svn/public/", "svn"))
+                self.assertTrue(VCSReporter._is_public_repository(f"{scheme}://vcs.test/svn/public/", "svn"))
 
     def test_private_svn(self) -> None:
         for scheme in ("http", "https"):
             with self.subTest(scheme=scheme):
                 url = f"{scheme}://vcs.test/svn/private/"
                 self.assertEqual(cached_get(url, allow_redirects=False).status_code, 403)
-                self.assertFalse(VCSFinding._is_public_repository(url, "svn"))
+                self.assertFalse(VCSReporter._is_public_repository(url, "svn"))
 
     def test_redirect_to_public_repository_is_not_followed(self) -> None:
         for scheme in ("http", "https"):
@@ -41,4 +41,4 @@ class VCSRemoteAccessTest(unittest.TestCase):
                     url = f"{scheme}://vcs.test/redirect/{path}"
                     self.assertEqual(cached_get(url + probe, allow_redirects=False).status_code, 302)
                     self.assertEqual(cached_get(url + probe, allow_redirects=True).status_code, 200)
-                    self.assertFalse(VCSFinding._is_public_repository(url, vcs))
+                    self.assertFalse(VCSReporter._is_public_repository(url, vcs))

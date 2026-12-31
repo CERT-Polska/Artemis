@@ -11,14 +11,8 @@ deny_payload_exec() { /bin/cp /bin/echo "$SANDBOX_TMP/payload"; /bin/chmod +x "$
 deny_connect() { ! /bin/bash -c "exec 3<>/dev/tcp/8.8.8.8/$1"; }
 allow_udp() { /bin/bash -c "echo x > /dev/udp/8.8.8.8/$1"; }
 
-# Clone is a less secure operation, so ls-remote.
-# -q: quiet; returns 0 on match, 1 on no match
-allow_git_public_repo() {
-    /usr/bin/git ls-remote https://github.com/github-samples/.github | /bin/grep -q d1534b8
-}
 deny_scratch_write() { ! echo x > "$SANDBOX_TMP/check"; }
 allow_python() { /usr/local/bin/python3 -c 'print(1)' > /dev/null; }
-allow_connect() { /bin/bash -c "exec 3<>/dev/tcp/8.8.8.8/$1"; }
 allow_scratch_write() { echo x > "$SANDBOX_TMP/check"; }
 allow_frozen_binary() { /bin/true; }
 allow_git_config() {
@@ -74,31 +68,10 @@ checks_NOTCP_PYTHON() {
     deny_connect 443
 }
 
-checks_INTERNET() {
-    allow_frozen_binary
-    allow_python
-    allow_scratch_write
-    deny_payload_exec
-
-    deny_write_outside_scratch
-    deny_read_proc
-
-    deny_listen
-    # Note that despite port 53 being used for DNS, UDP being allowed on that port
-    # does not mean that DNS will work. Sometimes, /etc/resolv.conf is a symlink to /run/
-    # which we don't allow by default in our sandbox.
-    allow_udp 53
-    # As a more reliable test of internet working, ensure a public git repo is reachable.
-    allow_git_public_repo
-    # TCP egress is unrestricted - verified on ports 443 and 53 (the latter not being 80/443)
-    allow_connect 443
-    allow_connect 53
-}
 
 case "$1" in
     NOTCP_STRICT) checks_NOTCP_STRICT ;;
     NOTCP_VCS) checks_NOTCP_VCS ;;
     NOTCP_PYTHON) checks_NOTCP_PYTHON ;;
-    INTERNET) checks_INTERNET ;;
     *) echo "unknown profile: $1" >&2; exit 1 ;;
 esac

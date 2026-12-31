@@ -2,6 +2,7 @@
 
 cd `dirname $0`/..
 
-docker compose -f docker-compose.test.yaml build test
-docker compose -f docker-compose.test.yaml up -d test-redis test-grafana
-docker compose -f docker-compose.test.yaml run test python -m unittest discover test.external_network
+COMPOSE=(docker compose --env-file env.test -f docker-compose.test.yaml)
+"${COMPOSE[@]}" build test
+"${COMPOSE[@]}" up -d test-redis test-grafana
+"${COMPOSE[@]}" run test python -m unittest discover test.external_network

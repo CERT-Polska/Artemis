@@ -6,7 +6,7 @@ from artemis import load_risk_class, scanned_assets_api, task_utils
 from artemis.binds import TaskStatus, TaskType, WebApplication
 from artemis.config import Config
 from artemis.module_base import ArtemisBase
-from artemis.password_utils import get_passwords
+from artemis.password_utils import get_passwords, username_passwords
 
 MAX_USERNAMES_TO_CHECK = 3
 
@@ -48,7 +48,7 @@ class WordPressBruter(ArtemisBase):
         credentials = []
         for username in usernames:
             num_working_passwords_for_user = 0
-            for password in passwords:
+            for password in dict.fromkeys(passwords + username_passwords(username)):
                 content = self.http_post(
                     url + "/wp-login.php",
                     data={

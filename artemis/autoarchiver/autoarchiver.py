@@ -18,6 +18,19 @@ MIN_TASK_AGE_BEFORE_ARCHIVING = datetime.timedelta(hours=24)
 
 
 def _save_and_delete_items(items: Iterator[dict[str, Any]], path_suffix: str) -> int:
+    if Config.Data.Autoarchiver.AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING:
+        ids = [str(item["id"]) for item in items]
+        LOGGER.info("Deleting %d documents without archiving", len(ids))
+    else:
+        ids = _save_items(items, path_suffix)
+
+    if ids:
+        db.delete_task_results_by_ids(ids)
+        LOGGER.info("Deleted %d documents", len(ids))
+    return len(ids)
+
+
+def _save_items(items: Iterator[dict[str, Any]], path_suffix: str) -> list[str]:
     output_dir = pathlib.Path(Config.Data.Autoarchiver.AUTOARCHIVER_OUTPUT_PATH)
     temp_path = str(
         output_dir / ("tmp_%s%s.json.gz" % (datetime.datetime.now().strftime("%Y-%m-%d_%H_%M_%S_%f"), path_suffix))
@@ -46,8 +59,8 @@ def _save_and_delete_items(items: Iterator[dict[str, Any]], path_suffix: str) ->
         raise
 
     if date_from is None or date_to is None:
-        LOGGER.warning("Couldn't properly extract date range.")
-        return 0
+        os.remove(temp_path)
+        return []
 
     output_path = str(
         output_dir
@@ -64,18 +77,15 @@ def _save_and_delete_items(items: Iterator[dict[str, Any]], path_suffix: str) ->
     LOGGER.info("Saving to %s", output_path)
     LOGGER.info("Saved %s megabytes", os.stat(output_path).st_size / (1024 * 1024 * 1.0))
 
-    db.delete_task_results_by_ids(ids)
-    LOGGER.info("Deleted %d documents", len(ids))
-
-    return len(ids)
+    return ids
 
 
-def archive_tag(tag: str) -> int:
+def archive_tag(tag: str, time_to: datetime.datetime | None = None) -> int:
     return _save_and_delete_items(
         db.iter_oldest_task_results_with_tag(
             tag=tag,
             max_length=Config.Data.Autoarchiver.AUTOARCHIVER_PACK_SIZE,
-            time_to=datetime.datetime.now() - MIN_TASK_AGE_BEFORE_ARCHIVING,
+            time_to=time_to,
         ),
         # Leave space for the date range, prefix, and extension in the archive filename.
         "_tag_" + utils.tag_to_filename(tag, max_length=200),
@@ -120,16 +130,13 @@ def archive_old_results(interesting: bool) -> None:
 def main() -> None:
     try:
         LOGGER.info("Archiving tags that need to be archived...")
-        for item in db.list_tag_archive_requests(
-            min_age=datetime.datetime.now()
-            - datetime.timedelta(seconds=Config.Data.Autoarchiver.AUTOARCHIVER_TAG_ARCHIVE_MIN_AGE_SECONDS)
-        ):
+        for item in db.list_tag_archive_requests(min_age=datetime.datetime.now()):
             tag = item["tag"]
             LOGGER.info("Archiving tag %r", tag)
             try:
-                num_items_archived = archive_tag(tag)
+                num_items_archived = archive_tag(tag, item["time_to"])
                 if num_items_archived == 0:  # maybe more batches
-                    db.delete_tag_archive_request(tag)
+                    db.delete_tag_archive_request(item["id"])
             except Exception:
                 LOGGER.exception("Error archiving tag %r, will retry", tag)
 

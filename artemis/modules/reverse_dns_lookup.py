@@ -12,7 +12,7 @@ from artemis.domains import is_subdomain
 from artemis.ip_utils import is_ip_address
 from artemis.module_base import ArtemisBase
 from artemis.resolvers import lookup
-from artemis.task_utils import get_ip_range, has_ip_range
+from artemis.task_utils import has_ip_range, is_in_ip_range
 
 
 @load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.LOW)
@@ -62,8 +62,7 @@ class ReverseDNSLookup(ArtemisBase):
                 and "original_domain" not in current_task.payload_persistent
                 and "last_domain" not in current_task.payload
             ):
-                ip_range = get_ip_range(current_task)
-                matches = [ip in ip_range for ip in lookup(entry)]
+                matches = [is_in_ip_range(current_task, ip) for ip in lookup(entry)]
                 if len(matches) and all(matches):
                     new_task = Task({"type": TaskType.NEW}, payload={"data": entry})
                     actually_triggered_tasks.append(entry)

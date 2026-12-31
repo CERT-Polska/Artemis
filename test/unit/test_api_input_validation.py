@@ -21,6 +21,14 @@ class ApiInputValidationTestCase(unittest.TestCase):
         self.client = TestClient(app, headers={"X-API-Token": API_TOKEN}, raise_server_exceptions=False)
         self.addCleanup(self.client.close)
 
+    def test_add_rejects_unsupported_target(self) -> None:
+        with patch("artemis.api.create_tasks") as create_tasks:
+            response = self.client.post("/api/add", json={"targets": ["example.com", "not a valid target"]})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"], "Invalid task: not a valid target")
+        create_tasks.assert_not_called()
+
     def test_add_rejects_unknown_priority(self) -> None:
         with patch("artemis.api.create_tasks") as create_tasks:
             response = self.client.post("/api/add", json={"targets": ["example.com"], "priority": "urgent"})

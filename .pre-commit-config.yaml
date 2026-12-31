@@ -18,45 +18,46 @@ repos:
   - id: isort
     name: isort (python)
 - repo: https://github.com/pre-commit/mirrors-mypy
-  rev: v2.4.0
+  rev: v2.5.0
   hooks:
   - id: mypy
     args: [--strict]
     additional_dependencies:
     - aiohttp==3.14.5
     - alembic==1.20.1
-    - django-stubs==6.1.3
+    - Babel==2.19.0
+    - django-stubs==6.1.4
     - dnspython==2.9.2
-    - fastapi==0.168.0
+    - fastapi==0.168.5
     - flask==3.1.3
     - freezegun==1.5.5
     - jinja2==3.1.6
-    - karton-core==6.1.2
+    - karton-core==6.2.0
     - git+https://github.com/CERT-Polska/mailgoose@v1.3.15#egg=libmailgoose&subdirectory=scan
     - more-itertools==11.2.1
     - openapi-spec-validator==0.9.0
     - packaging==26.4
-    - prometheus-client==0.26.0
+    - prometheus-client==0.27.0
     - pymongo-stubs==0.2.0
-    - requests-cache==1.3.3
+    - requests-cache==1.4.0
     - requests-mock==1.12.1
     - sqlalchemy-stubs==0.4
-    - starlette==1.10.0
-    - typer==0.29.3
+    - starlette==1.11.2
+    - typer==0.29.5
     - types-beautifulsoup4==4.12.0.20250516
-    - types-Markdown==3.11.4.20261206
-    - types-paramiko==2.7.2
-    - types-psutil==7.2.2.20261122
-    - types-psycopg2==2.9.21.20261122
-    - types-PyMySQL==1.2.4.20261204
-    - types-pytz==2026.6.0.20261206
-    - types-PyYAML==6.0.12.11
+    - types-Markdown==3.11.4.20261223
+    - types-paramiko==5.1.0.20261125
+    - types-psutil==7.2.2.20261223
+    - types-psycopg2==2.9.21.20261226
+    - types-PyMySQL==1.2.4.20261216
+    - types-pytz==2026.6.0.20261223
+    - types-PyYAML==6.0.12.20261223
     - types-redis==4.6.0.20241004
     - types-requests==2.33.0.20261030
     - types-retry==0.9.9.20261202
     - types-termcolor==1.1.6.2
-    - types-tqdm==4.70.0.20261204
-    - uvicorn==0.57.0
+    - types-tqdm==4.70.0.20261226
+    - uvicorn==0.58.0
 - repo: https://github.com/PyCQA/flake8
   rev: 7.5.0
   hooks:

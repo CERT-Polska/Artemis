@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Generator, List, Optional, Tuple
 
-from whoisdomain import Domain, WhoisQuotaExceeded  # type: ignore
+from whoisdomain import Domain, WhoisQuotaExceededError  # type: ignore
 from whoisdomain import query as whois_query
 
 from artemis.config import Config
@@ -108,8 +108,8 @@ def check_output_log_on_error(command: List[str], logger: logging.Logger, **kwar
 def perform_whois(domain: str, logger: logging.Logger) -> Optional[Domain]:
     try:
         domain_data = whois_query(domain=domain)
-    except WhoisQuotaExceeded:
-        logger.exception("WhoisQuotaExceeded for query for %s", domain)
+    except WhoisQuotaExceededError:
+        logger.exception("WhoisQuotaExceededError for query for %s", domain)
         raise
     logger.info("Successful whois query for %s expiry=%s", domain, domain_data.expiration_date if domain_data else None)
     return domain_data
@@ -138,6 +138,7 @@ def is_directory_index(content: str) -> bool:
         "Index of /" in content
         or "ListBucketResult" in content
         or "<title>directory listing" in content.lower()
+        or "<title>listing directory" in content.lower()
         or "<title>index of" in content.lower()
     )
 

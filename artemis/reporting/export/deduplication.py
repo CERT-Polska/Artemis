@@ -7,7 +7,7 @@ from typing import DefaultDict, List
 from artemis.config import Config
 from artemis.reporting.base.normal_form import NormalForm
 from artemis.reporting.base.report import Report
-from artemis.reporting.severity import SEVERITY_MAP, Severity
+from artemis.reporting.severity import SEVERITY_MAP, Severity, get_severity
 
 
 @dataclasses.dataclass
@@ -128,11 +128,12 @@ def _all_reports_are_old(previous_reports: List[Report], current_report: Report)
         if processed_previous_report.report_type not in SEVERITY_MAP:
             threshold_days = Config.Reporting.MIN_DAYS_BETWEEN_REMINDERS__SEVERITY_LOW
         else:
-            if SEVERITY_MAP[processed_previous_report.report_type] == Severity.LOW:
+            severity = get_severity(current_report)
+            if severity == Severity.LOW:
                 threshold_days = Config.Reporting.MIN_DAYS_BETWEEN_REMINDERS__SEVERITY_LOW
-            elif SEVERITY_MAP[processed_previous_report.report_type] == Severity.MEDIUM:
+            elif severity == Severity.MEDIUM:
                 threshold_days = Config.Reporting.MIN_DAYS_BETWEEN_REMINDERS__SEVERITY_MEDIUM
-            elif SEVERITY_MAP[processed_previous_report.report_type] == Severity.HIGH:
+            elif severity == Severity.HIGH:
                 threshold_days = Config.Reporting.MIN_DAYS_BETWEEN_REMINDERS__SEVERITY_HIGH
             else:
                 assert False

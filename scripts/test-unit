@@ -12,7 +12,7 @@ docker compose -f docker-compose.test.yaml down --remove-orphans
 python3 test/data/svn/generate_wc_db.py
 
 # Let's first start everything except the test container and perform relevant setup
-docker compose -f docker-compose.test.yaml up -d --build --scale test=0 --scale=test-e2e=0
+docker compose -f docker-compose.test.yaml up -d --build --scale test=0 --scale=test-e2e=0 || exit 1
 
 # Wait for the dependency services to be available
 for attempt in 1 2 3; do
@@ -30,14 +30,15 @@ for attempt in 1 2 3; do
                       test-service-with-github-remote-vcs:80 \
                       test-old-wordpress:80 test-wordpress-with-plugins:80 \
                       test-service-with-directory-index:80 \
-                      test-static-redirect-to-example-com:80 \
-                      test-static-redirect-to-example-com:8080 \
-                      test-static-redirect-to-example-com:8081 \
-                      test-static-redirect-to-example-com:8082 \
-                      test-static-redirect-to-example-com:8083 \
-                      test-php-trailing-slash-open-redirect:80 \
-                    test-redirect-reflect-app:5000; do
-                /wait-for-it.sh --quiet --timeout=30 "$endpoint"
+                      static-redirect-to-example-com.test:80 \
+                      static-redirect-to-example-com.test:8080 \
+                      static-redirect-to-example-com.test:8081 \
+                      static-redirect-to-example-com.test:8082 \
+                      static-redirect-to-example-com.test:8083 \
+                      php-trailing-slash-open-redirect.test:80 \
+                      crawl-scope-app.test:80 \
+                    redirect-reflect-app.test:5000; do
+                /wait-for-it.sh --timeout=30 "$endpoint" || exit 1
             done
         '; then
         break

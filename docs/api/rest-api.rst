@@ -64,7 +64,7 @@ The ``ids`` field contains the analysis IDs for each submitted target. Save thes
 .. note::
 
    Providing both ``disabled_modules`` and ``enabled_modules`` will result in a ``400`` error.
-   So will unknown module names in either of them.
+   So will unknown module names in either of them, and unsupported targets.
 
 Step 2: List analyses
 ^^^^^^^^^^^^^^^^^^^^^
@@ -329,6 +329,12 @@ Response:
 .. code-block:: json
 
    {"ok": true}
+
+To archive only older results, append ``&time_to=2025-02-01T00:00:00Z`` to the URL.
+Results created exactly at or after this timestamp stay in the database for this request.
+Timestamps without an offset are interpreted as UTC. The response confirms that
+the request was queued. The autoarchiver processes queued requests on its next cycle: see the
+``AUTOARCHIVER_INTERVAL_SECONDS`` config option.
 
 The archive will be stored as a JSON file on disk.
 

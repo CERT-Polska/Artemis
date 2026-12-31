@@ -12,7 +12,7 @@ from karton.core import Task
 from artemis import load_risk_class
 from artemis.binds import TaskStatus, TaskType
 from artemis.module_base import ArtemisBase
-from artemis.task_utils import get_ip_range, has_ip_range
+from artemis.task_utils import has_ip_range, is_in_ip_range
 
 
 @load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.LOW)
@@ -42,6 +42,8 @@ class DnsScanner(ArtemisBase):
         result["nameservers"] = nameservers
 
         result["nameservers_skipped_outside_ip_range"] = []
+        result["nameservers_not_resolved"] = []
+        resolution_error: Optional[dns.exception.DNSException] = None
 
         for nameserver in nameservers:
             nameserver_ip: Optional[str]
@@ -51,10 +53,17 @@ class DnsScanner(ArtemisBase):
                 nameserver_ip = None
                 result["ns_does_not_exist"] = True
                 findings.add(f"{nameserver} domain does not exist - maybe it can be registered?")
+            except dns.exception.DNSException as e:
+                # E.g. a nameserver that has only an IPv6 address, or a failed lookup. This shouldn't prevent
+                # checking the other nameservers.
+                self.log.exception("Unable to resolve nameserver %s", nameserver)
+                result["nameservers_not_resolved"].append(nameserver)
+                resolution_error = e
+                continue
 
             # If the task originated from scanning an IP range, that means, that we only want to
             # check the nameservers that belong to that IP range, not random ones.
-            if nameserver_ip and has_ip_range(current_task) and nameserver_ip not in get_ip_range(current_task):
+            if nameserver_ip and has_ip_range(current_task) and not is_in_ip_range(current_task, nameserver_ip):
                 result["nameservers_skipped_outside_ip_range"].append(nameserver_ip)
                 continue
 
@@ -92,6 +101,10 @@ class DnsScanner(ArtemisBase):
                         f"DNS zone transfer is possible (nameserver {nameserver_ip}, zone_name "
                         f"{result['topmost_transferable_zone_name']})"
                     )
+
+        if resolution_error and len(result["nameservers_not_resolved"]) == len(nameservers):
+            # Nothing has been checked, so the task shouldn't end with an OK status
+            raise resolution_error
 
         if len(findings) > 0:
             status = TaskStatus.INTERESTING

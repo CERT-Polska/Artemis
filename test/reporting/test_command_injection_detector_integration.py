@@ -9,7 +9,7 @@ class CommandInjectionDetectorIntegrationTest(BaseReportingTest):
 
     def test_reporting_output_based_only(self) -> None:
         # The default config stops at the first (output-based) finding, so the time-based note is absent.
-        data = self.obtain_http_task_result("command_injection_detector", "test-apache-with-command-injection.local")
+        data = self.obtain_http_task_result("command_injection_detector", "apache-with-command-injection.test")
         message = self.task_result_to_message(data)
 
         self.assertIn(
@@ -24,9 +24,7 @@ class CommandInjectionDetectorIntegrationTest(BaseReportingTest):
             mocked_config.COMMAND_INJECTION_MINIMAL_PARAMS_MAX_LEN = 5
             mocked_config.COMMAND_INJECTION_TIME_THRESHOLD = 5
             mocked_config.COMMAND_INJECTION_NUM_RETRIES_TIME_BASED = 2
-            data = self.obtain_http_task_result(
-                "command_injection_detector", "test-apache-with-command-injection.local"
-            )
+            data = self.obtain_http_task_result("command_injection_detector", "apache-with-command-injection.test")
             message = self.task_result_to_message(data)
 
         self.assertIn(

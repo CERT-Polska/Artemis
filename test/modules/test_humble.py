@@ -118,6 +118,13 @@ class HumbleTest(ArtemisModuleTestCase):
             {"original_result": json.loads(NO_MISSING_HEADERS_OUTPUT), "message_data": [], "messages": []},
         )
 
+    def test_empty_output(self) -> None:
+        result = self._run_with_humble_output("")
+
+        self.assertEqual(result["status"], TaskStatus.OK)
+        self.assertIsNone(result["status_reason"])
+        self.assertEqual(result["data"], {"original_result": {}, "message_data": [], "messages": []})
+
     def test_invalid_output(self) -> None:
         for output, exception in [
             (None, ValueError),  # no file

@@ -66,7 +66,7 @@ class Humble(ArtemisBase):
         if data_str.strip():
             result = json.loads(data_str)
         else:
-            result = []
+            result = {}
 
         # Parse the JSON data
         messages = process_json_data(result)

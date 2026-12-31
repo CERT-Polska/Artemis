@@ -1,11 +1,10 @@
-import functools
 import urllib.parse
 from socket import getservbyname, getservbyport
 from typing import Any, Dict
 
 from karton.core import Task
 
-from artemis import http_requests, task_utils
+from artemis import task_utils
 from artemis.config import Config
 from artemis.domains import is_subdomain
 
@@ -81,15 +80,6 @@ def add_port_to_url(url: str) -> str:
         port = getservbyname(url_parsed.scheme)
         url_parsed_dict["netloc"] = url_parsed_dict["netloc"] + ":" + str(port)
     return urllib.parse.urlunparse(urllib.parse.ParseResult(**url_parsed_dict))
-
-
-@functools.lru_cache(maxsize=8192)
-def cached_get(url: str, **kwargs: Any) -> http_requests.HTTPResponse:
-    """Cached HTTP GET.
-
-    Please keep in mind that the requests will not be proxied
-    and will leak information about what you are testing."""
-    return http_requests.get(url, **kwargs)
 
 
 def add_protocol_if_needed(data: str) -> str:

@@ -17,6 +17,7 @@ class VCSAutoreporterIntegrationTest(BaseReportingTest):
             )
 
         data = self.obtain_http_task_result("vcs", "test-service-with-exposed-vcs")
+        self.assertEqual(data["result"]["findings"], {"svn": {}, "git": {}})
         reports = reports_from_task_result(data, Language.en_US)  # type: ignore
 
         # The remotes are not fetchable, so both repos get reported as non-public.

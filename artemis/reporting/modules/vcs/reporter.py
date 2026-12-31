@@ -1,19 +1,13 @@
 import os
-import tempfile
 import urllib.parse
-from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
-from artemis import config, utils
 from artemis.reporting.base.language import Language
 from artemis.reporting.base.report import Report
 from artemis.reporting.base.report_type import ReportType
 from artemis.reporting.base.reporter import Reporter
 from artemis.reporting.base.templating import ReportEmailTemplateFragment
-from artemis.reporting.utils import cached_get, get_target_url, get_top_level_target
-from artemis.sandboxing import SANDBOX_PAYLOADS_DIR, SandboxProfile, run_sandboxed
-
-logger = utils.build_logger(__name__)
+from artemis.reporting.utils import get_target_url, get_top_level_target
 
 
 class VCSReporter(Reporter):
@@ -28,35 +22,37 @@ class VCSReporter(Reporter):
         if not task_result["status"] == "INTERESTING":
             return []
 
-        # A host can legitimately expose both .svn/wc.db and .git/HEAD (mid-migration mirrors, dual
-        # repos, honeypots). The DataLoader processes every task_result on every export, so an
-        # AssertionError here would crash every future export until the row is hand-deleted from
-        # the DB. Log and report both sides instead.
+        # Older scans only recorded detection flags. Never fetch repositories during export.
         result = task_result["result"]
-        svn = VCSFinding.from_svn(get_target_url(task_result)) if result.get("svn") else None
-        git = VCSFinding.from_git(get_target_url(task_result)) if result.get("git") else None
+        if not isinstance(result, dict) or not isinstance(findings := result.get("findings"), dict):
+            return []
 
-        if svn and git:
-            logger.warning(
-                "Both SVN and Git repositories detected for the same target (%s); reporting both.",
-                get_target_url(task_result),
+        reports = []
+        for vcs, path in (("svn", ".svn/wc.db"), ("git", ".git/config")):
+            credentials = findings.get(vcs)
+            if not isinstance(credentials, dict):
+                continue
+            if credentials and (
+                credentials.keys() != {"username", "password_prefix"}
+                or not isinstance(credentials["username"], str)
+                or not isinstance(credentials["password_prefix"], str)
+                or len(credentials["password_prefix"]) > 3
+            ):
+                continue
+            reports.append(
+                Report(
+                    top_level_target=get_top_level_target(task_result),
+                    target=urllib.parse.urljoin(get_target_url(task_result), path),
+                    report_type=(
+                        VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS
+                        if credentials
+                        else VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER
+                    ),
+                    additional_data=credentials,
+                    timestamp=task_result["created_at"],
+                )
             )
-
-        return [
-            Report(
-                top_level_target=get_top_level_target(task_result),
-                target=finding.target,
-                report_type=(
-                    VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS
-                    if finding.credentials
-                    else VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER
-                ),
-                additional_data=finding.credentials,
-                timestamp=task_result["created_at"],
-            )
-            for finding in (svn, git)
-            if finding is not None
-        ]
+        return reports
 
     @staticmethod
     def get_email_template_fragments() -> List[ReportEmailTemplateFragment]:
@@ -71,122 +67,3 @@ class VCSReporter(Reporter):
                 priority=8,
             ),
         ]
-
-
-@dataclass
-class VCSFinding:
-    target: str
-    credentials: dict[str, str | None] = field(default_factory=dict)
-
-    @staticmethod
-    def from_svn(target_url: str) -> "VCSFinding | None":
-        repo_url = urllib.parse.urljoin(target_url, ".svn/")
-
-        db_url = urllib.parse.urljoin(repo_url, "wc.db")
-
-        logger.info("Analysing SVN folder in %s", repo_url)
-        try:
-            with tempfile.NamedTemporaryFile() as f:
-                data = cached_get(db_url, max_size=config.Config.Modules.VCS.VCS_MAX_DB_SIZE_BYTES).content_bytes
-
-                f.write(data)
-                f.flush()
-                os.fsync(f.fileno())
-
-                # wc.db is attacker-controlled - parse it in the sandboxed worker, not here.
-                worker = os.path.join(SANDBOX_PAYLOADS_DIR, "read_remote_url_from_repository_sqlite.py")
-                remote_url: str = (
-                    run_sandboxed(
-                        ["python3", worker, f.name],
-                        profile=SandboxProfile.NOTCP_PYTHON,
-                        additional_readonly_paths=[f.name],
-                    )
-                    .decode(errors="replace")
-                    .strip()
-                )
-        except Exception:
-            logger.exception("Unable to obtain repository remote url for %s", repo_url)
-            return None
-
-        if not remote_url:
-            return None
-
-        if remote_url.startswith("http://") or remote_url.startswith("https://"):
-            parsed_remote_url = urllib.parse.urlparse(remote_url)
-            if parsed_remote_url.password:
-                return VCSFinding(
-                    target=db_url,
-                    credentials={
-                        "username": parsed_remote_url.username,
-                        "password_prefix": parsed_remote_url.password[:3],
-                    },
-                )
-
-        if VCSFinding._is_public_repository(remote_url, "svn"):
-            return None
-
-        return VCSFinding(target=db_url)
-
-    @staticmethod
-    def from_git(target_url: str) -> "VCSFinding | None":
-        repo_url = urllib.parse.urljoin(target_url, ".git/")
-        config_url = urllib.parse.urljoin(repo_url, "config")
-
-        logger.info("Analysing Git folder in %s", repo_url)
-        with tempfile.NamedTemporaryFile() as f:
-            try:
-                data = cached_get(config_url).content_bytes
-                f.write(data)
-                f.flush()
-                os.fsync(f.fileno())
-            except Exception:
-                return None
-
-            if "[core]" not in data.decode("utf-8", errors="ignore"):
-                return None
-
-            try:
-                remote_url = (
-                    run_sandboxed(
-                        ["git", "config", "-f", f.name, "--get", "remote.origin.url"],
-                        profile=SandboxProfile.NOTCP_VCS,
-                        additional_readonly_paths=[f.name],
-                    )
-                    .decode("ascii")
-                    .strip()
-                )
-            except Exception:
-                remote_url = None
-
-        if remote_url and (remote_url.startswith("http://") or remote_url.startswith("https://")):
-            parsed_remote_url = urllib.parse.urlparse(remote_url)
-            if parsed_remote_url.password:
-                return VCSFinding(
-                    target=config_url,
-                    credentials={
-                        "username": parsed_remote_url.username,
-                        "password_prefix": parsed_remote_url.password[:3],
-                    },
-                )
-
-        if not remote_url:  # local repo - something we want to report
-            logger.info("No remote url, reporting")
-            return VCSFinding(target=config_url)
-
-        return None if VCSFinding._is_public_repository(remote_url, "git") else VCSFinding(target=config_url)
-
-    @staticmethod
-    def _is_public_repository(remote_url: str, vcs: str) -> bool:
-        try:
-            remote = urllib.parse.urlsplit(remote_url)
-            if remote.scheme not in ("http", "https") or not remote.hostname:
-                return False
-
-            if vcs == "git":
-                remote = remote._replace(
-                    path=remote.path.rstrip("/") + "/info/refs", query="service=git-upload-pack", fragment=""
-                )
-            return cached_get(remote.geturl(), max_size=1024, allow_redirects=False).status_code == 200
-        except Exception:
-            logger.info("Unable to verify public access to %s remote", vcs)
-            return False

@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from unittest import TestCase
 
 from artemis.templating import templates
 
@@ -35,17 +36,17 @@ def _render_task_page(parent_uid: str | None) -> str:
     return templates.env.get_template("task.jinja2").render({"task": task, "request": request, "pretty_printed": ""})
 
 
-def test_parent_uid_link_is_rendered_for_a_child_task() -> None:
-    # The Karton parent uid lives inside task.task, not on the task result row, so the template
-    # has to read it from there for both the condition and the link target.
-    rendered = _render_task_page("parent-uid")
+class TaskDetailParentLinkTest(TestCase):
+    def test_parent_uid_link_is_rendered_for_a_child_task(self) -> None:
+        # The Karton parent uid lives inside task.task, not on the task result row, so the template
+        # has to read it from there for both the condition and the link target.
+        rendered = _render_task_page("parent-uid")
 
-    assert "Parent UID" in rendered
-    assert 'href="/task/parent-uid"' in rendered
-    assert ">parent-uid</a>" in rendered
+        assert "Parent UID" in rendered
+        assert 'href="/task/parent-uid"' in rendered
+        assert ">parent-uid</a>" in rendered
 
+    def test_parent_uid_row_is_absent_without_a_parent(self) -> None:
+        rendered = _render_task_page(None)
 
-def test_parent_uid_row_is_absent_without_a_parent() -> None:
-    rendered = _render_task_page(None)
-
-    assert "Parent UID" not in rendered
+        assert "Parent UID" not in rendered

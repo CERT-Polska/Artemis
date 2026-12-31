@@ -1,0 +1,5 @@
+# The failed-login delay isn't what these tests check, and it slows down every wrong guess.
+auth     required pam_unix.so nullok nodelay
+account  include  base-account
+password include  base-password
+session  include  base-session-noninteractive

@@ -1,0 +1,2 @@
+pyftpdlib==2.2.0
+pyOpenSSL==26.5.1

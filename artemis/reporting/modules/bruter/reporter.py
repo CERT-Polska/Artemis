@@ -2,7 +2,7 @@ import os
 from typing import Any, Dict, List
 
 from artemis.models import FoundURL
-from artemis.modules.bruter_classifier import (
+from artemis.modules.utils.bruter_classifier import (
     contains_crypto_keys,
     is_configuration_file,
     is_dead_letter,

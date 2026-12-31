@@ -296,6 +296,9 @@ services:
   test-nginx:
     image: nginx:latest
 
+  vcs.test:
+    build: ./test/images/vcs
+
   test-service-with-exposed-git:
     image: nginx:latest
     volumes:

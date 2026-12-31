@@ -13,8 +13,21 @@ services:
     depends_on:
       test-django:
         condition: service_healthy
+      test-redirect:
+        condition: service_healthy
       test-gitea:
         condition: service_healthy
+
+  test-redirect:
+    <<: *artemis-build
+    entrypoint: ["python", "/fixture.py"]
+    volumes:
+      - ./test/e2e/data/redirect.py:/fixture.py:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/_requests"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
 
   karton-admin_panel_login_bruter:
     <<: *artemis-build

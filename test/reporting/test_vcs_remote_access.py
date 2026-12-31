@@ -1,7 +1,15 @@
 import unittest
 
-from artemis.reporting.modules.vcs.reporter import VCSReporter
+from artemis.reporting.modules.vcs.reporter import Credentials, VCSReporter
 from artemis.reporting.utils import cached_get
+
+
+class VCSCredentialsTest(unittest.TestCase):
+    def test_only_password_prefix_is_stored(self) -> None:
+        for password, prefix in (("ab", "ab"), ("abc", "abc"), ("abcdef", "abc")):
+            with self.subTest(password=password):
+                credentials = Credentials(username="alice", password=password)
+                self.assertEqual(vars(credentials), {"username": "alice", "password_prefix": prefix})
 
 
 class VCSRemoteAccessTest(unittest.TestCase):

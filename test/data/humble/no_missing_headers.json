@@ -1,0 +1,118 @@
+{
+    "[0. Info]": {
+        "Generator": "https://github.com/rfc-st/humble | v.2026-12-26",
+        "Date": "2026/12/31 - 11:02:39",
+        "URL": "http://127.0.0.1:8081/secure",
+        "IP": "127.0.0.1",
+        "Code": "200",
+        "File": "/tmp/humble/humble_http_127.0.0.1._8081_20261231_110239_en.json"
+    },
+    "[1. Enabled HTTP Security Headers]": [
+        "Cache-Control",
+        "Clear-Site-Data",
+        "Content-Security-Policy",
+        "Content-Type",
+        "Cross-Origin-Embedder-Policy",
+        "Cross-Origin-Opener-Policy",
+        "Cross-Origin-Resource-Policy",
+        "Integrity-Policy",
+        "(*) NEL",
+        "(*) Permissions-Policy",
+        "Referrer-Policy",
+        "Strict-Transport-Security",
+        "X-Content-Type-Options",
+        "X-Frame-Options",
+        "X-Permitted-Cross-Domain-Policies"
+    ],
+    "[2. Missing HTTP Security Headers]": [
+        "Nothing to report, all seems OK!"
+    ],
+    "[3. Fingerprint HTTP Response Headers]": [
+        "Server"
+    ],
+    "[4. Deprecated HTTP Response Headers/Protocols and Insecure Values]": [
+        "Clear-Site-Data (Ignored Header)",
+        "Content-Security-Policy ('base-uri' Directive Missing)",
+        "Content-Security-Policy ('form-action' Directive Missing)",
+        "Content-Security-Policy ('frame-ancestors' Directive Missing)",
+        "(*) Content-Security-Policy ('require-trusted-types-for' Directive Missing)",
+        "(*) Content-Security-Policy ('trusted-types' Directive Missing)",
+        "Cross-Origin-Opener-Policy (Ignored Header)",
+        "HTTP (URL Via Unsafe Scheme)",
+        "Strict-Transport-Security (Ignored Header)"
+    ],
+    "[5. Empty HTTP Response Headers Values]": [
+        "Nothing to report, all seems OK!"
+    ],
+    "[6. Browser Compatibility for Enabled HTTP Security Headers]": [
+        {
+            "Header": "Cache-Control",
+            "Reference": "https://caniuse.com/mdn-http_headers_cache-control"
+        },
+        {
+            "Header": "Clear-Site-Data",
+            "Reference": "https://caniuse.com/wf-clear-site-data"
+        },
+        {
+            "Header": "Content-Security-Policy",
+            "Reference": "https://caniuse.com/?search=contentsecuritypolicy2"
+        },
+        {
+            "Header": "Content-Type",
+            "Reference": "https://caniuse.com/mdn-http_headers_content-type"
+        },
+        {
+            "Header": "Cross-Origin-Embedder-Policy",
+            "Reference": "https://caniuse.com/mdn-http_headers_cross-origin-embedder-policy"
+        },
+        {
+            "Header": "Cross-Origin-Opener-Policy",
+            "Reference": "https://caniuse.com/mdn-http_headers_cross-origin-opener-policy"
+        },
+        {
+            "Header": "Cross-Origin-Resource-Policy",
+            "Reference": "https://caniuse.com/?search=Cross-Origin-Resource-Policy"
+        },
+        {
+            "Header": "Integrity-Policy",
+            "Reference": "https://caniuse.com/mdn-http_headers_integrity-policy"
+        },
+        {
+            "Header": "NEL",
+            "Reference": "https://caniuse.com/mdn-http_headers_nel"
+        },
+        {
+            "Header": "Permissions-Policy",
+            "Reference": "https://caniuse.com/mdn-http_headers_permissions-policy"
+        },
+        {
+            "Header": "Referrer-Policy",
+            "Reference": "https://caniuse.com/referrer-policy"
+        },
+        {
+            "Header": "Strict-Transport-Security",
+            "Reference": "https://caniuse.com/?search=Strict-Transport-Security"
+        },
+        {
+            "Header": "X-Content-Type-Options",
+            "Reference": "https://caniuse.com/?search=X-Content-Type-Options"
+        },
+        {
+            "Header": "X-Frame-Options",
+            "Reference": "https://caniuse.com/mdn-http_headers_x-frame-options"
+        }
+    ],
+    "[7. Analysis Results]": {
+        "Duration": "Done in 0.33 seconds! (changes with respect to the last analysis in parentheses)",
+        "Enabled headers": "15 (First Analysis)",
+        "Missing headers": "0 (First Analysis)",
+        "Fingerprint headers": "1 (First Analysis)",
+        "Deprecated/Insecure headers": "9 (First Analysis)",
+        "Empty headers": "0 (First Analysis)",
+        "Findings to review": "10 (First Analysis)",
+        "Analysis Grade": "D (Review 'Deprecated/Insecure headers')",
+        "'(*)' meaning": "Experimental HTTP response directive or header",
+        "'(*)' ref": "https://mdn.io/Experimental_deprecated_obsolete",
+        "'(Not available)' meaning": "The history file, analysis_h.txt, could not be accessed"
+    }
+}

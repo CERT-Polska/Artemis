@@ -1,6 +1,7 @@
+import json
 import unittest
 from typing import Any, Dict
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from artemis.wordfence import _is_version_in_range, get_vulnerabilities_for_plugin
 
@@ -115,61 +116,39 @@ class TestGetVulnerabilitiesForPlugin(unittest.TestCase):
         },
     }
 
-    def _mock_response(self) -> MagicMock:
-        mock = MagicMock()
-        mock.json.return_value = self.SAMPLE_FEED
-        return mock
+    def setUp(self) -> None:
+        self.enterContext(patch("artemis.wordfence._WORDFENCE_INDEX", None))
+        self.enterContext(patch("artemis.wordfence.ResourceLock"))
+        self.enterContext(patch("artemis.wordfence.Config.Modules.WordPressPlugins.WORDFENCE_API_KEY", "test"))
+        cache = self.enterContext(patch("artemis.wordfence.RedisCache")).return_value
+        data: dict[str, bytes] = {}
+        cache.get.side_effect = data.get
+        cache.set.side_effect = data.__setitem__
+        self.mock_get = self.enterContext(patch("artemis.wordfence.requests.get"))
+        self.mock_get.return_value.json.return_value = self.SAMPLE_FEED
+        self.mock_get.return_value.content = json.dumps(self.SAMPLE_FEED).encode()
 
-    @patch("artemis.wordfence.FallbackAPICache.get")
-    def test_returns_matching_vulnerability(self, mock_get: MagicMock) -> None:
-        mock_get.return_value = self._mock_response()
-
-        # reset in-memory index between tests
-        import artemis.wordfence as wf
-
-        wf._WORDFENCE_INDEX = None
-
+    def test_returns_matching_vulnerability(self) -> None:
         results = get_vulnerabilities_for_plugin("contact-form-7", "5.7.1")
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["cve"], "CVE-2023-1234")
         self.assertAlmostEqual(results[0]["cvss"], 7.5)
         self.assertEqual(results[0]["patched_versions"], ["5.8.0"])
 
-    @patch("artemis.wordfence.FallbackAPICache.get")
-    def test_no_match_for_patched_version(self, mock_get: MagicMock) -> None:
-        mock_get.return_value = self._mock_response()
-
-        import artemis.wordfence as wf
-
-        wf._WORDFENCE_INDEX = None
-
+    def test_no_match_for_patched_version(self) -> None:
         results = get_vulnerabilities_for_plugin("contact-form-7", "5.8.0")
         self.assertEqual(results, [])
 
-    @patch("artemis.wordfence.FallbackAPICache.get")
-    def test_no_match_for_unknown_plugin(self, mock_get: MagicMock) -> None:
-        mock_get.return_value = self._mock_response()
-
-        import artemis.wordfence as wf
-
-        wf._WORDFENCE_INDEX = None
-
+    def test_no_match_for_unknown_plugin(self) -> None:
         results = get_vulnerabilities_for_plugin("unknown-plugin", "1.0.0")
         self.assertEqual(results, [])
 
-    @patch("artemis.wordfence.FallbackAPICache.get")
-    def test_no_request_when_index_cached(self, mock_get: MagicMock) -> None:
-        mock_get.return_value = self._mock_response()
-
-        import artemis.wordfence as wf
-
-        wf._WORDFENCE_INDEX = None
-
+    def test_no_request_when_index_cached(self) -> None:
         get_vulnerabilities_for_plugin("contact-form-7", "5.7.1")
         get_vulnerabilities_for_plugin("contact-form-7", "5.7.1")
 
         # Feed should be fetched only once despite two calls
-        mock_get.assert_called_once()
+        self.mock_get.assert_called_once()
 
 
 if __name__ == "__main__":

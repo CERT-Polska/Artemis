@@ -1,6 +1,20 @@
 import os
 from typing import Any, Dict, List
 
+from artemis.models import FoundURL
+from artemis.modules.bruter_classifier import (
+    contains_crypto_keys,
+    is_configuration_file,
+    is_dead_letter,
+    is_exposed_archive,
+    is_exposed_file_with_listing,
+    is_ini_file,
+    is_log_file,
+    is_password_file,
+    is_php_source,
+    is_php_var_dump,
+    is_sql_dump,
+)
 from artemis.reporting.base.language import Language
 from artemis.reporting.base.report import Report
 from artemis.reporting.base.report_type import ReportType
@@ -36,23 +50,58 @@ class BruterReporter(Reporter):
             return []
 
         reports = []
-        report_types = BruterReporter.get_report_types()
-        classifications = task_result["result"].get("classifications", {})
-        for found_url in task_result["result"].get("found_urls", []):
-            report_type = classifications.get(found_url["url"])
-            if report_type not in report_types:
-                continue
 
+        def add_report(found_url: FoundURL, report_type: ReportType) -> None:
             reports.append(
                 Report(
                     top_level_target=get_top_level_target(task_result),
-                    target=found_url["url"],
-                    report_type=ReportType(report_type),
+                    target=found_url.url,
+                    report_type=report_type,
                     additional_data={},
                     timestamp=task_result["created_at"],
                 )
             )
 
+        for found_url_dict in task_result["result"].get("found_urls", {}):
+            found_url = FoundURL(**found_url_dict)
+
+            if (
+                found_url.url.endswith("/config.inc.php.sample")
+                or found_url.url.endswith("/.well-known")
+                or found_url.url.endswith("/.well-known/")
+                or found_url.url.endswith("/.well-known/pki-validation/")
+                or found_url.url.endswith("/SQL/sqlite.initial.sql")
+                or found_url.url.endswith("/SQL/postgres.initial.sql")
+                or found_url.url.endswith("/SQL/mysql.initial.sql")
+            ):
+                # Example files, let's skip them
+                continue
+
+            if is_password_file(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_PASSWORD_FILE)
+            elif is_sql_dump(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_SQL_DUMP)
+            elif is_exposed_archive(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_ARCHIVE)
+            elif is_configuration_file(found_url) or is_ini_file(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_CONFIGURATION_FILE)
+            # The ordering is important - if something is not a config file, a generic leaked php source report
+            # should be returned.
+            elif is_php_source(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_PHP_SOURCE)
+            elif is_log_file(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_LOG_FILE)
+            elif is_exposed_file_with_listing(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_FILE_WITH_LISTING)
+            elif is_dead_letter(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_DEAD_LETTER)
+            elif contains_crypto_keys(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_KEYS)
+            elif is_php_var_dump(found_url):
+                add_report(found_url, BruterReporter.EXPOSED_PHP_VAR_DUMP)
+            # PHP 7 has title PHP 7.3.27 - phpinfo() so we match only the end
+            elif found_url.url.endswith(".php") and "phpinfo()</title>" in found_url.content_prefix:
+                add_report(found_url, BruterReporter.EXPOSED_PHPINFO)
         return reports
 
     @staticmethod

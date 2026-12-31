@@ -15,6 +15,7 @@ from artemis.config import Config
 from artemis.file_candidates import get_backup_file_candidates
 from artemis.models import FoundURL
 from artemis.module_base import ArtemisBase
+from artemis.modules.bruter_classifier import classify
 from artemis.task_utils import get_target_url
 from artemis.utils import is_directory_index
 
@@ -54,6 +55,7 @@ class BruterResult:
     too_many_urls_detected: bool
     found_urls: List[FoundURL]
     checked_paths: List[str]
+    classifications: dict[str, str] = dataclasses.field(default_factory=dict)
 
 
 @load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.MEDIUM)
@@ -170,6 +172,9 @@ class Bruter(ArtemisBase):
             found_urls_with_directory_index = []
             for item in scan_result.found_urls:
                 found_urls.append(item.url)
+
+                if classification := classify(item):
+                    scan_result.classifications[item.url] = classification
 
                 if item.has_directory_index:
                     found_urls_with_directory_index.append(item.url)

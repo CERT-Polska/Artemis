@@ -1,6 +1,6 @@
 """
 Code to be run only inside the landrun sandbox (artemis/sandboxing): a sandboxed child process
-parsing attacker-controlled VCS data for the VCS scanner.
+parsing attacker-controlled VCS data for reporter.py.
 """
 
 import sqlite3

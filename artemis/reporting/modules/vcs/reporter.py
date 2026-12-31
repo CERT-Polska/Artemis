@@ -1,6 +1,7 @@
 import os
 import tempfile
 import urllib.parse
+from dataclasses import InitVar, asdict, dataclass, field
 from typing import Any, Dict, List
 
 from artemis import config, utils
@@ -15,6 +16,24 @@ from artemis.sandboxing import SANDBOX_PAYLOADS_DIR, SandboxProfile, run_sandbox
 logger = utils.build_logger(__name__)
 
 
+@dataclass(frozen=True)
+class Credentials:
+    username: str
+    password: InitVar[str]
+    password_prefix: str = field(init=False)
+
+    def __post_init__(self, password: str) -> None:
+        object.__setattr__(self, "password_prefix", password[:3])
+
+
+@dataclass(frozen=True)
+class ExposedRepository:
+    credentials: Credentials | None = None
+
+    def report_additional_data(self) -> dict[str, str]:
+        return asdict(self.credentials) if self.credentials is not None else {}
+
+
 class VCSReporter(Reporter):
     EXPOSED_VERSION_CONTROL_FOLDER = ReportType("exposed_version_control_folder")
     EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS = ReportType("exposed_version_control_folder_with_credentials")
@@ -27,24 +46,38 @@ class VCSReporter(Reporter):
         if not task_result["status"] == "INTERESTING":
             return []
 
-        # A host can legitimately expose both .svn/wc.db and .git/HEAD (mid-migration mirrors, dual
-        # repos, honeypots). The DataLoader processes every task_result on every export, so an
-        # AssertionError here would crash every future export until the row is hand-deleted from
-        # the DB. Log and report both sides instead.
-        reports_svn = VCSReporter._create_reports_svn(task_result, language) if task_result["result"].get("svn") else []
-        reports_git = VCSReporter._create_reports_git(task_result, language) if task_result["result"].get("git") else []
+        result = task_result["result"]
+        if not (result.get("svn") or result.get("git")):
+            return []
+        target_url = get_target_url(task_result)
+        svn = VCSReporter._analyze_svn(target_url) if result.get("svn") else None
+        git = VCSReporter._analyze_git(target_url) if result.get("git") else None
 
-        if reports_svn and reports_git:
+        if svn is not None and git is not None:
             logger.warning(
                 "Both SVN and Git repositories detected for the same target (%s); reporting both.",
-                get_target_url(task_result),
+                target_url,
             )
 
-        return reports_svn + reports_git
+        return [
+            Report(
+                top_level_target=get_top_level_target(task_result),
+                target=urllib.parse.urljoin(target_url, path),
+                report_type=(
+                    VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS
+                    if repository.credentials is not None
+                    else VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER
+                ),
+                additional_data=repository.report_additional_data(),
+                timestamp=task_result["created_at"],
+            )
+            for path, repository in ((".svn/wc.db", svn), (".git/config", git))
+            if repository is not None
+        ]
 
     @staticmethod
-    def _create_reports_svn(task_result: Dict[str, Any], language: Language) -> List[Report]:
-        repo_url = urllib.parse.urljoin(get_target_url(task_result), ".svn/")
+    def _analyze_svn(target_url: str) -> ExposedRepository | None:
+        repo_url = urllib.parse.urljoin(target_url, ".svn/")
 
         db_url = urllib.parse.urljoin(repo_url, "wc.db")
 
@@ -70,42 +103,26 @@ class VCSReporter(Reporter):
                 )
         except Exception:
             logger.exception("Unable to obtain repository remote url for %s", repo_url)
-            return []
+            return None
 
         if not remote_url:
-            return []
+            return None
 
         if remote_url.startswith("http://") or remote_url.startswith("https://"):
             parsed_remote_url = urllib.parse.urlparse(remote_url)
             if parsed_remote_url.password:
-                return [
-                    Report(
-                        top_level_target=get_top_level_target(task_result),
-                        target=db_url,
-                        report_type=VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS,
-                        additional_data={
-                            "username": parsed_remote_url.username,
-                            "password_prefix": parsed_remote_url.password[:3],
-                        },
-                        timestamp=task_result["created_at"],
-                    )
-                ]
+                return ExposedRepository(
+                    credentials=Credentials(parsed_remote_url.username or "", parsed_remote_url.password)
+                )
 
         if VCSReporter._is_public_repository(remote_url, "svn"):
-            return []
+            return None
 
-        return [
-            Report(
-                top_level_target=get_top_level_target(task_result),
-                target=db_url,
-                report_type=VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER,
-                timestamp=task_result["created_at"],
-            )
-        ]
+        return ExposedRepository()
 
     @staticmethod
-    def _create_reports_git(task_result: Dict[str, Any], language: Language) -> List[Report]:
-        repo_url = urllib.parse.urljoin(get_target_url(task_result), ".git/")
+    def _analyze_git(target_url: str) -> ExposedRepository | None:
+        repo_url = urllib.parse.urljoin(target_url, ".git/")
         config_url = urllib.parse.urljoin(repo_url, "config")
 
         logger.info("Analysing Git folder in %s", repo_url)
@@ -116,10 +133,10 @@ class VCSReporter(Reporter):
                 f.flush()
                 os.fsync(f.fileno())
             except Exception:
-                return []
+                return None
 
             if "[core]" not in data.decode("utf-8", errors="ignore"):
-                return []
+                return None
 
             try:
                 remote_url = (
@@ -137,31 +154,15 @@ class VCSReporter(Reporter):
         if remote_url and (remote_url.startswith("http://") or remote_url.startswith("https://")):
             parsed_remote_url = urllib.parse.urlparse(remote_url)
             if parsed_remote_url.password:
-                return [
-                    Report(
-                        top_level_target=get_top_level_target(task_result),
-                        target=config_url,
-                        report_type=VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER_WITH_CREDENTIALS,
-                        additional_data={
-                            "username": parsed_remote_url.username,
-                            "password_prefix": parsed_remote_url.password[:3],
-                        },
-                        timestamp=task_result["created_at"],
-                    )
-                ]
-
-        report = Report(
-            top_level_target=get_top_level_target(task_result),
-            target=config_url,
-            report_type=VCSReporter.EXPOSED_VERSION_CONTROL_FOLDER,
-            timestamp=task_result["created_at"],
-        )
+                return ExposedRepository(
+                    credentials=Credentials(parsed_remote_url.username or "", parsed_remote_url.password)
+                )
 
         if not remote_url:  # local repo - something we want to report
             logger.info("No remote url, reporting")
-            return [report]
+            return ExposedRepository()
 
-        return [] if VCSReporter._is_public_repository(remote_url, "git") else [report]
+        return None if VCSReporter._is_public_repository(remote_url, "git") else ExposedRepository()
 
     @staticmethod
     def _is_public_repository(remote_url: str, vcs: str) -> bool:

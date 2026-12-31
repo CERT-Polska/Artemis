@@ -15,7 +15,7 @@ from artemis.config import Config
 from artemis.file_candidates import get_backup_file_candidates
 from artemis.models import FoundURL
 from artemis.module_base import ArtemisBase
-from artemis.modules.bruter_classifier import classify
+from artemis.modules.utils.bruter_classifier import classify
 from artemis.task_utils import get_target_url
 from artemis.utils import is_directory_index
 

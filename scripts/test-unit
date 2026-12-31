@@ -22,6 +22,8 @@ for attempt in 1 2 3; do
                       test-ftp-server-with-easy-password:21 test-old-joomla:80 \
                       test-ftp-server-with-forced-tls:21 \
                       test-ftp-server-with-listing-disabled:21 \
+                      test-ftp-server-with-listing-and-writing-disabled:21 \
+                      test-ftp-server-with-nlst-closing-connection:21 \
                       test-vsftpd-with-forced-ssl:21 \
                       test-smtp-server:25 test-service-with-exposed-git:80 \
                       test-service-with-exposed-vcs:80 \

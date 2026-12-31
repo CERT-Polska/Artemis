@@ -101,32 +101,37 @@ class FTPBruter(ArtemisBase):
 
                         result.credentials.append((username, password))
 
-                        if tls:
-                            # FTP_TLS sends AUTH TLS in login(), so PBSZ and PROT P have to come after it. Sent
-                            # earlier, they go over the cleartext control connection and get rejected, which leaves
-                            # the data channel unencrypted on servers that require it to be encrypted.
+                        # Whatever goes wrong while checking whether the credentials allow writing (e.g. the server
+                        # closes the connection or it times out), the credentials found above have to be kept.
+                        try:
+                            if tls:
+                                # FTP_TLS sends AUTH TLS in login(), so PBSZ and PROT P have to come after it. Sent
+                                # earlier, they go over the cleartext control connection and get rejected, which
+                                # leaves the data channel unencrypted on servers that require it to be encrypted.
+                                try:
+                                    ftp.prot_p()
+                                except ftplib.error_temp:
+                                    pass
+                                except ftplib.error_perm:
+                                    pass
+
+                            # Listing a directory may fail even when writing to it works (e.g. in an upload-only
+                            # directory), so that shouldn't stop us from checking STOR.
                             try:
-                                ftp.prot_p()
+                                result.files.extend(ftp.nlst())
                             except ftplib.error_temp:
                                 pass
                             except ftplib.error_perm:
                                 pass
 
-                        # Listing a directory may fail even when writing to it works (e.g. in an upload-only
-                        # directory), so that shouldn't stop us from checking STOR.
-                        try:
-                            result.files.extend(ftp.nlst())
-                        except ftplib.error_temp:
+                            data = io.BytesIO(b"")
+                            ftp.storbinary(
+                                f"STOR {Config.Modules.FTPBruter.FTP_BRUTER_TEST_FILE_NAME_PREFIX}-{binascii.hexlify(os.urandom(10)).decode('ascii')}.txt",
+                                data,
+                            )
+                            result.is_writable = True
+                        except ftplib.all_errors:
                             pass
-                        except ftplib.error_perm:
-                            pass
-
-                        data = io.BytesIO(b"")
-                        ftp.storbinary(
-                            f"STOR {Config.Modules.FTPBruter.FTP_BRUTER_TEST_FILE_NAME_PREFIX}-{binascii.hexlify(os.urandom(10)).decode('ascii')}.txt",
-                            data,
-                        )
-                        result.is_writable = True
                     except ftplib.error_temp:
                         pass
                     except ftplib.error_perm:

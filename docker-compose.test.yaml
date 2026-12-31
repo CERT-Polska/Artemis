@@ -293,6 +293,18 @@ services:
       dockerfile: Dockerfile
     command: listing-disabled
 
+  test-ftp-server-with-listing-and-writing-disabled:
+    build:
+      context: test/data/ftp_server
+      dockerfile: Dockerfile
+    command: listing-and-writing-disabled
+
+  test-ftp-server-with-nlst-closing-connection:
+    build:
+      context: test/data/ftp_server
+      dockerfile: Dockerfile
+    command: nlst-closing-connection
+
   test-vsftpd-with-forced-ssl:
     build:
       context: test/data/vsftpd_forced_ssl

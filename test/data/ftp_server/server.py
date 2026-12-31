@@ -1,11 +1,17 @@
 """
-FTP servers for the ftp_bruter tests, each with a weak, writable account (admin:12345):
+FTP servers for the ftp_bruter tests, each with a weak account (admin:12345):
 
 - forced-tls: requires TLS on both the control and the data connection,
 - listing-disabled: plain FTP where the account can upload files but not list directories, like an upload-only
-  directory (e.g. vsftpd with dirlist_enable=NO).
+  directory (e.g. vsftpd with dirlist_enable=NO),
+- listing-and-writing-disabled: plain FTP where the account can change directories, but neither list them nor
+  upload files,
+- nlst-closing-connection: plain FTP that answers NLST with "421 Service closing control connection." and then
+  resets the connection, so that the next command fails with a connection error rather than end of file.
 """
 
+import socket
+import struct
 import sys
 import tempfile
 
@@ -20,10 +26,27 @@ class ForcedTLSHandler(TLS_FTPHandler):  # type: ignore
     tls_data_required = True
 
 
-# Handler and account permissions: all of them, or all but "l" (listing directories).
+class NlstClosingConnectionHandler(FTPHandler):  # type: ignore
+    def ftp_NLST(self, path: str) -> None:
+        self.respond("421 Service closing control connection.")
+        # Stop reading commands, so that the client's next one waits for a reply, and reset the connection a
+        # moment later: the client has read the 421 by then, and its wait ends with the reset, not with EOF.
+        self.del_channel()
+        self.ioloop.call_later(0.5, self._reset_connection, _errback=self.handle_error)
+
+    def _reset_connection(self) -> None:
+        # SO_LINGER with a zero timeout makes close() send RST instead of FIN.
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        self.close()
+
+
+# Handler and account permissions, as in pyftpdlib's DummyAuthorizer ("e": change directory, "l": list files,
+# "w": upload files, "elradfmwMT": all permissions).
 SERVERS: dict[str, tuple[type[FTPHandler], str]] = {
     "forced-tls": (ForcedTLSHandler, "elradfmwMT"),
     "listing-disabled": (FTPHandler, "eradfmwMT"),
+    "listing-and-writing-disabled": (FTPHandler, "e"),
+    "nlst-closing-connection": (NlstClosingConnectionHandler, "elradfmwMT"),
 }
 
 

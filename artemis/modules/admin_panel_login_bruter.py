@@ -43,7 +43,6 @@ def _get_login_page(
     _abort_if_rate_limited(response)
     # Retrying the original URL can repeat a 401 if Requests strips Authorization on the way.
     # Use Requests' own policy to avoid classifying redirects as same-origin or cross-origin ourselves.
-    # https://github.com/CERT-Polska/Artemis/pull/3859
     redirects = pairwise((*response.redirect_history, response.url))
     if any(session.should_strip_auth(old, new) for old, new in redirects):  # type: ignore[no-untyped-call]
         return None

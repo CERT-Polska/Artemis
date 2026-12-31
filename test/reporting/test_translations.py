@@ -42,7 +42,7 @@ class TranslationsTest(unittest.TestCase):
         )
 
     def test_polish_plural_forms_are_rendered(self) -> None:
-        environment = self._environment(Language.pl_PL)
+        environment = self._environment(Language("pl_PL"))
         template_path = (
             Path(__file__).parents[2] / "artemis/reporting/modules/cve_lookup/template_technology_cve_found.jinja2"
         )
@@ -59,7 +59,7 @@ class TranslationsTest(unittest.TestCase):
         self.assertIn("ma 5 znanych podatności CVE.", output)
 
     def test_missing_plural_translation_raises(self) -> None:
-        environment = self._environment(Language.pl_PL)
+        environment = self._environment(Language("pl_PL"))
         template = environment.from_string(
             "{% trans count=count %}missing item{% pluralize %}missing %(count)s items{% endtrans %}"
         )
@@ -69,13 +69,13 @@ class TranslationsTest(unittest.TestCase):
             template.render(count=2)
 
     def test_missing_singular_translation_raises(self) -> None:
-        environment = self._environment(Language.pl_PL)
+        environment = self._environment(Language("pl_PL"))
         template = environment.from_string("{% trans %}missing singular message{% endtrans %}")
         with self.assertRaises(TranslationNotFoundException):
             template.render()
 
     def test_english_plural_still_renders(self) -> None:
-        environment = self._environment(Language.en_US)
+        environment = self._environment(Language("en_US"))
         template = environment.from_string(
             "{% trans count=count %}has {{ count }} known CVE.{% pluralize %}has {{ count }} known CVEs.{% endtrans %}"
         )

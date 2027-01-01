@@ -24,7 +24,6 @@ from artemis.ssrf import ip_bad, ssrf_fence
 from artemis.task_utils import get_target_host
 from artemis.utils import check_output_log_on_error
 
-
 # fingerprintx reports these services under a separate name when they use TLS
 TLS_SERVICE_NAMES = ("https", "imaps", "ldaps", "pop3s", "smtps")
 

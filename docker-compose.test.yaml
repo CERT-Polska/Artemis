@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      secrets:
+        - github_api_key
     entrypoint: ""
     env_file: env.test
     command: python -m unittest discover test.e2e
@@ -19,6 +21,8 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      secrets:
+        - github_api_key
     entrypoint: ""
     command: bash -c "alembic upgrade head && unittest-parallel -j 4 -t . -s test.modules && unittest-parallel -j 4 -t . -s test.reporting && unittest-parallel -j 4 -t . -s test.unit"
     environment:
@@ -67,6 +71,8 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      secrets:
+        - github_api_key
     entrypoint: ""
     command: uvicorn artemis.db_proxy:karton --host 0.0.0.0
     depends_on:
@@ -481,3 +487,7 @@ networks:
   # matches docker-compose.yaml, so the merge in the e2e tests (scripts/test-e2e) is trivial.
   backend:
     internal: true
+
+secrets:
+  github_api_key:
+    environment: GITHUB_API_KEY

@@ -3,6 +3,8 @@ x-artemis-build:
   build:
      context: .
      dockerfile: docker/Dockerfile
+     secrets:
+       - github_api_key
 
 # This file is only ever merged on top of the other two (scripts/test-e2e runs
 # -f docker-compose.test.yaml -f docker-compose.yaml -f docker-compose.test-e2e.yaml),

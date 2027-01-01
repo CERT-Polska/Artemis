@@ -13,4 +13,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
       - name: run tests
+        env:
+          # Passed to the image build as a BuildKit secret for the GitHub API cache warmup.
+          GITHUB_API_KEY: ${{ github.token }}
         run: ./scripts/test_long_running

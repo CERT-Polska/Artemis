@@ -62,9 +62,13 @@ def install_govulncheck(directory: Path) -> Path:
 
 def extract_elf_files(destination: Path) -> None:
     """Builds the image and saves every ELF file in it to destination, under its path in the image."""
+    # Optional, used by the GitHub API cache warmup in the Dockerfile. Only the name of the variable is passed here, so
+    # that the key isn't visible in the process list.
+    secret = ["--secret", "id=github_api_key,env=GITHUB_API_KEY"] if os.environ.get("GITHUB_API_KEY") else []
     # --pull: a cached old base image (local runs, self-hosted runners) would hide standard library vulnerabilities.
     subprocess.run(
-        ["docker", "build", "--pull", "-f", REPO_ROOT / "docker" / "Dockerfile", "-t", IMAGE, REPO_ROOT], check=True
+        ["docker", "build", "--pull", *secret, "-f", REPO_ROOT / "docker" / "Dockerfile", "-t", IMAGE, REPO_ROOT],
+        check=True,
     )
     container = subprocess.run(["docker", "create", IMAGE], check=True, capture_output=True, text=True).stdout.strip()
     try:

@@ -24,6 +24,9 @@ from artemis.ssrf import ip_bad, ssrf_fence
 from artemis.task_utils import get_target_host
 from artemis.utils import check_output_log_on_error
 
+# fingerprintx reports these services under a separate name when they use TLS
+TLS_SERVICE_NAMES = ("https", "imaps", "ldaps", "pop3s", "smtps")
+
 
 def load_ports(file_name: str) -> Set[int]:
     with open(os.path.join(os.path.dirname(__file__), "data", file_name), encoding="utf-8") as f:
@@ -301,8 +304,8 @@ class PortScanner(ArtemisBase):
                     ssl = data["tls"]
                     service = data["protocol"]
                     version = data.get("version", None) or data.get("metadata", {}).get("fingerprint", None) or "N/A"
-                    if ssl:
-                        service = service.rstrip("s")
+                    if ssl and service in TLS_SERVICE_NAMES:
+                        service = service.removesuffix("s")
 
                     if ip not in result:
                         result[ip] = {}

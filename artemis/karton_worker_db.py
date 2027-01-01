@@ -12,7 +12,9 @@ class KartonWorkerDB:
 
     def analysis_stopped(self, analysis_id: str) -> bool:
         with self._db.session() as session:
-            return bool(session.query(Analysis.stopped).filter(Analysis.id == analysis_id).scalar())
+            row = session.query(Analysis.stopped).filter(Analysis.id == analysis_id).one_or_none()
+            # A deleted analysis (POST /api/stop-and-delete-analysis) counts as stopped.
+            return row is None or bool(row.stopped)
 
     def analysis_target(self, analysis_id: str) -> str | None:
         with self._db.session() as session:

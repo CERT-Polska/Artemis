@@ -14,7 +14,7 @@ import sys
 import time
 import traceback
 import urllib.parse
-from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, TypeVar
 
 import timeout_decorator
 from karton.core import Karton, Task
@@ -59,6 +59,7 @@ from artemis.widely_used_ip_ranges import is_widely_used_ip
 
 REDIS = Redis.from_url(Config.Data.REDIS_CONN_STR)
 PUBLIC_SUFFIX_LIST = PublicSuffixList()
+QUEUE_READ_PAGE_SIZE = 1000
 
 setup_retrying_resolver()
 
@@ -461,9 +462,28 @@ class ArtemisBase(Karton):
                 self.log.debug(f"[taking tasks] Taking tasks from queue {queue} from task {original_queue_position}")
                 if self.lock_target:
                     REDIS.set(f"queue_id-{self.identity}", i)
-                for i_from_queue_position, item in enumerate(
-                    self.backend.redis.lrange(queue, original_queue_position, -1)  # type: ignore
-                ):
+                removed_from_queue = 0
+
+                def _iter_queue_items(queue_name: str, start: int) -> Iterator[Any]:
+                    page_start = start
+                    seen_items: set[Any] = set()
+                    while True:
+                        page = self.backend.redis.lrange(  # type: ignore
+                            queue_name, page_start, page_start + QUEUE_READ_PAGE_SIZE - 1
+                        )
+                        if not page:
+                            break
+                        removed_before_next_page = removed_from_queue
+                        for page_item in page:
+                            if page_item in seen_items:
+                                continue
+                            seen_items.add(page_item)
+                            yield page_item
+                        if len(page) < QUEUE_READ_PAGE_SIZE:
+                            break
+                        page_start += len(page) - (removed_from_queue - removed_before_next_page)
+
+                for i_from_queue_position, item in enumerate(_iter_queue_items(queue, original_queue_position)):
                     i = i_from_queue_position + original_queue_position
 
                     if self.lock_target:
@@ -472,7 +492,8 @@ class ArtemisBase(Karton):
                     task = self.backend.get_task(item)
 
                     if task is None:
-                        self.backend.redis.lrem(queue, 1, item)  # type: ignore
+                        if self.backend.redis.lrem(queue, 1, item):  # type: ignore
+                            removed_from_queue += 1
                         continue
 
                     task_batch_group_key = self.get_batch_group_key(task)
@@ -511,6 +532,7 @@ class ArtemisBase(Karton):
                                     num_tasks,
                                 )
                                 dequeue_task(self.backend, queue, task)  # type: ignore[arg-type]
+                                removed_from_queue += 1
                                 if len(tasks) >= num_tasks:
                                     break
                         except (TimeoutError, FailedToAcquireLockException):
@@ -527,6 +549,7 @@ class ArtemisBase(Karton):
                         if len(tasks) == 1:
                             selected_batch_group_key = task_batch_group_key
                         dequeue_task(self.backend, queue, task)  # type: ignore[arg-type]
+                        removed_from_queue += 1
                         if len(tasks) >= num_tasks:
                             break
                 if len(tasks) > 0:

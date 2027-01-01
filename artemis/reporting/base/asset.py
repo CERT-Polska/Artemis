@@ -54,7 +54,7 @@ class Asset:
         if "://" in self.name:
             data = urllib.parse.urlparse(self.name)
             host = data.hostname
-        elif ":" in self.name:
+        elif ":" in self.name and self.asset_type != AssetType.IP:
             host = self.name.split(":")[0]
         else:
             host = self.name

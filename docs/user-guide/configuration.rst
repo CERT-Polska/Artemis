@@ -2,7 +2,7 @@ Configuration options
 =====================
 
 Artemis can be configured by setting the following variables in the ``.env`` file (in the form of ``VARIABLE_NAME=VARIABLE_VALUE``
-directives, e.g. ``SCANNING_PACKETS_PER_SECOND=5``):
+directives, e.g. ``REQUESTS_PER_SECOND=1``):
 
 .. include:: config-docs.inc
 
@@ -63,6 +63,10 @@ There may be multiple entries in a blocklist file, each with syntax described ab
 
 Advanced: Karton configuration
 -------------------------------
+
+Karton reads its ``KARTON_*`` settings from ``.env``. When updating an existing installation, copy
+the Karton entries from ``env.example`` into your existing ``.env`` and carry over any custom
+values from your Karton INI file. For example, ``[redis]`` ``host`` becomes ``KARTON_REDIS_HOST``.
 
 Artemis is based on the Karton framework (https://github.com/CERT-Polska/karton). Please refer to the
 `Karton documentation <https://karton-core.readthedocs.io/en/latest/getting_started.html#configuration>`_ for more information.

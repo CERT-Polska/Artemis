@@ -108,7 +108,9 @@ class WordpressPluginsReporter(Reporter):
             if "redirect_url" in task_result["result"]:
                 additional_data["redirect_url"] = task_result["result"]["redirect_url"]
 
-            additional_data["cves"] = sorted(additional_data["cves"], key=lambda item: item["cvss"], reverse=True)
+            additional_data["cves"] = sorted(
+                additional_data["cves"], key=lambda item: item.get("cvss") or 0, reverse=True
+            )
 
             max_cves = 8
             if len(additional_data["cves"]) > max_cves:

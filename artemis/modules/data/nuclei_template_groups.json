@@ -2,7 +2,7 @@
     "dast/vulnerabilities/xss/reflected-xss.yaml": "reflected-xss",
     "http/vulnerabilities/generic/xss-fuzz.yaml": "reflected-xss",
     "http/vulnerabilities/generic/top-xss-params.yaml": "reflected-xss",
-    "http/vulnerabilities/generic/basic-xss-prober.yaml": "reflected-xss",
+    "http/vulnerabilities/generic/xss-uri-reflected.yaml": "reflected-xss",
     "http/vulnerabilities/generic/error-based-sql-injection.yaml": "sql-injection",
     "dast/vulnerabilities/sqli/sqli-error-based.yaml": "sql-injection",
     "http/exposures/configs/codeigniter-env.yaml": "env-file",

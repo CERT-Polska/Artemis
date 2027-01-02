@@ -8,7 +8,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable, List, Optional, Set
 
-import idna
 import yaml
 from karton.core import Task
 from karton.core.task import TaskPriority
@@ -17,11 +16,10 @@ from publicsuffixlist import PublicSuffixList
 from artemis import load_risk_class, scanned_assets_api
 from artemis.binds import TaskStatus, TaskType
 from artemis.config import Config
-from artemis.db import DB
-from artemis.domains import is_domain, is_subdomain
+from artemis.domains import is_domain, is_subdomain, to_ascii_domain
 from artemis.module_base import ArtemisBase
 from artemis.resolvers import ResolutionException, lookup
-from artemis.task_utils import get_ip_range, has_ip_range
+from artemis.task_utils import has_ip_range, is_in_ip_range
 from artemis.utils import check_output_log_on_error
 
 PUBLIC_SUFFIX_LIST = PublicSuffixList()
@@ -44,8 +42,8 @@ class SubdomainEnumeration(ArtemisBase):
     ]
     lock_target = False
 
-    def __init__(self, db: Optional[DB] = None, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
-        super().__init__(db, *args, **kwargs)
+    def __init__(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(*args, **kwargs)
 
         self._ensure_subfinder_provider_config()
 
@@ -180,7 +178,7 @@ class SubdomainEnumeration(ArtemisBase):
             "gau",
             ["--subs"] + Config.Modules.SubdomainEnumeration.GAU_ADDITIONAL_OPTIONS,
             domain,
-            input=idna.encode(domain, uts46=True, transitional=False),
+            input=to_ascii_domain(domain).encode("ascii"),
         )
 
     def _collect_wildcard_ips(self, domain: str, num_samples: int) -> Set[str]:
@@ -230,6 +228,18 @@ class SubdomainEnumeration(ArtemisBase):
         return subdomains
 
     def _filter_wildcard_subdomains(self, wildcard_ips: Set[str], subdomains: Set[str], parent_domain: str) -> Set[str]:
+        if not wildcard_ips:
+            # No wildcard DNS configuration for this domain, so there are no wildcard IPs to filter
+            # against. Subdomains without an A record (NXDOMAIN, NoAnswer, a dangling CNAME) are
+            # meaningful here: they are what the dangling DNS detector looks for, so they must reach
+            # the DOMAIN_THAT_MAY_NOT_EXIST tasks instead of being dropped.
+            self.log.info(
+                "No wildcard DNS detected for %s, keeping all %d subdomains",
+                parent_domain,
+                len(subdomains),
+            )
+            return set(subdomains)
+
         kept: set[str] = set()
         for subdomain in subdomains:
             try:
@@ -237,7 +247,7 @@ class SubdomainEnumeration(ArtemisBase):
             except ResolutionException:
                 self.log.info("Subdomain %s no longer resolves, filtering out", subdomain)
                 continue
-            if candidate_ips - wildcard_ips:
+            if not candidate_ips or candidate_ips - wildcard_ips:
                 kept.add(subdomain)
             else:
                 self.log.info("Subdomain %s resolves only to wildcard IPs, filtering out", subdomain)
@@ -319,7 +329,7 @@ class SubdomainEnumeration(ArtemisBase):
                 self.save_task_result(task=current_task, status=TaskStatus.ERROR, status_reason=message)
                 return
 
-        encoded_domain = idna.encode(domain, uts46=True, transitional=False).decode("utf-8")
+        encoded_domain = to_ascii_domain(domain)
 
         if self.redis.get(f"subdomain-enumeration-done-{encoded_domain}-{current_task.root_uid}"):
             self.log.info(
@@ -363,7 +373,7 @@ class SubdomainEnumeration(ArtemisBase):
 
         with self.redis.pipeline() as pipe:
             for subdomain in valid_subdomains:
-                encoded_subdomain = idna.encode(subdomain, uts46=True, transitional=False).decode("utf-8")
+                encoded_subdomain = to_ascii_domain(subdomain)
                 pipe.setex(
                     f"subdomain-enumeration-done-{encoded_subdomain}-{current_task.root_uid}",
                     Config.Miscellaneous.SUBDOMAIN_ENUMERATION_TTL_DAYS * 24 * 60 * 60,
@@ -378,8 +388,7 @@ class SubdomainEnumeration(ArtemisBase):
                 # If the initial source of the scanning was an IP or an IP range, only scan the subdomains
                 # that point to the original IP.
                 if has_ip_range(current_task):
-                    ip_range = get_ip_range(current_task)
-                    matches = [ip in ip_range for ip in lookup(subdomain)]
+                    matches = [is_in_ip_range(current_task, ip) for ip in lookup(subdomain)]
                     if not (len(matches) and all(matches)):
                         continue
 

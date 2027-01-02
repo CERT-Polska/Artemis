@@ -20,7 +20,7 @@ def create_tasks(
     requests_per_second_override: Optional[float] = None,
     module_runtime_configurations: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> List[str]:
-    """Create tasks for given URIs and return their IDs."""
+    """Create tasks for given URIs and return their analysis IDs."""
     task_ids = []
     for uri in {uri.lower() for uri in uris}:
         task = Task({"type": TaskType.NEW})
@@ -43,6 +43,6 @@ def create_tasks(
         db.create_analysis(task)
         db.save_tag(tag)
         producer.send_task(task)
-        task_ids.append(task.uid)
+        task_ids.append(task.root_uid)
 
     return task_ids

@@ -28,7 +28,7 @@ class SSHBadKeysReporter(Reporter):
         return [
             Report(
                 top_level_target=get_top_level_target(task_result),
-                target=f"ssh://{task_result['payload']['host']}/",
+                target=f"ssh://{task_result['payload']['host']}:{task_result['payload']['port']}/",
                 report_type=SSHBadKeysReporter.SSH_KNOWN_BAD_KEY,
                 additional_data={
                     "bad_keys": [bk.model_dump() for bk in data.bad_keys],

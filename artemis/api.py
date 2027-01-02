@@ -77,7 +77,7 @@ class ReportGenerationTaskModel(BaseModel):
 @router.post("/add", dependencies=[Depends(verify_api_token)])
 def add(
     targets: list[str],
-    tag: Optional[str] = Body(default=None),
+    tag: Optional[str] = Body(default=None, pattern=TAG_WITHOUT_PATH_SEPARATORS),
     disabled_modules: Optional[list[str]] = Body(default=None),
     enabled_modules: Optional[list[str]] = Body(default=None),
     requests_per_second_override: Optional[float] = Body(default=None),
@@ -96,15 +96,16 @@ def add(
 
     for task in targets:
         if not Classifier.is_supported(task):
-            return {"error": f"Invalid task: {task}"}
+            raise HTTPException(status_code=400, detail=f"Invalid task: {task}")
 
     identities_that_can_be_disabled = set([bind.identity for bind in get_binds_that_can_be_disabled()])
 
-    if enabled_modules:
-        if len(set(enabled_modules) - identities_that_can_be_disabled) > 0:
+    for field, modules in (("enabled_modules", enabled_modules), ("disabled_modules", disabled_modules)):
+        invalid = set(modules or []) - identities_that_can_be_disabled
+        if invalid:
             raise HTTPException(
                 status_code=400,
-                detail=f"The following modules from enabled_modules either don't exist or must always be enabled: {','.join(set(enabled_modules) - identities_that_can_be_disabled)}",
+                detail=f"The following modules from {field} either don't exist or must always be enabled: {','.join(invalid)}",
             )
 
     if enabled_modules:
@@ -225,8 +226,13 @@ def stop_and_delete_analysis(analysis_id: str) -> Dict[str, bool]:
 
 
 @router.post("/archive-tag", dependencies=[Depends(verify_api_token)])
-def archive_tag(tag: str = Query(pattern=TAG_WITHOUT_PATH_SEPARATORS)) -> Dict[str, bool]:
-    db.create_tag_archive_request(tag)
+def archive_tag(
+    tag: str = Query(pattern=TAG_WITHOUT_PATH_SEPARATORS), time_to: datetime.datetime | None = None
+) -> Dict[str, bool]:
+    """Archive eligible results created strictly before the optional timestamp."""
+    if time_to is not None and time_to.tzinfo is not None:
+        time_to = time_to.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    db.create_tag_archive_request(tag, time_to)
     return {"ok": True}
 
 

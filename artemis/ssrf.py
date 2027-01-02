@@ -71,8 +71,15 @@ def ssrf_fence() -> Iterator[None]:
     if not Config.SSRF.SSRF_PROTECTION_ENABLED:
         yield
         return
+    previous = getattr(_fence, "on", False)
     _fence.on = True
     try:
         yield
     finally:
-        _fence.on = False
+        _fence.on = previous
+
+
+def resolve_for_connection(host: str, port: int) -> str:
+    with ssrf_fence():
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return str(infos[0][4][0])

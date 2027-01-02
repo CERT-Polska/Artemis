@@ -7,7 +7,7 @@ import paramiko
 from karton.core import Task
 from pydantic import BaseModel
 
-from artemis import load_risk_class
+from artemis import load_risk_class, password_utils
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
 from artemis.ip_utils import is_ip_address
@@ -58,7 +58,8 @@ class SSHBruter(ArtemisBase):
         port = current_task.get_payload("port")
 
         result = SSHBruterResult()
-        for username, password in BRUTE_CREDENTIALS:
+
+        for username, password in password_utils.get_service_credentials(current_task, BRUTE_CREDENTIALS):
             client = paramiko.client.SSHClient()
             try:
                 client.set_missing_host_key_policy(paramiko.AutoAddPolicy())

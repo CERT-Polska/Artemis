@@ -5,6 +5,8 @@ updates:
     directory: "/docker/"
     schedule:
       interval: "daily"
+      time: "09:00"
+      timezone: "Europe/Warsaw"
     ignore:
       - dependency-name: "python"
         versions: ["4.x"]  # Stick to Python 3.x
@@ -16,6 +18,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+      time: "09:00"
+      timezone: "Europe/Warsaw"
     exclude-paths:
       - "docker-compose.test*.yaml"
     cooldown:
@@ -26,6 +30,8 @@ updates:
     directory: "/docker/"
     schedule:
       interval: "daily"
+      time: "09:00"
+      timezone: "Europe/Warsaw"
     cooldown:
       default-days: 3
 
@@ -35,14 +41,20 @@ updates:
     directory: "/artemis/modules/utils/wappalyzer/"
     schedule:
       interval: "daily"
+      time: "09:00"
+      timezone: "Europe/Warsaw"
     cooldown:
       default-days: 3
 
   # Python packages in root
   - package-ecosystem: "pip"
     directory: "/"
+    exclude-paths:
+      - "docs/**"
     schedule:
       interval: "daily"
+      time: "09:00"
+      timezone: "Europe/Warsaw"
     open-pull-requests-limit: 10
     allow:
       - dependency-name: "*"  # Allow all packages from requirements.txt
@@ -60,6 +72,8 @@ updates:
     directory: "/docs/"
     schedule:
       interval: "daily"
+      time: "09:00"
+      timezone: "Europe/Warsaw"
     open-pull-requests-limit: 10
     allow:
       - dependency-name: "*"  # Allow all packages from requirements.txt
@@ -78,6 +92,8 @@ updates:
     directory: "/utils/slow_pusher/"
     schedule:
       interval: "weekly"
+      time: "09:00"
+      timezone: "Europe/Warsaw"
     cooldown:
       default-days: 3
     groups:
@@ -97,6 +113,8 @@ updates:
       - "/test/data/redirect_reflect_app/"
     schedule:
       interval: "weekly"
+      time: "09:00"
+      timezone: "Europe/Warsaw"
     cooldown:
       default-days: 3
     groups:
@@ -110,6 +128,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+      time: "09:00"
+      timezone: "Europe/Warsaw"
     cooldown:
       default-days: 3
     groups:
@@ -124,5 +144,7 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+      time: "09:00"
+      timezone: "Europe/Warsaw"
     cooldown:
       default-days: 3

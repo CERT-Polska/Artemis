@@ -62,6 +62,7 @@ class HTTPResponse:
     is_redirect: bool
     url: str
     headers: Dict[str, str]
+    redirect_history: tuple[str, ...] = ()
 
     def json(self) -> Any:
         return json.loads(self.content)
@@ -75,10 +76,18 @@ class HTTPResponse:
         # Computed once per response and cached: callers read .content several times
         # and re-decoding the content bytes on each access is pure waste.
         if self.encoding and self.encoding != "binary":
-            return self.content_bytes.decode(self.encoding, errors="ignore")
-        else:
-            encoding = chardet.detect(self.content_bytes)["encoding"] or "utf-8"
+            try:
+                return self.content_bytes.decode(self.encoding, errors="ignore")
+            except (LookupError, ValueError):
+                # ValueError is for names such as "undefined" or "idna", which are Python codecs that
+                # raise UnicodeError here, and for names with a NUL character.
+                pass
+
+        encoding = chardet.detect(self.content_bytes).get("encoding") or "utf-8"
+        try:
             return self.content_bytes.decode(encoding, errors="ignore")
+        except LookupError:
+            return self.content_bytes.decode("utf-8", errors="ignore")
 
 
 def _skip_redirect_body(response: requests.Response, *args: Any, **kwargs: Any) -> requests.Response:
@@ -109,6 +118,7 @@ def request(
     timeout: Optional[float] = None,
     *,
     logger: Optional[logging.Logger] = None,
+    json_body: Optional[Any] = None,
     **kwargs: Any,
 ) -> HTTPResponse:
     if "RUNNING_TESTS" in os.environ:
@@ -158,6 +168,7 @@ def request(
                     url,
                     allow_redirects=allow_redirects,
                     data=data,
+                    json=json_body,
                     cookies=cookies,
                     verify=False,
                     stream=True,
@@ -192,6 +203,7 @@ def request(
                 is_redirect=bool(response.history),
                 url=response.url,
                 headers=response.headers,
+                redirect_history=tuple(hop.url for hop in response.history),
             )
         except Exception as e:
             if logger is not None:

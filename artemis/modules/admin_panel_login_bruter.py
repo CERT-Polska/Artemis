@@ -1,9 +1,10 @@
 import base64
 import binascii
-import itertools
+import logging
 import os
 import random
 import urllib.parse
+from itertools import pairwise
 from typing import IO, Any, List, Optional, Tuple
 
 import requests
@@ -16,7 +17,7 @@ from artemis import http_requests, load_risk_class, scanned_assets_api
 from artemis.binds import Service, TaskStatus, TaskType
 from artemis.config import Config
 from artemis.module_base import ArtemisBase
-from artemis.password_utils import get_passwords
+from artemis.password_utils import get_passwords, username_passwords
 from artemis.task_utils import get_target_url
 
 
@@ -29,6 +30,23 @@ class RateLimitedError(Exception):
 def _abort_if_rate_limited(response: Any) -> None:
     if response is not None and response.status_code == 429:
         raise RateLimitedError()
+
+
+def _get_login_page(
+    url: str, logger: logging.Logger, session: requests.Session
+) -> Optional[http_requests.HTTPResponse]:
+    try:
+        response = http_requests.get(url, session=session, logger=logger)
+    except requests.RequestException as e:
+        logger.error(f"Error checking URL {url}: {e}")
+        return None
+    _abort_if_rate_limited(response)
+    # Retrying the original URL can repeat a 401 if Requests strips Authorization on the way.
+    # Use Requests' own policy to avoid classifying redirects as same-origin or cross-origin ourselves.
+    redirects = pairwise((*response.redirect_history, response.url))
+    if any(session.should_strip_auth(old, new) for old, new in redirects):  # type: ignore[no-untyped-call]
+        return None
+    return response
 
 
 COMMON_USERNAMES: List[str] = ["admin"]
@@ -120,17 +138,9 @@ class AdminPanelLoginBruter(ArtemisBase):
         return response.headers.get("WWW-Authenticate", "").lower().startswith("basic")
 
     def _is_login_path(self, url: str) -> bool:
-        try:
-            response = http_requests.get(url, logger=self.log)
-            if not response:
-                return False
-            _abort_if_rate_limited(response)
-            if response.status_code == 200:
-                return True
-            return self._is_basic_auth_challenge(response)
-        except requests.RequestException as e:
-            self.log.debug(f"Error checking URL {url}: {e}")
-            return False
+        with requests.Session() as session:
+            response = _get_login_page(url, self.log, session)
+        return response is not None and (response.status_code == 200 or self._is_basic_auth_challenge(response))
 
     def _try_json_login(
         self, session: requests.Session, login_url: str, username: str, password: str
@@ -147,11 +157,8 @@ class AdminPanelLoginBruter(ArtemisBase):
         for payload in payloads:
             try:
                 post_response = self.throttle_request(
-                    lambda: session.post(
-                        login_url,
-                        json=payload,
-                        timeout=Config.Limits.REQUEST_TIMEOUT_SECONDS,
-                        verify=False,
+                    lambda: http_requests.request(
+                        "post", login_url, session=session, json_body=payload, logger=self.log
                     )
                 )
                 if post_response is None:
@@ -303,15 +310,14 @@ class AdminPanelLoginBruter(ArtemisBase):
         login_mechanism_found = False
 
         try:
-            response = self.throttle_request(
-                lambda: http_requests.request("get", login_url, session=session, logger=self.log)
-            )
-            _abort_if_rate_limited(response)
+            response = self.throttle_request(lambda: _get_login_page(login_url, self.log, session))
+            if response is None:
+                return False, None
             if self._is_basic_auth_challenge(response):
                 if detected_logins is not None:
                     detected_logins.add((login_url, "http_basic_auth"))
                 return self._try_basic_auth(session, login_url, username, password)
-            if not response or response.status_code != 200:
+            if response.status_code != 200:
                 # GET failed — the path may still be a JSON-only API endpoint;
                 # attempt JSON login before giving up.
                 return self._try_json_login(session, login_url, username, password)
@@ -320,9 +326,15 @@ class AdminPanelLoginBruter(ArtemisBase):
             soup = BeautifulSoup(response.text, "html.parser")
             forms = soup.find_all("form")
 
+            # Form actions are relative to the page containing the form, which isn't login_url after a redirect
+            # (e.g. /admin -> /panel/login.php). The fragment is dropped, as requests carries it over.
+            page_url = login_url
+            if urllib.parse.urlsplit(response.url).hostname == urllib.parse.urlsplit(login_url).hostname:
+                page_url = urllib.parse.urldefrag(response.url).url
+
             for form in forms:
                 action = form.get("action")
-                form_url = urllib.parse.urljoin(login_url, action) if action else login_url
+                form_url = urllib.parse.urljoin(page_url, action) if action else page_url
                 inputs = form.find_all("input")
 
                 form_data = {}
@@ -453,15 +465,23 @@ class AdminPanelLoginBruter(ArtemisBase):
         Returns (results, rate_limited); rate_limited is True if the target responded
         with HTTP 429 and the scan was aborted before completing.
         """
-        results: List[AdminPanelLoginBruterResult] = []
+        results: dict[tuple[str, str, str], AdminPanelLoginBruterResult] = {}
         credential_pairs = set()
         rate_limited = False
+
         try:
             for path in login_paths:
                 self.log.info("Checking login path: %s", path)
+                login_url = urllib.parse.urljoin(base_url, path)
+                usernames = scanned_assets_api.get_assets(task.priority, "get_usernames", login_url)
                 num_rechecked_credentials = 0
-                credentials = list(itertools.product(COMMON_USERNAMES, get_passwords(task)))
-                credentials += COMMON_CREDENTIAL_PAIRS
+                passwords = get_passwords(task)
+                credentials = [
+                    (username, password)
+                    for username in set(COMMON_USERNAMES + usernames)
+                    for password in passwords + username_passwords(username)
+                ]
+                credentials = list(dict.fromkeys(credentials + COMMON_CREDENTIAL_PAIRS))
                 random.shuffle(credentials)
                 for username, password in credentials:
                     login_mechanism_found, result = self.brute_force_login_path(
@@ -499,7 +519,13 @@ class AdminPanelLoginBruter(ArtemisBase):
                                 break
 
                         if rechecked:
-                            results.append(result)
+                            # Different discovery paths can submit to the same login form.
+                            key = (result.url, result.username, result.password)
+                            if key in results:
+                                existing = results[key]
+                                existing.indicators = list(dict.fromkeys(existing.indicators + result.indicators))
+                            else:
+                                results[key] = result
                             credential_pairs.add((username, password))
                             self.log.info("rechecked - works!")
                         else:
@@ -514,9 +540,9 @@ class AdminPanelLoginBruter(ArtemisBase):
         if len(credential_pairs) > 1:
             # More than one successful working credential pair is most probably a FP. We do
             # accept working credentials on different paths though.
-            results = []
+            results.clear()
 
-        return results, rate_limited
+        return list(results.values()), rate_limited
 
     def run(self, current_task: Task) -> None:
         url = get_target_url(current_task)

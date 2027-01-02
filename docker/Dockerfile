@@ -62,13 +62,16 @@ COPY "static/" "static/"
 COPY "templates/" "templates/"
 COPY "docker/wait-for-dependencies.sh" "/wait-for-dependencies.sh"
 
+# Fail the build when a Nuclei template path configured in Config is missing from the template tree fetched
+# above (nuclei -update-templates). Otherwise an upstream rename only shows up as an error line in the logs
+# of a scan that runs the rest of the chunk and exits successfully.
+RUN DB_CONN_STR=unused POSTGRES_CONN_STR=unused REDIS_CONN_STR=unused python3 -m artemis.nuclei_template_paths
+
 # Warmup the cache. Note that this is done in Docker image build step,
 # so that the cache is shared across multiple instances running the same image.
 # Warmup implements retry logic and if fetch for any domain fails,
 # the whole build also fails.
 RUN DB_CONN_STR=unused POSTGRES_CONN_STR=unused REDIS_CONN_STR=unused python3 -m artemis.fallback_api_cache
-
-COPY docker/karton.ini /etc/karton/karton.ini
 
 ENTRYPOINT ["/wait-for-dependencies.sh"]
 CMD ["bash", "-c", "alembic upgrade head && uvicorn artemis.main:app --host 0.0.0.0 --port 5000"]

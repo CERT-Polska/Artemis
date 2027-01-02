@@ -30,7 +30,8 @@ class Config:
     class SSRF:
         SSRF_PROTECTION_ENABLED: Annotated[
             bool,
-            "Whether to block HTTP requests and Nuclei scans targeting local or private networks (SSRF protection). "
+            "Whether to block HTTP requests, Nuclei scans, and port scans targeting local or private networks "
+            "(SSRF protection). "
             "Set to False only when scanning local networks intentionally.",
         ] = get_config("SSRF_PROTECTION_ENABLED", default=True, cast=bool)
         SSRF_ADDITIONAL_BLOCKED_NETWORKS: Annotated[
@@ -46,7 +47,7 @@ class Config:
         HEALTH_MIN_AVAILABLE_MEMORY_PERCENT: Annotated[
             float,
             "Minimum available host RAM percentage (0-100) required by the health endpoint; ignores cgroup limits.",
-        ] = get_config("HEALTH_MIN_AVAILABLE_MEMORY_PERCENT", default=20.0, cast=float)
+        ] = get_config("HEALTH_MIN_AVAILABLE_MEMORY_PERCENT", default=10.0, cast=float)
         HEALTH_MIN_FREE_DISK_PERCENT: Annotated[
             float, "Minimum free space percentage (0-100) on the filesystem containing HEALTH_DISK_PATH."
         ] = get_config("HEALTH_MIN_FREE_DISK_PERCENT", default=15.0, cast=float)
@@ -55,9 +56,12 @@ class Config:
         ] = get_config("HEALTH_MAX_TASK_INACTIVITY_SECONDS", default=6 * 60 * 60, cast=int)
 
     class Data:
-        POSTGRES_CONN_STR: Annotated[str, "Connection string to the PostgreSQL database."] = get_config(
-            "POSTGRES_CONN_STR"
-        )
+        POSTGRES_CONN_STR: Annotated[
+            str,
+            "PostgreSQL connection string. Docker Compose currently requires PostgreSQL on the internal "
+            "``backend`` network. The Karton database proxy is isolated from the internet by design, "
+            "so external PostgreSQL servers are unsupported.",
+        ] = get_config("POSTGRES_CONN_STR")
         REDIS_CONN_STR: Annotated[str, "Connection string to Redis."] = get_config("REDIS_CONN_STR")
 
         SAVE_LOGS_IN_DATABASE: Annotated[
@@ -74,17 +78,18 @@ class Config:
         ] = get_config("DB_CONN_STR")
 
         class Autoarchiver:
+            AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING: Annotated[
+                bool,
+                "Permanently delete task results selected by age or tag without writing an archive.",
+            ] = get_config("AUTOARCHIVER_DELETE_INSTEAD_OF_ARCHIVING", default=False, cast=bool)
             AUTOARCHIVER_INTERVAL_SECONDS: Annotated[
                 int, "How frequently the archive process is triggered (in seconds)"
-            ] = get_config("AUTOARCHIVER_INTERVAL_SECONDS", default=3600, cast=int)
-            AUTOARCHIVER_TAG_ARCHIVE_MIN_AGE_SECONDS: Annotated[
-                int, "What should be the minimum age of a tag archive request to be handled."
-            ] = get_config("AUTOARCHIVER_TAG_ARCHIVE_MIN_AGE_SECONDS", default=0, cast=int)
+            ] = get_config("AUTOARCHIVER_INTERVAL_SECONDS", default=600, cast=int)
             AUTOARCHIVER_MIN_AGE_SECONDS_INTERESTING: Annotated[
                 int,
                 "How old the task results need to be to be archived (in seconds) for tasks that have status=INTERESTING",
             ] = get_config(
-                "AUTOARCHIVER_MIN_AGE_SECONDS_INTERESTING", default=365 * 24 * 60 * 60, cast=int
+                "AUTOARCHIVER_MIN_AGE_SECONDS_INTERESTING", default=180 * 24 * 60 * 60, cast=int
             )  # 180 days
             AUTOARCHIVER_MIN_AGE_SECONDS_NOT_INTERESTING: Annotated[
                 int,
@@ -298,10 +303,6 @@ class Config:
             "Password used to log in to the Artemis web interface.",
         ] = get_config("FRONTEND_PASSWORD", default="")
 
-        REMOVE_LOGS_AFTER_DAYS: Annotated[int, "After what number of days the logs in karton-logs are removed."] = (
-            get_config("REMOVE_LOGS_AFTER_DAYS", default=30)
-        )
-
         STOP_SCANNING_MODULES_IF_FREE_DISK_SPACE_LOWER_THAN_MB: Annotated[
             int,
             "If free disk space on / becomes lower than this value, scanning will stop so that we don't end up being unable to save the results.",
@@ -338,6 +339,13 @@ class Config:
             "LOGGING_FORMAT_STRING",
             default="%(processName)s | [%(levelname)s] - [%(asctime)s] %(filename)s - in %(funcName)s() (line %(lineno)d): [%(run_hash)s] %(message)s",
         )
+
+        CUSTOM_WIDELY_USED_HOSTS: Annotated[
+            List[str],
+            "Additional hosts (comma-separated) that are used by multiple domains. For these hosts, if "
+            "LOCK_SCANNED_TARGETS is enabled, instead of ip-based blocking we will use private suffix-based blocking, "
+            "so that many tasks won't wait for a single CDN IP to be free, but rather limit the scanning of a given domain.",
+        ] = get_config("CUSTOM_WIDELY_USED_HOSTS", default="", cast=decouple.Csv(str))
 
         PASSWORD_BRUTER_ADDITIONAL_PASSWORDS: Annotated[
             List[str], "Additional passwords (besides the top10 ones) to be used in brute forcing."
@@ -407,7 +415,7 @@ class Config:
         MAX_URLS_TO_SCAN: Annotated[
             int,
             "Maximum number of URLs to scan per target for modules that crawl like lfi_detector, Nuclei, sq_injection_detector, etc.",
-        ] = get_config("MAX_URLS_TO_SCAN", default=15, cast=int)
+        ] = get_config("MAX_URLS_TO_SCAN", default=25, cast=int)
 
         CLEANUP_RAISE_ERROR_ON_NON_UNFINISHED_ANALYSES: Annotated[
             bool, "Raise error in case cleanup task did not found unfinished analyses."
@@ -662,10 +670,9 @@ class Config:
                         # We have a separate module checking for a larger number of directory indexes.
                         "http/exposures/configs/configuration-listing.yaml",
                         "http/misconfiguration/sound4-directory-listing.yaml",
-                        # The two following templates caused panic: runtime
+                        # The following template caused panic: runtime
                         # error: integer divide by zero in github.com/projectdiscovery/retryabledns
                         "dns/azure-takeover-detection.yaml",
-                        "dns/elasticbeantalk-takeover.yaml",
                         # This one caused multiple FPs
                         "http/cves/2021/CVE-2021-43798.yaml",
                         # A significant source of false positives
@@ -676,10 +683,8 @@ class Config:
                         "http/exposures/files/travis-ci-disclosure.yaml",
                         # caused multiple FPs, and as RockMongo is not maintained anymore, let's skip it
                         "http/vulnerabilities/other/rockmongo-xss.yaml",
-                        # These are Tomcat docs, not application docs
-                        "http/exposed-panels/tomcat/tomcat-exposed-docs.yaml",
                         # Generic API docs
-                        "http/exposed-panels/arcgis/arcgis-rest-api.yaml",
+                        "http/technologies/arcgis-rest-api.yaml",
                         # Source of FPs
                         "custom:CVE-2019-1579",
                         "custom:CVE-2025-68461",
@@ -693,14 +698,12 @@ class Config:
                         "http/cves/2000/CVE-2000-0114.yaml",
                         # From the message: "there is no common path to exploit that has a user impact."
                         "http/cves/2021/CVE-2021-20323.yaml",
-                        # This is Open Redirect in Host header, not exploitable in standard conditions. Besides, this is disputed by vendor.
-                        "http/cves/2023/CVE-2023-24044.yaml",
                         # Open Redirect in Referer, X-Forwarded-Host or another header making it hard to exploit
                         "http/vulnerabilities/wordpress/music-store-open-redirect.yaml",
                         "http/cves/2020/CVE-2020-15129.yaml",
                         "http/cves/2021/CVE-2021-44528.yaml",
                         # Minor information leaks
-                        "http/cves/2017/CVE-2017-5487.yaml",
+                        "http/vulnerabilities/wordpress/wp-user-enum.yaml",
                         "http/cves/2019/CVE-2019-8449.yaml",
                         "http/cves/2020/CVE-2020-14179.yaml",
                         "http/cves/2020/CVE-2020-14181.yaml",
@@ -741,7 +744,6 @@ class Config:
                         "http/technologies/graylog/graylog-api-exposure.yaml",
                         "http/vulnerabilities/apache/shiro/shiro-deserialization-detection.yaml",
                         "http/vulnerabilities/generic/open-redirect-generic.yaml",
-                        "http/vulnerabilities/grafana/grafana-file-read.yaml",
                         "http/vulnerabilities/tongda/tongda-auth-bypass.yaml",
                         "http/vulnerabilities/wordpress/wp-xmlrpc-brute-force.yaml",
                         "javascript/default-logins/ssh-default-logins.yaml",
@@ -769,6 +771,7 @@ class Config:
                         "http/exposed-panels/ghe-encrypt-saml.yaml",
                         # Too many FPs
                         "dast/vulnerabilities/crlf/cookie-injection.yaml",
+                        "http/default-logins/rocketlms/rocketlms-default-login.yaml",
                         # Roundcube templates producing FP
                         "http/cves/2025/CVE-2025-49113.yaml",
                         "http/cves/2024/CVE-2024-42009.yaml",
@@ -861,7 +864,7 @@ class Config:
                         # Online stores, CRMs, chats and ticketing systems - it's a standard practice to have them exposed in a small organization
                         "http/exposed-panels/bitrix-panel.yaml",
                         "http/exposed-panels/dynamicweb-panel.yaml",
-                        "http/exposed-panels/jira-detect.yaml",
+                        "http/technologies/jira-detect.yaml",
                         "http/exposed-panels/kanboard-login.yaml",
                         "http/exposed-panels/linshare-panel.yaml",
                         "http/exposed-panels/magento-admin-panel.yaml",
@@ -928,12 +931,12 @@ class Config:
                         "network/detection/rtsp-detect.yaml",
                         "http/miscellaneous/defaced-website-detect.yaml",
                         "http/misconfiguration/directory-listing-no-host-header.yaml",
-                        "http/misconfiguration/django-debug-detect.yaml",
+                        "http/misconfiguration/django-debug-config-enabled.yaml",
                         "http/misconfiguration/mixed-active-content.yaml",
                         "http/misconfiguration/mysql-history.yaml",
                         "http/misconfiguration/elasticsearch.yaml",
                         "http/misconfiguration/proxy/open-proxy-external.yaml",
-                        "http/misconfiguration/server-status-localhost.yaml",
+                        "http/misconfiguration/apache/apache-server-status-localhost.yaml",
                         "http/misconfiguration/server-status.yaml",
                         "http/misconfiguration/shell-history.yaml",
                         "http/misconfiguration/springboot/springboot-auditevents.yaml",
@@ -943,7 +946,7 @@ class Config:
                         "http/misconfiguration/springboot/springboot-logfile.yaml",
                         "http/misconfiguration/springboot/springboot-threaddump.yaml",
                         "http/misconfiguration/springboot/springboot-trace.yaml",
-                        "http/vulnerabilities/generic/basic-xss-prober.yaml",
+                        "http/vulnerabilities/generic/xss-uri-reflected.yaml",
                         "http/vulnerabilities/generic/xss-fuzz.yaml",
                     ]
                 ),
@@ -1054,20 +1057,19 @@ class Config:
                         "http/vulnerabilities/other/discourse-xss.yaml",
                         "http/vulnerabilities/ibm/eclipse-help-system-xss.yaml",
                         "http/vulnerabilities/other/global-domains-xss.yaml",
-                        "http/vulnerabilities/other/homeautomation-v3-openredirect.yaml",
+                        "http/cves/2020/CVE-2020-21998.yaml",
                         "http/vulnerabilities/other/magicflow-lfi.yaml",
                         "http/vulnerabilities/other/java-melody-xss.yaml",
-                        "http/vulnerabilities/moodle/moodle-filter-jmol-xss.yaml",
                         "http/vulnerabilities/other/nginx-merge-slashes-path-traversal.yaml",
                         "http/vulnerabilities/other/parentlink-xss.yaml",
                         "http/vulnerabilities/other/processmaker-lfi.yaml",
                         "http/vulnerabilities/other/sick-beard-xss.yaml",
-                        "http/vulnerabilities/squirrelmail/squirrelmail-add-xss.yaml",
+                        "http/cves/2005/CVE-2005-3128.yaml",
                         "http/vulnerabilities/other/gsoap-lfi.yaml",
                         "http/vulnerabilities/other/turbocrm-xss.yaml",
                         "http/vulnerabilities/other/wems-manager-xss.yaml",
                         "http/vulnerabilities/wordpress/wp-touch-redirect.yaml",
-                        "http/fuzzing/iis-shortname.yaml",
+                        "http/misconfiguration/iis-shortname-detect.yaml",
                         "http/exposed-panels/lmstudio-panel.yaml",
                     ]
                 ),
@@ -1085,7 +1087,7 @@ class Config:
                         "http/fuzzing/linux-lfi-fuzzing.yaml",
                         "http/vulnerabilities/generic/top-xss-params.yaml",
                         "http/vulnerabilities/generic/xss-fuzz.yaml",
-                        "http/vulnerabilities/generic/basic-xss-prober.yaml",
+                        "http/vulnerabilities/generic/xss-uri-reflected.yaml",
                         "http/vulnerabilities/generic/error-based-sql-injection.yaml",
                         "/opt/artemis/modules/data/nuclei_templates_custom/error-based-sql-injection.yaml",
                         "dast/vulnerabilities/sqli/sqli-error-based.yaml",
@@ -1112,7 +1114,7 @@ class Config:
                 "Maximum number of links to be checked with the templates provided in "
                 "NUCLEI_TEMPLATES_TO_RUN_ON_HOMEPAGE_LINKS (if more are seen, random "
                 "NUCLEI_MAX_NUM_LINKS_TO_PROCESS are chosen).",
-            ] = get_config("NUCLEI_MAX_NUM_LINKS_TO_PROCESS", default=15, cast=int)
+            ] = get_config("NUCLEI_MAX_NUM_LINKS_TO_PROCESS", default=25, cast=int)
 
             NUCLEI_CHUNK_SIZE: Annotated[
                 int,

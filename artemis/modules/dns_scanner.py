@@ -12,15 +12,13 @@ from karton.core import Task
 from artemis import load_risk_class
 from artemis.binds import TaskStatus, TaskType
 from artemis.module_base import ArtemisBase
-from artemis.task_utils import get_ip_range, has_ip_range
-
-KNOWN_BAD_NAMESERVERS = ["fns1.42.pl", "fns2.42.pl"]
+from artemis.task_utils import has_ip_range, is_in_ip_range
 
 
 @load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.LOW)
 class DnsScanner(ArtemisBase):
     """
-    Check for zone transfer and some known bad nameservers.
+    Check for zone transfer and nameservers that don't exist.
     """
 
     identity = "dns_scanner"
@@ -44,11 +42,10 @@ class DnsScanner(ArtemisBase):
         result["nameservers"] = nameservers
 
         result["nameservers_skipped_outside_ip_range"] = []
+        result["nameservers_not_resolved"] = []
+        resolution_error: Optional[dns.exception.DNSException] = None
 
         for nameserver in nameservers:
-            if nameserver in KNOWN_BAD_NAMESERVERS:
-                findings.add(f"{nameserver} in known bad nameservers")
-
             nameserver_ip: Optional[str]
             try:
                 nameserver_ip = str(dns.resolver.resolve(nameserver, "A")[0])
@@ -56,10 +53,17 @@ class DnsScanner(ArtemisBase):
                 nameserver_ip = None
                 result["ns_does_not_exist"] = True
                 findings.add(f"{nameserver} domain does not exist - maybe it can be registered?")
+            except dns.exception.DNSException as e:
+                # E.g. a nameserver that has only an IPv6 address, or a failed lookup. This shouldn't prevent
+                # checking the other nameservers.
+                self.log.exception("Unable to resolve nameserver %s", nameserver)
+                result["nameservers_not_resolved"].append(nameserver)
+                resolution_error = e
+                continue
 
             # If the task originated from scanning an IP range, that means, that we only want to
             # check the nameservers that belong to that IP range, not random ones.
-            if nameserver_ip and has_ip_range(current_task) and nameserver_ip not in get_ip_range(current_task):
+            if nameserver_ip and has_ip_range(current_task) and not is_in_ip_range(current_task, nameserver_ip):
                 result["nameservers_skipped_outside_ip_range"].append(nameserver_ip)
                 continue
 
@@ -86,8 +90,9 @@ class DnsScanner(ArtemisBase):
                             topmost_transferable_zone_name = new_zone_name
                             result["zone"] = zone.to_text()
                             result["zone_size"] = len(zone.nodes)
-                except dns.xfr.TransferError:
-                    pass
+                except (dns.exception.DNSException, OSError, EOFError):
+                    # refused, but also TCP/53 closed, filtered or closed without a reply
+                    self.log.exception("Zone transfer from %s failed", nameserver_ip)
 
                 if topmost_transferable_zone_name:
                     result["topmost_transferable_zone_name"] = topmost_transferable_zone_name
@@ -96,6 +101,10 @@ class DnsScanner(ArtemisBase):
                         f"DNS zone transfer is possible (nameserver {nameserver_ip}, zone_name "
                         f"{result['topmost_transferable_zone_name']})"
                     )
+
+        if resolution_error and len(result["nameservers_not_resolved"]) == len(nameservers):
+            # Nothing has been checked, so the task shouldn't end with an OK status
+            raise resolution_error
 
         if len(findings) > 0:
             status = TaskStatus.INTERESTING

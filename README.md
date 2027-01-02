@@ -5,6 +5,7 @@
     </picture>
 </h1>
 
+
 Artemis is a modular vulnerability scanner. It's the tool that powers CERT PL scanning activities by
 [checking various aspects of website security](https://artemis-scanner.readthedocs.io/en/latest/features.html)
 and [building easy-to-read messages ready to be sent to the scanned organizations](https://artemis-scanner.readthedocs.io/en/latest/generating-reports.html).
@@ -19,6 +20,9 @@ If you want to modify/develop Artemis, read **[Development](#development)** firs
 
 To chat about Artemis, [join the Discord server](https://discord.gg/GfUW4mZmy9)!
 
+> [!IMPORTANT]
+> Artemis will not take part in GSoC 2027.
+
 ## Cooperation and conferences
 <div style="margin-bottom: 5px">
     <img alt="BlackHat" src="static/images/blackhat.png">
@@ -32,7 +36,7 @@ Artemis was presented at BlackHat USA 2024 in Las Vegas and BlackHat Europe 2025
     <img alt="BlackHat" src="static/images/tf_csirt.png">
 </div>
 
-The project was also presented at the [71st TF-CSIRT Meeting in Copenhagen](https://tf-csirt.org/tf-csirt/meetings/71st/), [69th TF-CSIRT Meeting in Bucharest](https://tf-csirt.org/tf-csirt/meetings/69th/) and the [CONFidence](https://confidence-conference.org/) conference, among others.
+The project was also presented at the [71st TF-CSIRT Meeting in Copenhagen](https://web.archive.org/web/20250425152006/https://tf-csirt.org/tf-csirt/meetings/71st/), [69th TF-CSIRT Meeting in Bucharest](https://web.archive.org/web/20250328095654/https://tf-csirt.org/tf-csirt/meetings/69th/) and the [CONFidence](https://confidence-conference.org/) conference, among others.
 
 ### Cooperation
 ![Google Summer of Code](static/images/gsoc.png)

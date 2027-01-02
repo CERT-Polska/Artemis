@@ -1,0 +1,20 @@
+#!/bin/sh
+
+# The only change from the original is the statefile path: /var/lib/logrotate-status.d/status
+# We put it in a directory and mount the directory to support statefile temporary renaming
+# Which is something logrotate does.
+
+if [ -f /etc/conf.d/logrotate ]; then
+        . /etc/conf.d/logrotate
+fi
+
+if [ -x /usr/bin/cpulimit ] && [ -n "$CPULIMIT" ]; then
+        _cpulimit="/usr/bin/cpulimit --limit=$CPULIMIT"
+fi
+
+$_cpulimit /usr/sbin/logrotate /etc/logrotate.conf --state /var/lib/logrotate-status.d/status
+EXITVALUE=$?
+if [ $EXITVALUE != 0 ]; then
+    /usr/bin/logger -t logrotate "ALERT exited abnormally with [$EXITVALUE]"
+fi
+exit 0

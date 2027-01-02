@@ -38,6 +38,23 @@ class BaseNewerVersionComparerModule(ArtemisBase):
         else:
             return semver.VersionInfo.parse(version)
 
+    @staticmethod
+    def _is_in_release_cycle(version: str, release_cycle: str) -> bool:
+        # We cannot just do "version.startswith(release_cycle)", because version 50 is not in the "5" release cycle.
+        return version == release_cycle or version.startswith(release_cycle + ".")
+
+    def is_major_version_obsolete(self, major_version: str) -> bool:
+        """Whether all release cycles of a major version (e.g. "9" for 9.4 and 9.5) have reached end of life."""
+        eols = [
+            release["eol"]
+            for release in self.endoflife_data["releases"]
+            if self._is_in_release_cycle(release["releaseCycle"], major_version)
+        ]
+        # endoflife.date uses a date, or true/false when the end-of-life date isn't known
+        return bool(eols) and all(
+            eol if isinstance(eol, bool) else eol <= datetime.datetime.now().date() for eol in eols
+        )
+
     def is_version_obsolete(
         self,
         version: str,
@@ -45,10 +62,13 @@ class BaseNewerVersionComparerModule(ArtemisBase):
         version_parsed = self._parse_version(version)
 
         for release in self.endoflife_data["releases"]:
-            # We cannot just do "if not version.startswith(release["releaseCycle"])", because version 50 is not in the
-            # "5" release cycle.
-            if not (version == release["releaseCycle"] or version.startswith(release["releaseCycle"] + ".")):
+            if not self._is_in_release_cycle(version, release["releaseCycle"]):
                 continue
+
+            # If we know only the minor version (e.g. from Joomla README.txt) and it's the newest one in this cycle, we
+            # can't tell whether the latest patch is installed, so let's check only the end of life date.
+            if version.count(".") == 1 and release["latest"].startswith(version + "."):
+                return release["eol"] <= datetime.datetime.now().date()  # type: ignore
 
             # Semver compare returns 1 if the latter version is greater, 0 if they are equal, and -1 if
             # the latter version is smaller.

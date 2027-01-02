@@ -21,7 +21,7 @@ BACKEND_URL = "http://web:5000/"
 FRONTEND_USERNAME = "testuser"
 FRONTEND_PASSWORD = "testpass"
 NUM_RETRIES = 100
-RETRY_TIME_SECONDS = 2
+RETRY_TIME_SECONDS = 5
 
 # Without a timeout a hung backend makes a test wait until the job's timeout-minutes runs out, which
 # GitHub shows as a cancelled job instead of a failure with a traceback. Patching Session.request also
@@ -119,6 +119,8 @@ class BaseE2ETestCase(TestCase):
     ) -> None:
         with requests.Session() as s:
             self._login_frontend(s)
+            # The poll interval matches Uvicorn's keep-alive timeout. Avoid reusing a socket as it closes.
+            s.headers["Connection"] = "close"
             for retry in range(num_retries):
                 if "pending tasks: 0\n" in s.get(BACKEND_URL).content.decode("utf-8"):
                     return

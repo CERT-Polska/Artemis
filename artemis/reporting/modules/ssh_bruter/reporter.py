@@ -29,7 +29,7 @@ class SSHBruterReporter(Reporter):
         return [
             Report(
                 top_level_target=get_top_level_target(task_result),
-                target=f"ssh://{task_result['payload']['host']}/",
+                target=f"ssh://{task_result['payload']['host']}:{task_result['payload']['port']}/",
                 report_type=SSHBruterReporter.EXPOSED_SSH_WITH_EASY_PASSWORD,
                 additional_data={"credentials": additional_data},
                 timestamp=task_result["created_at"],

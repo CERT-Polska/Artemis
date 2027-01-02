@@ -15,7 +15,7 @@ class LFIDetectorTestCase(ArtemisModuleTestCase):
     def test_lfi_detector_with_rce(self) -> None:
         task = Task(
             {"type": TaskType.SERVICE.value, "service": Service.HTTP.value},
-            payload={"host": "test-apache-with-lfi-and-rce.local", "port": 80},
+            payload={"host": "apache-with-lfi-and-rce.test", "port": 80},
         )
 
         with patch("artemis.config.Config.Modules.LFIDetector") as mocked_config:
@@ -26,7 +26,7 @@ class LFIDetectorTestCase(ArtemisModuleTestCase):
         (call,) = self.mock_db.save_task_result.call_args_list
         self.assertEqual(call.kwargs["status"], TaskStatus.INTERESTING)
         self.assertIn(
-            "It appears that this URL is vulnerable to LFI: " "http://test-apache-with-lfi-and-rce.local/page.php?id=",
+            "It appears that this URL is vulnerable to LFI: " "http://apache-with-lfi-and-rce.test/page.php?id=",
             call.kwargs["status_reason"],
         )
         self.assertIn(
@@ -34,7 +34,7 @@ class LFIDetectorTestCase(ArtemisModuleTestCase):
             call.kwargs["status_reason"],
         )
         self.assertIn(
-            "It appears that this URL is vulnerable to RCE: " "http://test-apache-with-lfi-and-rce.local/page.php?id=",
+            "It appears that this URL is vulnerable to RCE: " "http://apache-with-lfi-and-rce.test/page.php?id=",
             call.kwargs["status_reason"],
         )
         self.assertIn(
@@ -61,7 +61,7 @@ class LFIParameterMinimizationTestCase(ArtemisModuleTestCase):
         with patch("artemis.config.Config.Modules.LFIDetector") as mocked_config:
             mocked_config.LFI_MINIMAL_PARAMS_MAX_LEN = 5
             with patch.object(self.karton, "create_url_with_batch_payload", side_effect=mocked_create_url):
-                with patch.object(self.karton, "http_get", side_effect=lambda test_url, **_kwargs: test_url):
+                with patch.object(self.karton, "forgiving_http_get", side_effect=lambda test_url, **_kwargs: test_url):
                     with patch.object(self.karton, "contains_lfi_indicator", side_effect=mocked_indicator):
                         with Session() as session:
                             minimal_params = self.karton.minimize_parameters(

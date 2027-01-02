@@ -4,7 +4,11 @@ from typing import Any, Dict
 from artemis.binds import Service, TaskType
 from artemis.modules.ntlm_recon import NTLMRecon
 from artemis.reporting.base.asset_type import AssetType
-from artemis.reporting.base.reporters import assets_from_task_result
+from artemis.reporting.base.language import Language
+from artemis.reporting.base.reporters import (
+    assets_from_task_result,
+    reports_from_task_result,
+)
 
 
 class NTLMReconAutoreporterIntegrationTest(BaseReportingTest):
@@ -60,3 +64,10 @@ class NTLMReconAutoreporterIntegrationTest(BaseReportingTest):
         data["result"] = {"ntlm_endpoints": []}
         self.assertEqual(assets_from_task_result(data), [])
         self.assertNotIn("expose NTLM authentication over HTTP", self.task_result_to_message(data))
+
+    def test_top_level_target_is_the_scanned_target_not_host_and_port(self) -> None:
+        data = self._task_result()
+        data["target_string"] = "test-ntlm-host:80"  # as saved in the database for service tasks
+        data["payload_persistent"] = {"original_domain": "example.com"}
+        (report,) = reports_from_task_result(data, Language.en_US)  # type: ignore
+        self.assertEqual(report.top_level_target, "example.com")

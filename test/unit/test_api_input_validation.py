@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -21,6 +21,14 @@ class ApiInputValidationTestCase(unittest.TestCase):
         self.client = TestClient(app, headers={"X-API-Token": API_TOKEN}, raise_server_exceptions=False)
         self.addCleanup(self.client.close)
 
+    def test_add_rejects_unsupported_target(self) -> None:
+        with patch("artemis.api.create_tasks") as create_tasks:
+            response = self.client.post("/api/add", json={"targets": ["example.com", "not a valid target"]})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"], "Invalid task: not a valid target")
+        create_tasks.assert_not_called()
+
     def test_add_rejects_unknown_priority(self) -> None:
         with patch("artemis.api.create_tasks") as create_tasks:
             response = self.client.post("/api/add", json={"targets": ["example.com"], "priority": "urgent"})
@@ -35,6 +43,23 @@ class ApiInputValidationTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         create_tasks.assert_called_once()
+
+    def test_add_rejects_unknown_disabled_modules(self) -> None:
+        binds = [MagicMock(identity="ssh_bruter")]
+        with patch("artemis.api.get_binds_that_can_be_disabled", return_value=binds), patch(
+            "artemis.api.create_tasks", return_value=["id"]
+        ) as create_tasks:
+            response = self.client.post(
+                "/api/add", json={"targets": ["example.com"], "disabled_modules": ["ssh_brute"]}
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("ssh_brute", response.json()["detail"])
+            create_tasks.assert_not_called()
+
+            response = self.client.post(
+                "/api/add", json={"targets": ["example.com"], "disabled_modules": ["ssh_bruter"]}
+            )
+            self.assertEqual(response.status_code, 200)
 
     def test_export_rejects_unknown_language(self) -> None:
         with patch("artemis.api.db") as db:

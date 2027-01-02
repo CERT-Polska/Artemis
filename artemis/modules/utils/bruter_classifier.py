@@ -250,3 +250,44 @@ def _is_html(content: str) -> bool:
     # We don't want the file to *start* with HTML.
     content_prefix = content[:300]
     return "<html" in content_prefix.lower() or "<head" in content_prefix.lower() or "<body" in content_prefix.lower()
+
+
+def classify(found_url: FoundURL) -> str | None:
+    if (
+        found_url.url.endswith("/config.inc.php.sample")
+        or found_url.url.endswith("/.well-known")
+        or found_url.url.endswith("/.well-known/")
+        or found_url.url.endswith("/.well-known/pki-validation/")
+        or found_url.url.endswith("/SQL/sqlite.initial.sql")
+        or found_url.url.endswith("/SQL/postgres.initial.sql")
+        or found_url.url.endswith("/SQL/mysql.initial.sql")
+    ):
+        # Example files, let's skip them
+        return None
+
+    if is_password_file(found_url):
+        return "exposed_password_file"
+    elif is_sql_dump(found_url):
+        return "exposed_sql_dump"
+    elif is_exposed_archive(found_url):
+        return "exposed_archive"
+    elif is_configuration_file(found_url) or is_ini_file(found_url):
+        return "exposed_configuration_file"
+    # The ordering is important - if something is not a config file, a generic leaked php source report
+    # should be returned.
+    elif is_php_source(found_url):
+        return "exposed_php_source"
+    elif is_log_file(found_url):
+        return "exposed_log_file"
+    elif is_exposed_file_with_listing(found_url):
+        return "exposed_file_with_listing"
+    elif is_dead_letter(found_url):
+        return "exposed_dead_letter"
+    elif contains_crypto_keys(found_url):
+        return "exposed_keys"
+    elif is_php_var_dump(found_url):
+        return "exposed_php_var_dump"
+    # PHP 7 has title PHP 7.3.27 - phpinfo() so we match only the end
+    elif found_url.url.endswith(".php") and "phpinfo()</title>" in found_url.content_prefix:
+        return "exposed_phpinfo"
+    return None

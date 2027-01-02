@@ -261,6 +261,17 @@ class ClassifierTest(ArtemisModuleTestCase):
         types = [result.headers["type"] for result in results]
         self.assertIn(TaskType.DOMAIN_THAT_MAY_NOT_EXIST.value, types)
 
+    def test_domain_with_underscore_is_classified(self) -> None:
+        # is_supported() accepts names such as _dmarc.example.com (RFC 2782), so the classifier must not
+        # crash on them while IDNA-encoding.
+        task = Task({"type": TaskType.NEW}, payload={"data": "_dmarc.example.com"})
+        results = self.run_task(task)
+
+        self.assertEqual(
+            [(result.headers["type"], result.payload["domain"]) for result in results],
+            [(TaskType.DOMAIN_THAT_MAY_NOT_EXIST.value, "_dmarc.example.com")],
+        )
+
     def test_asn_still_detected(self) -> None:
         # Positive control: real ASNs still take the ASN path.
         self.assertTrue(re.fullmatch(ASN_REGEX, "AS123"))

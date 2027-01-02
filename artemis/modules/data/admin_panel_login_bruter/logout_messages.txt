@@ -1,3 +1,7 @@
 logout
 sign out
 wyloguj
+# MediaWiki
+Log out
+Exit session
+Zakończ sesję

@@ -32,7 +32,15 @@ class ShodanVulns(ArtemisBase):
         found_vuln_descriptions = []
         shodan_client = shodan.Shodan(Config.Modules.Shodan.SHODAN_API_KEY)
 
-        if vulns := shodan_client.host(ip).get("vulns"):
+        try:
+            host = shodan_client.host(ip)
+        except shodan.APIError as e:
+            # Shodan responds with an error if it has no data about the IP
+            if "No information available" not in str(e):
+                raise
+            host = {}
+
+        if vulns := host.get("vulns"):
             result.vulns = vulns
             for vuln in vulns:
                 found_vuln_descriptions.append(f"{vuln}")

@@ -1,0 +1,37 @@
+#: artemis/reporting/modules/dns_unregistered_domains/template_dns_record_unregistered_domain.jinja2:2
+msgid ""
+"The following domains have DNS records pointing to domains that are not "
+"registered:"
+msgstr ""
+
+#: artemis/reporting/modules/dns_unregistered_domains/template_dns_record_unregistered_domain.jinja2:9
+msgid "name server (NS record)"
+msgstr ""
+
+#: artemis/reporting/modules/dns_unregistered_domains/template_dns_record_unregistered_domain.jinja2:11
+msgid "mail server (MX record)"
+msgstr ""
+
+#: artemis/reporting/modules/dns_unregistered_domains/template_dns_record_unregistered_domain.jinja2:13
+msgid "SPF record entry"
+msgstr ""
+
+#: artemis/reporting/modules/dns_unregistered_domains/template_dns_record_unregistered_domain.jinja2:15
+msgid "- the"
+msgstr ""
+
+#: artemis/reporting/modules/dns_unregistered_domains/template_dns_record_unregistered_domain.jinja2:16
+msgid "domain is not registered"
+msgstr ""
+
+#: artemis/reporting/modules/dns_unregistered_domains/template_dns_record_unregistered_domain.jinja2:24
+msgid ""
+"Anyone can register such a domain. If it is used as a name server, the "
+"attacker would be able to answer DNS queries for your domain, and "
+"therefore take over the website and e-mail and obtain TLS certificates. "
+"If it is used as a mail server, the attacker would receive e-mails sent "
+"to your domain. If it is a part of the SPF record, the attacker would be "
+"able to send e-mails on behalf of your domain that pass the SPF "
+"verification. We recommend removing such records, or registering the "
+"domain if it is still needed."
+msgstr ""

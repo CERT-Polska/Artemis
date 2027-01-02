@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import dataclasses
 import json
-import os
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -26,53 +26,17 @@ class Message:
 
 
 def process_json_data(result: Dict[str, Any]) -> List[Message]:
-    messages: Dict[str, Message] = {}
-
-    # Iterate through key-value pairs in the result
     for key, value in result.items():
-        # Split the key to extract the relevant part
-        key_parts = key.replace("[", "").replace("]", "").split(". ")
-
-        if key in [
-            "[2. Fingerprint HTTP Response Headers]",
-            "[3. Deprecated HTTP Response Headers/Protocols and Insecure Values]",
-            "[4. Empty HTTP Response Headers Values]",
-            "[5. Browser Compatibility for Enabled HTTP Security Headers]",
-        ]:
+        # The keys look like "[2. Missing HTTP Security Headers]". The numbers change when humble adds a section, so
+        # let's compare only the name. The other sections don't list headers that need to be added.
+        if not key.endswith(". Missing HTTP Security Headers]"):
             continue
 
-        # Check if the key has the expected structure
-        if len(key_parts) >= 2:
-            category = key_parts[1].capitalize()
+        problems = [item for item in value if item != "Nothing to report, all seems OK!"]
+        if problems:
+            return [Message(category="Missing http security headers", problems=problems)]
 
-            # Check if the key is not in the excluded categories and there are relevant values
-            if category.lower() != "info":
-                # If the value is a dictionary, iterate through subkey-value pairs
-                if isinstance(value, dict):
-                    for subkey, subvalue in value.items():
-                        # Add subkeys and subvalues to messages
-                        if subvalue and subvalue not in [
-                            "Nothing to report, all seems OK!",
-                            "No HTTP security headers are enabled.",
-                        ]:
-                            problem = f"{subkey} {subvalue}"
-                            if category not in messages:
-                                messages[category] = Message(category=category, problems=[])
-                            messages[category].problems.append(problem)
-
-                # If the value is a list, iterate through list items
-                elif isinstance(value, list):
-                    for item in value:
-                        # Add list items to messages
-                        if item and item not in [
-                            "Nothing to report, all seems OK!",
-                            "No HTTP security headers are enabled.",
-                        ]:
-                            if category not in messages:
-                                messages[category] = Message(category=category, problems=[])
-                            messages[category].problems.append(item)
-
-    return list(messages.values())
+    return []
 
 
 @load_risk_class.load_risk_class(load_risk_class.LoadRiskClass.LOW)
@@ -86,50 +50,23 @@ class Humble(ArtemisBase):
         {"type": TaskType.SERVICE.value, "service": Service.HTTP.value},
     ]
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        subprocess.call(["cp", "/humble/additional/user_agents.txt", "/humble/additional/user_agents.txt.bak"])
-
     def run(self, current_task: Task) -> None:
-        if Config.Miscellaneous.CUSTOM_USER_AGENT:
-            with open("/humble/additional/user_agents.txt", "w", encoding="utf-8") as f:
-                f.write(f"1.- {Config.Miscellaneous.CUSTOM_USER_AGENT}\n")
-        else:
-            # Reset back to the original content
-            subprocess.call(["cp", "/humble/additional/user_agents.txt.bak", "/humble/additional/user_agents.txt"])
-
         base_url = get_target_url(current_task)
 
-        data = subprocess.check_output(
-            [
-                "python3",
-                "humble.py",
-                "-u",
-                base_url,
-                "-b",
-                "-o",
-                "json",
-            ],
-            cwd="/humble",
-            stderr=subprocess.DEVNULL,
-        )
+        with tempfile.TemporaryDirectory() as output_directory:
+            command = ["python3", "humble.py", "-u", base_url, "-b", "-o", "json", "-op", output_directory]
+            if Config.Miscellaneous.CUSTOM_USER_AGENT:
+                command.extend(["-H", f"User-Agent: {Config.Miscellaneous.CUSTOM_USER_AGENT}"])
 
-        # strip boilerplatetext from the output to get the location and filename of the output file
-        filename = (
-            data.decode("ascii", errors="ignore")
-            .removeprefix("\n Analyzing URL and saving the report, please wait ...\n\n\n Report saved to ")
-            .removesuffix("\n")
-        )
-        data_str = Path(filename).read_text(encoding="utf-8")
-
-        # cleanup file
-        os.unlink(filename)
+            subprocess.check_output(command, cwd="/humble", stderr=subprocess.DEVNULL)
+            (output_path,) = Path(output_directory).iterdir()
+            data_str = output_path.read_text(encoding="utf-8")
 
         # Check if the input string is empty
         if data_str.strip():
             result = json.loads(data_str)
         else:
-            result = []
+            result = {}
 
         # Parse the JSON data
         messages = process_json_data(result)

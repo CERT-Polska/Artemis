@@ -1,0 +1,69 @@
+{
+    "[0. Info]": {
+        "Generator": "https://github.com/rfc-st/humble | v.2026-12-26",
+        "Date": "2026/12/31 - 11:04:25",
+        "URL": "http://127.0.0.1:8083/secure",
+        "IP": "127.0.0.1",
+        "Code": "200",
+        "File": "/tmp/humble/humble_http_127.0.0.1._8083_20261231_110426_en.json"
+    },
+    "[1. Enabled HTTP Security Headers]": [
+        "Cache-Control",
+        "Content-Type",
+        "Strict-Transport-Security",
+        "X-XSS-Protection"
+    ],
+    "[2. Missing HTTP Security Headers]": [
+        "Clear-Site-Data",
+        "Cross-Origin-Embedder-Policy",
+        "Cross-Origin-Opener-Policy",
+        "Cross-Origin-Resource-Policy",
+        "Content-Security-Policy",
+        "Integrity-Policy",
+        "(*) NEL",
+        "(*) Permissions-Policy",
+        "Referrer-Policy",
+        "X-Content-Type-Options",
+        "X-Permitted-Cross-Domain-Policies",
+        "X-Frame-Options"
+    ],
+    "[3. Fingerprint HTTP Response Headers]": [
+        "Server"
+    ],
+    "[4. Deprecated HTTP Response Headers/Protocols and Insecure Values]": [
+        "HTTP (URL Via Unsafe Scheme)",
+        "Strict-Transport-Security (Ignored Header)",
+        "X-XSS-Protection (Deprecated Header)",
+        "X-XSS-Protection (Unsafe Value)"
+    ],
+    "[5. Empty HTTP Response Headers Values]": [
+        "Content-Security-Policy"
+    ],
+    "[6. Browser Compatibility for Enabled HTTP Security Headers]": [
+        {
+            "Header": "Cache-Control",
+            "Reference": "https://caniuse.com/mdn-http_headers_cache-control"
+        },
+        {
+            "Header": "Content-Type",
+            "Reference": "https://caniuse.com/mdn-http_headers_content-type"
+        },
+        {
+            "Header": "Strict-Transport-Security",
+            "Reference": "https://caniuse.com/?search=Strict-Transport-Security"
+        }
+    ],
+    "[7. Analysis Results]": {
+        "Duration": "Done in 0.36 seconds! (changes with respect to the last analysis in parentheses)",
+        "Enabled headers": "4 (First Analysis)",
+        "Missing headers": "12 (First Analysis)",
+        "Fingerprint headers": "1 (First Analysis)",
+        "Deprecated/Insecure headers": "4 (First Analysis)",
+        "Empty headers": "1 (First Analysis)",
+        "Findings to review": "18 (First Analysis)",
+        "Analysis Grade": "D (Review 'Deprecated/Insecure headers')",
+        "'(*)' meaning": "Experimental HTTP response directive or header",
+        "'(*)' ref": "https://mdn.io/Experimental_deprecated_obsolete",
+        "'(Not available)' meaning": "The history file, analysis_h.txt, could not be accessed"
+    }
+}

@@ -6,7 +6,7 @@ import requests_mock
 from karton.core import Task
 
 from artemis.binds import Service, TaskStatus, TaskType
-from artemis.modules.ntlm_recon import NTLMRecon
+from artemis.modules.ntlm_recon import NTLMRecon, parse_ntlm_challenge
 
 
 def _build_type2_challenge() -> str:
@@ -85,3 +85,28 @@ class NTLMReconTest(ArtemisModuleTestCase):
         (call,) = self.mock_db.save_task_result.call_args_list
         self.assertEqual(call.kwargs["status"], TaskStatus.OK)
         self.assertEqual(call.kwargs["data"]["ntlm_endpoints"], [])
+
+    def test_parses_non_ascii_ntlm_target_info(self) -> None:
+        def avpair(field_type: int, value: str) -> bytes:
+            encoded = value.encode("utf-16le")
+            return struct.pack("<hh", field_type, len(encoded)) + encoded
+
+        target_info = avpair(2, "München") + struct.pack("<hh", 0, 0)
+
+        offset = 56
+        message = (
+            b"NTLMSSP\x00"
+            + struct.pack("<i", 2)
+            + struct.pack("<hhi", 0, 0, offset)
+            + struct.pack("<I", 0x00828205)
+            + b"\x01\x02\x03\x04\x05\x06\x07\x08"
+            + b"\x00" * 8
+            + struct.pack("<hhi", len(target_info), len(target_info), offset)
+            + b"\x00" * 8
+            + target_info
+        )
+
+        challenge = base64.b64encode(message).decode()
+        result = parse_ntlm_challenge(challenge)
+
+        self.assertEqual(result, {"AD domain name": "München"})

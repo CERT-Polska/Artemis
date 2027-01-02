@@ -128,7 +128,7 @@ def parse_ntlm_challenge(b64_challenge: str) -> Optional[Dict[str, str]]:
             rec_sz = 0
         if rec_type_id == 0:
             break
-        value = block[pos + 4 : pos + 4 + rec_sz].decode("utf-8", errors="ignore").replace("\x00", "")
+        value = block[pos + 4 : pos + 4 + rec_sz].decode("utf-16le", errors="ignore").replace("\x00", "")
         label = TARGET_FIELD_TYPES.get(rec_type_id)
         if label:
             parsed[label] = value

@@ -1089,7 +1089,6 @@ class Config:
                         "http/vulnerabilities/generic/xss-fuzz.yaml",
                         "http/vulnerabilities/generic/xss-uri-reflected.yaml",
                         "http/vulnerabilities/generic/error-based-sql-injection.yaml",
-                        "/opt/artemis/modules/data/nuclei_templates_custom/error-based-sql-injection.yaml",
                         "dast/vulnerabilities/sqli/sqli-error-based.yaml",
                         "dast/vulnerabilities/redirect/open-redirect-bypass.yaml",
                         "dast/vulnerabilities/cmdi/blind-oast-polyglots.yaml",
